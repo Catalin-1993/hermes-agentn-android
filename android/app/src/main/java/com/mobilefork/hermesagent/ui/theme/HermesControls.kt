@@ -38,6 +38,9 @@ import androidx.compose.material3.Button as MaterialButton
 import androidx.compose.material3.IconButton as MaterialIconButton
 import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
 import androidx.compose.material3.TextButton as MaterialTextButton
+import androidx.compose.material3.Switch as MaterialSwitch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.MaterialTheme
 
 /**
  * The app's glass surface: a translucent vertical fill, a bright rim and a discreet shadow
@@ -51,8 +54,8 @@ fun Modifier.hermesGlass(
     rimTop: Color,
     rimBottom: Color,
     shadowColor: Color,
-    shadowRadius: Dp = 12.dp,
-    shadowOffsetY: Dp = 3.dp,
+    shadowRadius: Dp = 16.dp,
+    shadowOffsetY: Dp = 4.dp,
 ): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
@@ -83,7 +86,7 @@ fun Modifier.hermesGlass(
 @Composable
 fun Modifier.hermesGlassSurface(
     shape: Shape,
-    shadowRadius: Dp = 12.dp,
+    shadowRadius: Dp = 16.dp,
 ): Modifier {
     val glass = LocalHermesGlassTokens.current
     return hermesGlass(
@@ -232,5 +235,44 @@ fun IconButton(
         colors = colors,
         interactionSource = interaction,
         content = content,
+    )
+}
+
+/**
+ * The app's switch: a filled track in the accent when on, a quiet tinted track with no outline when off,
+ * and the same white thumb in both states, so a row of switches reads by colour alone.
+ */
+@Composable
+fun Switch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val glass = LocalHermesGlassTokens.current
+    val offTrack = scheme.onSurface.copy(alpha = if (glass.lightCanvas) 0.12f else 0.22f)
+    MaterialSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        thumbContent = null,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = scheme.primary,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = offTrack,
+            uncheckedBorderColor = Color.Transparent,
+            disabledCheckedTrackColor = scheme.primary.copy(alpha = 0.38f),
+            disabledCheckedThumbColor = Color.White.copy(alpha = 0.9f),
+            disabledCheckedBorderColor = Color.Transparent,
+            disabledUncheckedTrackColor = offTrack.copy(alpha = offTrack.alpha * 0.5f),
+            disabledUncheckedThumbColor = Color.White.copy(alpha = 0.9f),
+            disabledUncheckedBorderColor = Color.Transparent,
+        ),
     )
 }

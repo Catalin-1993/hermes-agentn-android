@@ -87,9 +87,10 @@ internal fun hermesGlassTokens(
         highlight = Color.White.copy(alpha = if (lightCanvas) 0.34f else 0.20f),
         accentGlow = primary.copy(alpha = if (lightCanvas) 0.18f else 0.24f),
         secondaryGlow = secondary.copy(alpha = if (lightCanvas) 0.12f else 0.18f),
-        backdropTop = lerp(background, primary, if (lightCanvas) 0.08f else 0.16f),
+        // A near-neutral canvas: the accent is a breath at the top, not a wash over the page.
+        backdropTop = lerp(lerp(background, Color(0xFF8A94A6), if (lightCanvas) 0.07f else 0f), primary, if (lightCanvas) 0.035f else 0.10f),
         backdropMiddle = background,
-        backdropBottom = lerp(background, secondary, if (lightCanvas) 0.05f else 0.09f),
+        backdropBottom = lerp(lerp(background, Color(0xFF8A94A6), if (lightCanvas) 0.09f else 0f), secondary, if (lightCanvas) 0.015f else 0.05f),
         tabBar = surface,
         tabSelected = surfaceVariant,
         bubbleAgent = surfaceVariant,
@@ -98,11 +99,13 @@ internal fun hermesGlassTokens(
         success = secondary,
         successContainer = lerp(surface, secondary, if (lightCanvas) 0.20f else 0.28f),
         mutedText = lerp(onSurface, surface, if (lightCanvas) 0.42f else 0.32f),
-        softShadow = if (lightCanvas) lerp(Color.Black, primary, 0.25f).copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.40f),
-        glassFillTop = surface.copy(alpha = if (lightCanvas) 0.86f else 0.62f),
-        glassFillBottom = surface.copy(alpha = if (lightCanvas) 0.66f else 0.48f),
-        glassRimTop = Color.White.copy(alpha = if (lightCanvas) 0.95f else 0.26f),
-        glassRimBottom = onSurface.copy(alpha = if (lightCanvas) 0.08f else 0.12f),
+        // A soft, low, cool shadow: surfaces lift off the canvas without a grey halo around them.
+        softShadow = if (lightCanvas) lerp(Color.Black, primary, 0.20f).copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.34f),
+        // Light panels read as near-solid paper; dark ones keep a little of the canvas through them.
+        glassFillTop = surface.copy(alpha = if (lightCanvas) 0.96f else 0.66f),
+        glassFillBottom = surface.copy(alpha = if (lightCanvas) 0.88f else 0.54f),
+        glassRimTop = Color.White.copy(alpha = if (lightCanvas) 0.95f else 0.14f),
+        glassRimBottom = onSurface.copy(alpha = if (lightCanvas) 0.06f else 0.08f),
         lightCanvas = lightCanvas,
     )
 }
@@ -163,3 +166,19 @@ val hermesAvatarPalette = listOf(
     Color(0xFF4A5A73),
     Color(0xFFB0822C),
 )
+
+/**
+ * The category tiles behind settings icons: one quiet, mid-tone colour per area, each carrying a white
+ * glyph on light and dark canvases alike. They mark where a row leads; they are never used as an accent.
+ */
+object HermesTileColors {
+    val blue = Color(0xFF2F7CF6)
+    val orange = Color(0xFFEE8530)
+    val pink = Color(0xFFE0507F)
+    val amber = Color(0xFFE2A21A)
+    val slate = Color(0xFF627083)
+    val teal = Color(0xFF169F9C)
+    val green = Color(0xFF2E9E5B)
+    val violet = Color(0xFF7D63E0)
+    val red = Color(0xFFE0524A)
+}

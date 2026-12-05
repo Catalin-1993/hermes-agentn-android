@@ -24,6 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Workspaces
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudQueue
@@ -205,6 +210,25 @@ private fun TaskTopicIcon(
     }
 }
 
+/** Same 30dp tinted tile used by Settings rows, so the drawer speaks the app's icon language. */
+@Composable
+private fun DrawerTile(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = TextPrimary,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
 enum class TaskSortOrder {
     RECENT,
     ALPHABETICAL,
@@ -284,10 +308,10 @@ fun NavDrawerContent(
             ) {
                 Text(
                     text = strings.appName,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 27.5.sp,
-                        letterSpacing = 0.3.sp
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 26.sp,
+                        letterSpacing = (-0.4).sp
                     ),
                     color = TextPrimary
                 )
@@ -300,7 +324,7 @@ fun NavDrawerContent(
                         imageVector = Icons.Default.Search,
                         contentDescription = strings.navSearchPlaceholder,
                         tint = TextPrimary,
-                        modifier = Modifier.size(27.5.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -352,16 +376,11 @@ fun NavDrawerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Workspaces,
-                            contentDescription = strings.navSpace,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(25.5.dp)
-                        )
+                        DrawerTile(Icons.Outlined.Workspaces)
                         Text(
                             text = strings.navSpace,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 17.6.sp,
+                                fontSize = 16.5.sp,
                                 fontWeight = if (isSpaceActive) FontWeight.SemiBold else FontWeight.Normal
                             ),
                             color = TextPrimary
@@ -387,16 +406,11 @@ fun NavDrawerContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = strings.calendar,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(25.5.dp)
-                        )
+                        DrawerTile(Icons.Outlined.CalendarMonth)
                         Text(
                             text = strings.calendar,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 17.6.sp,
+                                fontSize = 16.5.sp,
                                 fontWeight = if (isCalendarActive) FontWeight.SemiBold else FontWeight.Normal
                             ),
                             color = TextPrimary
@@ -430,16 +444,11 @@ fun NavDrawerContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Description,
-                                contentDescription = strings.navLibrary,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(25.5.dp)
-                            )
+                            DrawerTile(Icons.Outlined.Description)
                             Text(
                                 text = strings.navLibrary,
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 17.6.sp,
+                                    fontSize = 16.5.sp,
                                     fontWeight = if (isLibraryActive) FontWeight.SemiBold else FontWeight.Normal
                                 ),
                                 color = TextPrimary
@@ -474,7 +483,7 @@ fun NavDrawerContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 28.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+                                .padding(start = 44.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(
@@ -488,7 +497,7 @@ fun NavDrawerContent(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Folder,
+                                    imageVector = Icons.Outlined.Folder,
                                     contentDescription = null,
                                     tint = TextSecondary,
                                     modifier = Modifier.size(19.5.dp)
@@ -496,7 +505,7 @@ fun NavDrawerContent(
                                 Text(
                                     text = strings.navAllDocuments,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 16.5.sp,
+                                        fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Normal
                                     ),
                                     color = TextSecondary
@@ -514,7 +523,7 @@ fun NavDrawerContent(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Description,
+                                    imageVector = Icons.Outlined.Description,
                                     contentDescription = null,
                                     tint = TextSecondary,
                                     modifier = Modifier.size(19.5.dp)
@@ -522,7 +531,7 @@ fun NavDrawerContent(
                                 Text(
                                     text = strings.navNotesMarkdown,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 16.5.sp,
+                                        fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Normal
                                     ),
                                     color = TextSecondary
@@ -534,7 +543,7 @@ fun NavDrawerContent(
 
                 // Section 5: Task / Task-uri (moved to the bottom as requested)
                 item {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     val isTaskActive = selectedFolder == "Task" || selectedFolder == "Task-uri" || selectedFolder == "Chat"
                     Row(
                         modifier = Modifier
@@ -545,7 +554,7 @@ fun NavDrawerContent(
                                 onSelectFolder("Task")
                                 isChatListExpanded = !isChatListExpanded
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 4.dp)
                             .testTag("nav_item_chat"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -556,11 +565,10 @@ fun NavDrawerContent(
                         ) {
                             Text(
                                 text = strings.navTask,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontWeight = if (isTaskActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    fontSize = 13.6.sp
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isTaskActive) FontWeight.SemiBold else FontWeight.Medium
                                 ),
-                                color = TextPrimary
+                                color = TextSecondary
                             )
                             Icon(
                                 imageVector = if (isChatListExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -573,13 +581,13 @@ fun NavDrawerContent(
                         Box {
                             IconButton(
                                 onClick = { isSortMenuExpanded = !isSortMenuExpanded },
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.FilterList,
                                     contentDescription = "Criterii sortare",
                                     tint = TextSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -620,14 +628,11 @@ fun NavDrawerContent(
                         item {
                             Text(
                                 text = "Niciun task anterior",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 11.sp,
-                                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                                ),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = TextMuted,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 32.dp, top = 6.dp, bottom = 6.dp)
+                                    .padding(start = 14.dp, top = 6.dp, bottom = 6.dp)
                             )
                         }
                     } else {
@@ -636,12 +641,12 @@ fun NavDrawerContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 4.dp, top = 3.dp, bottom = 3.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .padding(start = 4.dp, end = 0.dp, top = 1.dp, bottom = 1.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     // A soft tint of the text colour: dark on a light theme, light on a dark one.
-                                    .background(if (isSelected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f) else Color.Transparent)
                                     .clickable { onSelectSession(session.id) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(start = 10.dp, end = 0.dp, top = 2.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Subtle Topic Icon (matches topic / screenshot)
@@ -656,26 +661,22 @@ fun NavDrawerContent(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        letterSpacing = 0.1.sp
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                                     ),
                                     color = if (isSelected) TextPrimary else TextSecondary,
-                                    modifier = Modifier.fillMaxWidth(0.60f)
+                                    modifier = Modifier.weight(1f)
                                 )
-
-                                // Empty space occupying the remainder
-                                Spacer(modifier = Modifier.weight(1f))
 
                                 IconButton(
                                     onClick = { onDeleteSession(session.id) },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
                                         contentDescription = strings.delete,
                                         tint = TextMuted,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -693,26 +694,26 @@ fun NavDrawerContent(
             ) {
                 Button(
                     onClick = onNewChat,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EmeraldPrimary,
                         contentColor = Color.White
                     ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
                     modifier = Modifier.testTag("drawer_new_chat_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = strings.navNewChat,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = strings.navNewChat,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
                         )
                     )
                 }
@@ -739,8 +740,8 @@ fun NavDrawerContent(
                         Text(
                             text = settings.userName,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 19.5.sp
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp
                             ),
                             color = TextPrimary
                         )
@@ -748,8 +749,8 @@ fun NavDrawerContent(
                             Text(
                                 text = settings.userRole,
                                 style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Normal
                                 ),
                                 color = TextSecondary
                             )
@@ -762,10 +763,10 @@ fun NavDrawerContent(
                     modifier = Modifier.size(46.dp).testTag("drawer_settings_icon")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Settings,
+                        imageVector = Icons.Outlined.Settings,
                         contentDescription = strings.navSettings,
                         tint = TextSecondary,
-                        modifier = Modifier.size(25.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }

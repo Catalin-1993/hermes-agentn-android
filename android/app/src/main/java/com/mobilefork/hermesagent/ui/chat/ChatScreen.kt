@@ -1227,12 +1227,13 @@ private fun EmptyChatHint(
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
     ) {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(28.dp))
+        // With a name, the greeting is the quiet line above it; without one, the greeting is the headline.
         Text(
             text = greeting,
             modifier = Modifier.testTag("HermesGreeting"),
-            style = MaterialTheme.typography.titleMedium,
-            color = muted,
+            style = if (name.isNotBlank()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall,
+            color = if (name.isNotBlank()) muted else MaterialTheme.colorScheme.onBackground,
         )
         if (name.isNotBlank()) {
             Text(
@@ -1246,8 +1247,9 @@ private fun EmptyChatHint(
         }
         Text(
             text = question,
-            modifier = Modifier.padding(top = 4.dp).testTag("HermesGreetingQuestion"),
-            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(top = 6.dp).testTag("HermesGreetingQuestion"),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
             color = muted,
         )
     }
@@ -2403,7 +2405,7 @@ private fun ChatComposer(
                     rimTop = glass.glassRimTop,
                     rimBottom = glass.glassRimBottom,
                     shadowColor = glass.softShadow,
-                    shadowRadius = 14.dp,
+                    shadowRadius = 20.dp,
                 ),
         ) {
             if (voice != null) {

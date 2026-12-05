@@ -73,6 +73,10 @@ import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 internal val ShellPageMargin = 16.dp
 internal val ShellTabBarHeight = 64.dp
+internal val ShellCardRadius = 22.dp
+internal val ShellIconTileSize = 30.dp
+/** Where a divider starts inside a card whose rows lead with an icon tile: under the row's title. */
+internal val ShellRowDividerInset = 16.dp + ShellIconTileSize + 14.dp
 internal val ShellTabBarGap = 12.dp
 
 /** The bar sits a little lower than its clearance assumes, about 5% of its height, to give pages more room. */
@@ -136,7 +140,7 @@ internal fun ShellTabBar(
             .widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(ShellTabBarHeight)
-            .hermesGlassSurface(barShape, shadowRadius = 16.dp)
+            .hermesGlassSurface(barShape, shadowRadius = 22.dp)
             .testTag("HermesShellTabBar"),
     ) {
         BoxWithConstraints(
@@ -158,7 +162,7 @@ internal fun ShellTabBar(
                         .width(tabWidth)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(glass.tabSelected.copy(alpha = 0.72f)),
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (glass.lightCanvas) 0.065f else 0.12f)),
                 )
             }
             Row(
@@ -169,6 +173,11 @@ internal fun ShellTabBar(
                     val isSelected = item.key == selected?.key
                     val label = item.title(words)
                     val interaction = remember { MutableInteractionSource() }
+                    // The open page's icon is at full strength; the rest step back, so the bar reads at a glance.
+                    val tint by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else glass.mutedText,
+                        label = "tabTint",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -194,10 +203,10 @@ internal fun ShellTabBar(
                         Icon(
                             painter = painterResource(item.iconRes()),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = tint,
                             modifier = Modifier
                                 .hermesPressScale(interaction, pressedScale = 0.86f)
-                                .size(25.dp),
+                                .size(24.dp),
                         )
                     }
                 }
@@ -220,7 +229,7 @@ internal fun ShellRoundButton(
         modifier = modifier
             .size(size)
             .hermesPressScale(interaction, pressedScale = 0.92f)
-            .hermesGlassSurface(CircleShape)
+            .hermesGlassSurface(CircleShape, shadowRadius = 14.dp)
             .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button, onClick = onClick)
             .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier),
@@ -230,7 +239,7 @@ internal fun ShellRoundButton(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(21.dp),
         )
     }
 }
@@ -261,8 +270,7 @@ internal fun ShellSubpageHeader(
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -289,8 +297,7 @@ internal fun ShellPageTitle(
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Normal,
+            style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -304,7 +311,7 @@ internal fun ShellGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(ShellCardRadius)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -317,8 +324,8 @@ internal fun ShellGroupCard(
 internal fun ShellRowDivider(startInset: Dp = 0.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startInset),
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant,
+        thickness = 0.6.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f),
     )
 }
 
@@ -329,9 +336,9 @@ internal fun ShellListRow(
     modifier: Modifier = Modifier,
     subtitle: String = "",
     titleStyle: TextStyle = MaterialTheme.typography.bodyLarge,
-    subtitleStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    subtitleStyle: TextStyle = MaterialTheme.typography.bodySmall,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -339,6 +346,7 @@ internal fun ShellListRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 56.dp)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -349,6 +357,7 @@ internal fun ShellListRow(
                 text = title,
                 style = titleStyle,
                 color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (titleStyle.fontWeight == null) FontWeight.Medium else titleStyle.fontWeight,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -367,12 +376,37 @@ internal fun ShellListRow(
 }
 
 @Composable
-internal fun ShellRowIcon(@DrawableRes iconRes: Int) {
-    Icon(
-        painter = painterResource(iconRes),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.size(24.dp),
+/**
+ * A row's icon on a small rounded tile. With [tint] the tile takes that colour and the glyph is white,
+ * as a category mark; without it the tile is a quiet wash of the text colour.
+ */
+internal fun ShellRowIcon(@DrawableRes iconRes: Int, tint: Color? = null) {
+    val tile = tint ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+    val glyph = if (tint != null) Color.White else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .size(ShellIconTileSize)
+            .clip(RoundedCornerShape(9.dp))
+            .background(tile),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = glyph,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** A short label above a group of cards, in the muted colour and sentence case. */
+@Composable
+internal fun ShellSectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = LocalHermesGlassTokens.current.mutedText,
     )
 }
 
@@ -381,8 +415,8 @@ internal fun ShellChevron() {
     Icon(
         painter = painterResource(R.drawable.ic_ui_chevron_right),
         contentDescription = null,
-        tint = LocalHermesGlassTokens.current.mutedText,
-        modifier = Modifier.size(20.dp),
+        tint = LocalHermesGlassTokens.current.mutedText.copy(alpha = 0.7f),
+        modifier = Modifier.size(18.dp),
     )
 }
 
@@ -439,7 +473,7 @@ internal fun ShellSegmentedTabs(
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             val fill by androidx.compose.animation.animateColorAsState(
-                targetValue = if (selected) glass.tabSelected else Color.Transparent,
+                targetValue = if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = if (glass.lightCanvas) 0.07f else 0.14f) else Color.Transparent,
                 label = "segmentFill",
             )
             Box(
@@ -463,3 +497,4 @@ internal fun ShellSegmentedTabs(
         }
     }
 }
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,

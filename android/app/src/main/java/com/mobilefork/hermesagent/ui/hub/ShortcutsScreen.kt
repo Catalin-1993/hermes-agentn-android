@@ -209,7 +209,7 @@ private fun TodayCard(events: List<CalendarEventItem>, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .hermesGlassSurface(shape, shadowRadius = 8.dp)
+            .hermesGlassSurface(shape, shadowRadius = 14.dp)
             .clip(shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp)
@@ -273,7 +273,7 @@ private fun ShortcutTile(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .hermesGlassSurface(shape, shadowRadius = 6.dp)
+                .hermesGlassSurface(shape, shadowRadius = 12.dp)
                 .clip(shape)
                 .clickable(enabled = !editing, role = Role.Button, onClick = onOpen)
                 .semantics { contentDescription = label }
@@ -286,7 +286,7 @@ private fun ShortcutTile(
                 ShortcutKind.Page -> DockItem.fromKey(shortcut.target)?.let { ItemIcon(it, size = 52.dp) }
                 ShortcutKind.Agent -> agents.firstOrNull { it.id == shortcut.target }?.let { AgentAvatar(agent = it, size = 52.dp) }
                 ShortcutKind.Chat -> Box(
-                    modifier = Modifier.size(52.dp).clip(CircleShape).background(glass.accentContainer),
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(glass.accentContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painterResource(R.drawable.ic_tab_chat), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))

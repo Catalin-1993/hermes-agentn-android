@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalView
@@ -169,30 +170,35 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/**
+ * The app's type scale: the system face, with display and title sizes tracked tighter and set heavier
+ * so headings read as one confident line, and body text left at its open, readable spacing.
+ */
 private fun scaledTypography(rawScale: Float): Typography {
     val scale = rawScale.coerceIn(0.8f, 1.3f)
     val base = Typography()
-    fun TextStyle.scaled() = copy(
+    fun TextStyle.scaled(weight: FontWeight? = null, tracking: Float = 0f) = copy(
         fontSize = fontSize * scale,
         lineHeight = lineHeight * scale,
-        letterSpacing = 0.sp,
+        letterSpacing = tracking.sp,
+        fontWeight = weight ?: fontWeight,
     )
     return base.copy(
-        displayLarge = base.displayLarge.scaled(),
-        displayMedium = base.displayMedium.scaled(),
-        displaySmall = base.displaySmall.scaled(),
-        headlineLarge = base.headlineLarge.scaled(),
-        headlineMedium = base.headlineMedium.scaled(),
-        headlineSmall = base.headlineSmall.scaled(),
-        titleLarge = base.titleLarge.scaled(),
-        titleMedium = base.titleMedium.scaled(),
-        titleSmall = base.titleSmall.scaled(),
-        bodyLarge = base.bodyLarge.scaled(),
+        displayLarge = base.displayLarge.scaled(FontWeight.SemiBold, -1.2f),
+        displayMedium = base.displayMedium.scaled(FontWeight.SemiBold, -1.0f),
+        displaySmall = base.displaySmall.scaled(FontWeight.SemiBold, -0.8f),
+        headlineLarge = base.headlineLarge.scaled(FontWeight.SemiBold, -0.7f),
+        headlineMedium = base.headlineMedium.scaled(FontWeight.SemiBold, -0.6f),
+        headlineSmall = base.headlineSmall.scaled(FontWeight.SemiBold, -0.4f),
+        titleLarge = base.titleLarge.scaled(FontWeight.SemiBold, -0.3f),
+        titleMedium = base.titleMedium.scaled(FontWeight.Medium, -0.1f),
+        titleSmall = base.titleSmall.scaled(FontWeight.Medium),
+        bodyLarge = base.bodyLarge.scaled(tracking = -0.1f),
         bodyMedium = base.bodyMedium.scaled(),
-        bodySmall = base.bodySmall.scaled(),
-        labelLarge = base.labelLarge.scaled(),
-        labelMedium = base.labelMedium.scaled(),
-        labelSmall = base.labelSmall.scaled(),
+        bodySmall = base.bodySmall.scaled(tracking = 0.1f),
+        labelLarge = base.labelLarge.scaled(FontWeight.Medium),
+        labelMedium = base.labelMedium.scaled(tracking = 0.1f),
+        labelSmall = base.labelSmall.scaled(tracking = 0.2f),
     )
 }
 

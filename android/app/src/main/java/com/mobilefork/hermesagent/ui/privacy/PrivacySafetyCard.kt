@@ -10,6 +10,8 @@ import com.mobilefork.hermesagent.ui.shell.ShellChevron
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +66,7 @@ fun PrivacySafetyCard(strings: HermesStrings) {
                 leading = { ShellRowIcon(R.drawable.ic_set_shield) },
                 trailing = { ShellChevron() },
             )
-            ShellRowDivider(startInset = 54.dp)
+            ShellRowDivider(startInset = ShellRowDividerInset)
             ShellListRow(
                 title = strings.revokeRemoteProcessing(),
                 modifier = Modifier.testTag("RevokeRemoteProcessingConsent"),
@@ -88,7 +90,7 @@ fun PrivacySafetyCard(strings: HermesStrings) {
                 leading = { ShellRowIcon(R.drawable.ic_ui_lock) },
             )
             if (accessibilityAllowed) {
-                ShellRowDivider(startInset = 54.dp)
+                ShellRowDivider(startInset = ShellRowDividerInset)
                 ShellListRow(
                     title = strings.revokeAccessibilityDisclosure(),
                     modifier = Modifier.testTag("RevokeAccessibilityConsent"),

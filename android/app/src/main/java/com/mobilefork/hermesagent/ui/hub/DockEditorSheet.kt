@@ -243,7 +243,7 @@ private fun SheetLabel(text: String) {
 internal fun EntryIcon(entry: DockEntry, size: Dp = 40.dp) {
     val glass = LocalHermesGlassTokens.current
     Box(
-        modifier = Modifier.size(size).clip(CircleShape).background(glass.accentContainer),
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(glass.accentContainer),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(entry.iconRes()), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size / 2))

@@ -19,6 +19,8 @@ import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -66,7 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -808,24 +810,24 @@ private fun SettingsHome(
 ) {
     val shell = LocalShellStrings.current
     val playEdition = com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION
-    val rowTitleStyle = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.6.sp)
+    // Every row opens a page, so every row carries the same disclosure chevron and a coloured category tile.
     @Composable
     fun SettingsRow(
         title: String,
         iconRes: Int,
         tag: String,
-        showChevron: Boolean = false,
+        tint: androidx.compose.ui.graphics.Color,
         onClick: () -> Unit,
     ) {
         ShellListRow(
-            title = title.uppercase(),
-            titleStyle = rowTitleStyle,
+            title = title,
             modifier = Modifier.testTag(tag),
             onClick = onClick,
-            leading = { ShellRowIcon(iconRes) },
-            trailing = if (showChevron) ({ ShellChevron() }) else null,
+            leading = { ShellRowIcon(iconRes, tint = tint) },
+            trailing = { ShellChevron() },
         )
     }
+    val tiles = com.mobilefork.hermesagent.ui.theme.HermesTileColors
     Column(
         modifier = Modifier
             .widthIn(max = 920.dp)
@@ -834,7 +836,7 @@ private fun SettingsHome(
             .padding(horizontal = ShellPageMargin)
             .padding(top = 8.dp, bottom = extraBottomSpacing)
             .testTag("HermesSettingsHome"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // The top card: the app's name, then the person using it, with their own picture.
         ShellGroupCard {
@@ -848,6 +850,8 @@ private fun SettingsHome(
                         .joinToString(" · ").ifBlank { shell.noModelSelected }
                 },
                 modifier = Modifier.testTag("HermesSettingsProfile"),
+                titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 onClick = onOpenOnboarding,
                 leading = {
                     val own = answers.userAvatar
@@ -857,44 +861,44 @@ private fun SettingsHome(
                             id = "you", name = answers.userName.ifBlank { "?" }, avatarPath = own,
                         )
                     }
-                    com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = shown, size = 48.dp)
+                    com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = shown, size = 52.dp)
                 },
                 trailing = { ShellChevron() },
             )
         }
         ShellGroupCard {
-            SettingsRow(shell.settingsModels, R.drawable.ic_set_globe, "HermesSettingsPage_Models", showChevron = true) {
+            SettingsRow(shell.settingsModels, R.drawable.ic_set_globe, "HermesSettingsPage_Models", tiles.blue) {
                 onOpenPage(SettingsPage.Models)
             }
-            ShellRowDivider(startInset = 54.dp)
-            SettingsRow(shell.settingsPersonalization, R.drawable.ic_set_sliders, "HermesSettingsPage_Overview") {
+            ShellRowDivider(startInset = ShellRowDividerInset)
+            SettingsRow(shell.settingsPersonalization, R.drawable.ic_set_sliders, "HermesSettingsPage_Overview", tiles.orange) {
                 onOpenPage(SettingsPage.Overview)
             }
             // Play has no memory tools, capabilities, device or terminal page.
             if (!playEdition) {
-                ShellRowDivider(startInset = 54.dp)
-                SettingsRow(shell.settingsMemory, R.drawable.ic_set_memory, "HermesSettingsMemory") {
+                ShellRowDivider(startInset = ShellRowDividerInset)
+                SettingsRow(shell.settingsMemory, R.drawable.ic_set_memory, "HermesSettingsMemory", tiles.pink) {
                     onOpenMemory()
                 }
             }
         }
         if (!playEdition) {
             ShellGroupCard {
-                SettingsRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesSettingsPage_Tools") {
+                SettingsRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesSettingsPage_Tools", tiles.amber) {
                     onOpenPage(SettingsPage.Tools)
                 }
-                ShellRowDivider(startInset = 54.dp)
-                SettingsRow(shell.extra.setPhoneTerminal, R.drawable.ic_app_phone, "HermesSettingsSystem") {
+                ShellRowDivider(startInset = ShellRowDividerInset)
+                SettingsRow(shell.extra.setPhoneTerminal, R.drawable.ic_app_phone, "HermesSettingsSystem", tiles.slate) {
                     onOpenSection(AppSection.Device)
                 }
             }
         }
         ShellGroupCard {
-            SettingsRow(shell.settingsAppearance, R.drawable.ic_set_palette, "HermesSettingsPage_Theme") {
+            SettingsRow(shell.settingsAppearance, R.drawable.ic_set_palette, "HermesSettingsPage_Theme", tiles.teal) {
                 onOpenPage(SettingsPage.Theme)
             }
-            ShellRowDivider(startInset = 54.dp)
-            SettingsRow(shell.settingsAccess, R.drawable.ic_set_shield, "HermesSettingsPage_Privacy") {
+            ShellRowDivider(startInset = ShellRowDividerInset)
+            SettingsRow(shell.settingsAccess, R.drawable.ic_set_shield, "HermesSettingsPage_Privacy", tiles.green) {
                 onOpenPage(SettingsPage.Privacy)
             }
         }
@@ -1487,7 +1491,7 @@ private fun AgentPersonaCard(
     val glass = LocalHermesGlassTokens.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = shell.personaTitle.uppercase(),
+            text = shell.personaTitle,
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
             modifier = Modifier.padding(start = 4.dp),
@@ -1560,7 +1564,7 @@ private fun AppearanceCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = shell.appearanceThemeSection.uppercase(),
+            text = shell.appearanceThemeSection,
             modifier = Modifier.padding(start = 4.dp).testTag("HermesAppearanceCardTop"),
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
@@ -1581,12 +1585,12 @@ private fun AppearanceCard(
                     leading = { ShellRowIcon(R.drawable.ic_set_palette) },
                     trailing = if (active) ({ AppearanceCheck() }) else null,
                 )
-                if (index != appearanceThemePresets.lastIndex) ShellRowDivider(startInset = 54.dp)
+                if (index != appearanceThemePresets.lastIndex) ShellRowDivider(startInset = ShellRowDividerInset)
             }
         }
 
         Text(
-            text = shell.appearanceAccentSection.uppercase(),
+            text = shell.appearanceAccentSection,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
@@ -1621,7 +1625,7 @@ private fun AppearanceCard(
         }
 
         Text(
-            text = shell.appearanceTextSection.uppercase(),
+            text = shell.appearanceTextSection,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp).testTag("UiFontScaleValueLabel"),
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
@@ -1646,7 +1650,7 @@ private fun AppearanceCard(
                     leading = { ShellRowIcon(R.drawable.ic_set_sliders) },
                     trailing = if (active) ({ AppearanceCheck() }) else null,
                 )
-                if (index != sizes.lastIndex) ShellRowDivider(startInset = 54.dp)
+                if (index != sizes.lastIndex) ShellRowDivider(startInset = ShellRowDividerInset)
             }
         }
 
@@ -1929,7 +1933,7 @@ private fun RemoteFallbackCard(
             modifier = Modifier.padding(horizontal = 4.dp).testTag("HermesRemoteProviderHelp"),
         )
         Text(
-            text = shell.modelsPopular.uppercase(),
+            text = shell.modelsPopular,
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -1942,7 +1946,7 @@ private fun RemoteFallbackCard(
         }
         if (others.isNotEmpty()) {
             Text(
-                text = shell.modelsOthers.uppercase(),
+                text = shell.modelsOthers,
                 style = MaterialTheme.typography.labelMedium,
                 color = glass.mutedText,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -1971,7 +1975,7 @@ private fun RemoteFallbackCard(
         }
         if (custom != null) {
             Text(
-                text = shell.modelsCustomRow.uppercase(),
+                text = shell.modelsCustomRow,
                 style = MaterialTheme.typography.labelMedium,
                 color = glass.mutedText,
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -2234,7 +2238,7 @@ private fun LanguagePickerCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = shell.languageTitle.uppercase(),
+            text = shell.languageTitle,
             style = MaterialTheme.typography.labelMedium,
             color = glass.mutedText,
             modifier = Modifier.padding(start = 4.dp),
