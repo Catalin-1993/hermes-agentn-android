@@ -63,7 +63,7 @@ internal data class AgentDraft(
     val persona: String = "",
     val provider: String = "",
     val model: String = "",
-    val toolsEnabled: Boolean = false,
+    val toolsEnabled: Boolean = true,
     val avatarPath: String = "",
     val createdAtEpochMs: Long = 0L,
 ) {
@@ -427,7 +427,8 @@ private fun AgentAdvancedFields(
                 text = { Text(shell.agentSameAsMain) },
                 onClick = {
                     menuOpen = false
-                    onChange(draft.copy(provider = "", model = ""))
+                    // Back on the app's own route the app's tools come back with it.
+                    onChange(draft.copy(provider = "", model = "", toolsEnabled = true))
                 },
             )
             providers.forEach { provider ->

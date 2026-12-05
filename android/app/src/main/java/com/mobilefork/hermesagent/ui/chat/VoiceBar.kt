@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,7 +36,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import kotlinx.coroutines.delay
@@ -45,8 +46,10 @@ import kotlin.math.pow
 internal data class VoiceBarUi(val heard: String, val finishing: Boolean)
 
 /**
- * The bar that replaces the composer while the person speaks: their words appear above it as they
- * are said, and below are cancel, the live sound line, confirm (the text goes into the field) and send.
+ * The bar that replaces the composer while the person speaks. It has exactly the composer's height and
+ * never grows, so it does not move while the person talks: the words heard so far run along one line
+ * above the live sound line, newest words visible. Around them are cancel, confirm (the text goes into
+ * the field) and send.
  */
 @Composable
 internal fun VoiceBarContent(
@@ -60,33 +63,54 @@ internal fun VoiceBarContent(
     onSend: () -> Unit,
 ) {
     val typed = rememberTypedText(ui.heard)
-    Column(modifier = Modifier.fillMaxWidth().testTag("HermesVoiceBar")) {
-        if (typed.isNotEmpty()) {
-            Text(
-                text = typed,
-                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 2.dp).testTag("HermesVoiceBarText"),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 7,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(VOICE_BAR_HEIGHT)
+            .padding(horizontal = 6.dp)
+            .testTag("HermesVoiceBar"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BarButton(R.drawable.ic_action_close, cancelLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceCancel", true, onCancel)
+        Column(
+            modifier = Modifier.weight(1f).height(VOICE_BAR_HEIGHT),
+            verticalArrangement = Arrangement.Center,
         ) {
-            BarButton(R.drawable.ic_action_close, cancelLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceCancel", true, onCancel)
+            if (typed.isNotEmpty()) {
+                // One line that keeps its end in view: the newest words are always the ones shown.
+                Box(
+                    modifier = Modifier.fillMaxWidth().clipToBounds(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Text(
+                        text = typed,
+                        modifier = Modifier
+                            .wrapContentWidth(align = Alignment.End, unbounded = true)
+                            .testTag("HermesVoiceBarText"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
             LiveWaveform(
                 level = if (ui.finishing) ({ 0f }) else level,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).height(36.dp).testTag("HermesVoiceWave"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (typed.isNotEmpty()) 18.dp else 34.dp)
+                    .testTag("HermesVoiceWave"),
             )
-            BarButton(R.drawable.ic_voice_check, confirmLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceConfirm", !ui.finishing, onConfirm)
-            BarButton(R.drawable.ic_ui_send, sendLabel, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, "HermesVoiceSend", !ui.finishing, onSend)
         }
+        BarButton(R.drawable.ic_voice_check, confirmLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceConfirm", !ui.finishing, onConfirm)
+        BarButton(R.drawable.ic_ui_send, sendLabel, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, "HermesVoiceSend", !ui.finishing, onSend)
     }
 }
+
+/** The composer's own height (44 dp buttons and 5 dp above and below), so swapping the bars moves nothing. */
+internal val VOICE_BAR_HEIGHT = 54.dp
 
 @Composable
 private fun BarButton(icon: Int, label: String, container: Color, content: Color, tag: String, enabled: Boolean, onClick: () -> Unit) {

@@ -63,10 +63,29 @@ class AgentStoreTest {
     }
 
     @Test
-    fun onlyAnExplicitSwitchGivesANewAgentDeviceTools() {
+    fun aNewAgentHasTheAppToolsUnlessTheyAreSwitchedOff() {
         val store = AgentStore(app)
-        assertFalse(store.save(AgentProfile(id = "", name = "Plain")).usesDeviceTools)
-        assertTrue(store.save(AgentProfile(id = "", name = "Helper", toolsEnabled = true)).usesDeviceTools)
+        assertTrue(store.save(AgentProfile(id = "", name = "Plain")).usesDeviceTools)
+        assertFalse(store.save(AgentProfile(id = "", name = "Quiet", toolsEnabled = false)).usesDeviceTools)
+        // A choice made after the update is kept: reading the agents again does not switch it back on.
+        assertFalse(store.list().first { it.name == "Quiet" }.usesDeviceTools)
+    }
+
+    @Test
+    fun agentsSavedBeforeToolsWereOnByDefaultGetThemOnce() {
+        app.getSharedPreferences("hermes_android_agents", android.content.Context.MODE_PRIVATE).edit()
+            .putString(
+                "agents",
+                org.json.JSONArray()
+                    .put(org.json.JSONObject().put("id", "old").put("name", "Old").put("toolsEnabled", false))
+                    .put(org.json.JSONObject().put("id", "pinned").put("name", "Pinned").put("provider", "openrouter").put("toolsEnabled", false))
+                    .toString(),
+            )
+            .commit()
+        val store = AgentStore(app)
+        assertTrue(store.get("old").usesDeviceTools)
+        // An agent with its own provider talks to it directly, which has no tools.
+        assertFalse(store.get("pinned").usesDeviceTools)
     }
 
     @Test

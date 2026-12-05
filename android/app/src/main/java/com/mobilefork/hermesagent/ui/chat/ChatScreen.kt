@@ -337,7 +337,8 @@ fun ChatScreen(
     // Speech recognition that runs on this phone, when its model is downloaded and switched on.
     val voiceSettings = remember(context) { VoiceSettings(context) }
     val localWords = LocalChatStrings.current
-    var localVoice by remember { mutableStateOf<com.mobilefork.hermesagent.voice.LocalVoiceSession?>(null) }
+    // The dictation in progress: the on-phone model when it is downloaded, otherwise the phone's recognizer.
+    var localVoice by remember { mutableStateOf<com.mobilefork.hermesagent.voice.DictationSession?>(null) }
     // The recording bar: shown from the tap until the words are in the field (or sent, or thrown away).
     var voiceBar by remember { mutableStateOf<VoiceBarUi?>(null) }
     var voiceLevel by remember { mutableFloatStateOf(0f) }
@@ -348,10 +349,12 @@ fun ChatScreen(
             voiceSettings.useLocalRecognition &&
             com.mobilefork.hermesagent.voice.LocalSpeechEngine.isAvailable(context)
     fun beginListening() {
-        if (localRecognitionReady()) {
-            val session = com.mobilefork.hermesagent.voice.LocalVoiceSession(
-                context,
-                object : com.mobilefork.hermesagent.voice.LocalVoiceListener {
+        // Both recognizers keep listening through pauses: the dictation ends only when the person stops
+        // it, or after a minute in which nothing is said. Words already in the field are kept.
+        val systemDictation = !localRecognitionReady() &&
+            android.speech.SpeechRecognizer.isRecognitionAvailable(context)
+        if (localRecognitionReady() || systemDictation) {
+            val voiceListener = object : com.mobilefork.hermesagent.voice.LocalVoiceListener {
                     override fun onLevel(level: Float) {
                         voiceLevel = level
                     }
@@ -389,8 +392,12 @@ fun ChatScreen(
                         viewModel.setListening(false)
                         viewModel.setStatus(message)
                     }
-                },
-            )
+                }
+            val session: com.mobilefork.hermesagent.voice.DictationSession = if (systemDictation) {
+                com.mobilefork.hermesagent.voice.SystemDictationSession(context, voiceListener)
+            } else {
+                com.mobilefork.hermesagent.voice.LocalVoiceSession(context, voiceListener, continuous = true)
+            }
             localVoice = session
             voiceBar = VoiceBarUi(heard = "", finishing = false)
             viewModel.setListening(true)
@@ -1260,7 +1267,11 @@ private const val CHAT_TIME_SEPARATOR_GAP_MS = 15 * 60_000L
 private val CHAT_COMPOSER_FALLBACK_CLEARANCE = 160.dp
 
 // About 10% of the composer's own height.
-private val CHAT_COMPOSER_LOWER_BY = 6.dp
+/**
+ * How far the message box sits below the tab bar's clearance: it rests about 9 dp above the tab bar,
+ * close to it, as the person asked. The project page uses the same value, so both match.
+ */
+private val CHAT_COMPOSER_LOWER_BY = 14.dp
 private const val CHAT_FADE_STOPS = 48
 private const val CHAT_FADE_TOP_BELOW_HEADER_DP = 40f
 private const val CHAT_FADE_TOP_ABOVE_HEADER_DP = 18f
@@ -2487,14 +2498,30 @@ private fun ChatComposer(
                         testTag = "HermesStopAgentButton",
                         onClick = onStop,
                     )
-                    canSend -> ComposerCircleButton(
-                        iconRes = R.drawable.ic_ui_send,
-                        contentDescription = shell.send,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        testTag = "HermesChatSendButton",
-                        onClick = onSend,
-                    )
+                    // With words already in the field the microphone stays, so more can be dictated after them.
+                    canSend -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onMic,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("HermesChatMicButton"),
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_ui_mic),
+                                contentDescription = shell.voiceInput,
+                                tint = if (isListening) MaterialTheme.colorScheme.primary else glass.mutedText,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        ComposerCircleButton(
+                            iconRes = R.drawable.ic_ui_send,
+                            contentDescription = shell.send,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            testTag = "HermesChatSendButton",
+                            onClick = onSend,
+                        )
+                    }
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onMic,

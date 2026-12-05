@@ -114,17 +114,33 @@ interface LocalVoiceListener {
     fun onFailed(message: String)
 }
 
+/** A running dictation, whichever recognizer hears it: the chat's recording bar drives it through this. */
+interface DictationSession {
+    fun start()
+
+    /** Stops listening and still delivers everything said so far through the listener's onResult. */
+    fun finish()
+
+    /** Stops listening and throws away what was said; nothing more is reported. */
+    fun cancel()
+}
+
 /**
  * One spoken message. It listens, notices when the person has finished (a pause after speech), then
  * recognizes everything said in one go. [finish] ends the listening at once and still recognizes what
  * was said; [cancel] throws it away. The caller has already checked the microphone permission.
+ *
+ * With [continuous] (dictation in the chat) a pause does not end it: each stretch of speech is
+ * recognized in the background while the person keeps talking, and the listening only ends when the
+ * person stops it, or after [CONTINUOUS_SILENCE_FRAMES] of silence (one minute).
  */
 class LocalVoiceSession(
     context: Context,
     private val listener: LocalVoiceListener,
     /** Sound heard just before the session started (the first words of someone who interrupted). */
     private val preRoll: FloatArray? = null,
-) {
+    private val continuous: Boolean = false,
+) : DictationSession {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
@@ -134,11 +150,16 @@ class LocalVoiceSession(
     private var thread: Thread? = null
     private val partialBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private val partialWorker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "hermes-local-partials") }
+    /** Finished stretches of a continuous dictation, recognized one after another, in order. */
+    private val segmentWorker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "hermes-local-segments") }
+    private val segments = mutableListOf<java.util.concurrent.Future<String>>()
+    /** The words of every finished stretch so far, shown in front of the live reading. */
+    @Volatile private var committedText = ""
 
     val isRunning: Boolean get() = thread?.isAlive == true
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    override fun start() {
         if (isRunning) return
         finishRequested = false
         cancelled = false
@@ -153,13 +174,14 @@ class LocalVoiceSession(
                     }
                 } finally {
                     partialWorker.shutdown()
+                    segmentWorker.shutdown()
                 }
             },
             "hermes-local-voice",
         ).also { it.start() }
     }
 
-    fun finish() {
+    override fun finish() {
         finishRequested = true
     }
 
@@ -173,7 +195,11 @@ class LocalVoiceSession(
             partialWorker.execute {
                 try {
                     val text = runCatching { LocalSpeechEngine.transcribe(context, window) }.getOrDefault("")
-                    if (text.isNotBlank() && !closed) post { if (!closed) listener.onPartial(if (clipped) "… $text" else text) }
+                    if (text.isNotBlank() && !closed) {
+                        val live = if (clipped) "… $text" else text
+                        val shown = joinWords(committedText, live)
+                        post { if (!closed) listener.onPartial(shown) }
+                    }
                 } finally {
                     partialBusy.set(false)
                 }
@@ -181,9 +207,40 @@ class LocalVoiceSession(
         }.onFailure { partialBusy.set(false) }
     }
 
-    fun cancel() {
+    override fun cancel() {
         cancelled = true
         finishRequested = true
+    }
+
+    /**
+     * Hands a finished stretch of speech to the background recognizer and empties [heard] for the next
+     * one, so a long dictation never has to be recognized in one heavy pass at the end.
+     */
+    private fun commitSegment(heard: SampleBuffer) {
+        if (heard.size < MIN_SPEECH_SAMPLES) {
+            heard.clear()
+            return
+        }
+        val samples = heard.toArray()
+        heard.clear()
+        val future = segmentWorker.submit<String> {
+            val text = runCatching { LocalSpeechEngine.transcribe(context, samples) }.getOrDefault("").trim()
+            if (text.isNotBlank()) {
+                committedText = joinWords(committedText, text)
+                val shown = committedText
+                if (!closed) post { if (!closed) listener.onPartial(shown) }
+            }
+            text
+        }
+        synchronized(segments) { segments += future }
+    }
+
+    /** Everything the finished stretches said, in order, waiting for any still being recognized. */
+    private fun committedWords(): String {
+        val pending = synchronized(segments) { segments.toList() }
+        return pending.map { runCatching { it.get() }.getOrDefault("") }
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
     }
 
     @SuppressLint("MissingPermission")
@@ -227,6 +284,8 @@ class LocalVoiceSession(
             var quietAfterSpeech = 0
             var waitingFrames = 0
             var partialClock = 0
+            // Frames since anything was last said: a minute of it ends a continuous dictation.
+            var silentFrames = 0
             while (!finishRequested) {
                 var filled = 0
                 while (filled < FRAME_SAMPLES && !finishRequested) {
@@ -247,13 +306,32 @@ class LocalVoiceSession(
                     loudFrames += 1
                     if (loudFrames >= SPEECH_START_FRAMES) spoke = true
                     quietAfterSpeech = 0
+                    silentFrames = 0
                 } else {
                     loudFrames = 0
+                    silentFrames += 1
                     if (spoke) quietAfterSpeech += 1 else waitingFrames += 1
                 }
                 if (spoke) {
                     partialClock += 1
                     if (partialClock % PARTIAL_EVERY_FRAMES == 0) requestPartial(heard)
+                }
+                if (continuous) {
+                    // A pause closes the stretch, not the dictation: it is recognized while listening goes on.
+                    val pauseEnded = spoke && quietAfterSpeech >= PAUSE_FRAMES
+                    val stretchFull = heard.size >= MAX_SECONDS * SPEECH_SAMPLE_RATE
+                    if (pauseEnded || stretchFull) {
+                        commitSegment(heard)
+                        spoke = false
+                        loudFrames = 0
+                        quietAfterSpeech = 0
+                        partialClock = 0
+                    } else if (!spoke && heard.size > SILENCE_KEEP_SAMPLES) {
+                        // Silence before anything is said is not kept: only a short lead-in stays.
+                        heard.keepTail(SILENCE_KEEP_SAMPLES)
+                    }
+                    if (silentFrames >= CONTINUOUS_SILENCE_FRAMES) break
+                    continue
                 }
                 if (spoke && quietAfterSpeech >= PAUSE_FRAMES) break
                 if (!spoke && waitingFrames >= WAIT_FOR_SPEECH_FRAMES) break
@@ -271,6 +349,18 @@ class LocalVoiceSession(
         runCatching { record.stop() }
         record.release()
         if (cancelled) return
+        if (continuous) {
+            post { listener.onLevel(0f); listener.onTranscribing() }
+            val earlier = committedWords()
+            val last = if (heard.size >= MIN_SPEECH_SAMPLES) {
+                runCatching { LocalSpeechEngine.transcribe(context, heard.toArray()) }.getOrDefault("").trim()
+            } else {
+                ""
+            }
+            val text = joinWords(earlier, last)
+            if (!cancelled) post { listener.onResult(text) }
+            return
+        }
         if (heard.size < MIN_SPEECH_SAMPLES) {
             post { listener.onResult("") }
             return
@@ -310,6 +400,17 @@ class LocalVoiceSession(
         fun toArray(): FloatArray = samples.copyOf(size)
 
         fun tail(count: Int): FloatArray = samples.copyOfRange(max(0, size - count), size)
+
+        fun clear() {
+            size = 0
+        }
+
+        /** Keeps only the last [count] samples. */
+        fun keepTail(count: Int) {
+            if (size <= count) return
+            samples.copyInto(samples, 0, size - count, size)
+            size = count
+        }
     }
 
     private companion object {
@@ -329,5 +430,13 @@ class LocalVoiceSession(
         const val PARTIAL_WINDOW_SECONDS = 30
         /** Less than a third of a second of sound is not speech. */
         const val MIN_SPEECH_SAMPLES = SPEECH_SAMPLE_RATE / 3
+        /** A continuous dictation ends by itself after one minute in which nothing is said. */
+        const val CONTINUOUS_SILENCE_FRAMES = 600
+        /** Half a second of sound before speech is kept, so the first syllable is never cut. */
+        const val SILENCE_KEEP_SAMPLES = SPEECH_SAMPLE_RATE / 2
     }
 }
+
+/** Two pieces of dictated text as one, with a single space between them. */
+internal fun joinWords(first: String, second: String): String =
+    listOf(first.trim(), second.trim()).filter { it.isNotEmpty() }.joinToString(" ")

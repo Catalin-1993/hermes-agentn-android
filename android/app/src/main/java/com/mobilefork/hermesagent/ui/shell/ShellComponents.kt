@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ripple
@@ -72,11 +73,11 @@ import com.mobilefork.hermesagent.ui.i18n.ShellStrings
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 internal val ShellPageMargin = 16.dp
-internal val ShellTabBarHeight = 64.dp
 internal val ShellCardRadius = 22.dp
 internal val ShellIconTileSize = 30.dp
 /** Where a divider starts inside a card whose rows lead with an icon tile: under the row's title. */
 internal val ShellRowDividerInset = 16.dp + ShellIconTileSize + 14.dp
+internal val ShellTabBarHeight = 64.dp
 internal val ShellTabBarGap = 12.dp
 
 /** The bar sits a little lower than its clearance assumes, about 5% of its height, to give pages more room. */
@@ -172,12 +173,12 @@ internal fun ShellTabBar(
                 items.forEach { item ->
                     val isSelected = item.key == selected?.key
                     val label = item.title(words)
-                    val interaction = remember { MutableInteractionSource() }
                     // The open page's icon is at full strength; the rest step back, so the bar reads at a glance.
                     val tint by androidx.compose.animation.animateColorAsState(
                         targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else glass.mutedText,
                         label = "tabTint",
                     )
+                    val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -345,8 +346,8 @@ internal fun ShellListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -356,8 +357,8 @@ internal fun ShellListRow(
             Text(
                 text = title,
                 style = titleStyle,
-                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (titleStyle.fontWeight == null) FontWeight.Medium else titleStyle.fontWeight,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -375,11 +376,11 @@ internal fun ShellListRow(
     }
 }
 
-@Composable
 /**
  * A row's icon on a small rounded tile. With [tint] the tile takes that colour and the glyph is white,
  * as a category mark; without it the tile is a quiet wash of the text colour.
  */
+@Composable
 internal fun ShellRowIcon(@DrawableRes iconRes: Int, tint: Color? = null) {
     val tile = tint ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     val glyph = if (tint != null) Color.White else MaterialTheme.colorScheme.onSurface
@@ -453,6 +454,19 @@ internal fun Modifier.shellAboveBarAndKeyboard(lowerBy: Dp = 0.dp): Modifier = w
         .union(WindowInsets.ime.exclude(WindowInsets.navigationBars)),
 )
 
+/**
+ * [shellAboveBarAndKeyboard] for a page whose parent already padded (and so consumed) the system
+ * navigation bar. Window-inset padding subtracts what a parent consumed, so the plain version would sit
+ * lower there by exactly the navigation bar's height; this one adds it back first, which puts the box in
+ * the same place on screen as on the chat page, above the tab bar and above the keyboard.
+ */
+@Composable
+internal fun Modifier.shellAboveBarAndKeyboardInsideSystemBars(lowerBy: Dp = 0.dp): Modifier = windowInsetsPadding(
+    WindowInsets(bottom = ShellBottomClearance - lowerBy)
+        .add(WindowInsets.navigationBars)
+        .union(WindowInsets.ime),
+)
+
 /** A row of two to four options in one glass pill; the chosen one sits on a lighter pill. */
 @Composable
 internal fun ShellSegmentedTabs(
@@ -490,6 +504,7 @@ internal fun ShellSegmentedTabs(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) MaterialTheme.colorScheme.onSurface else glass.mutedText,
                     maxLines = 1,
                 )
@@ -497,4 +512,3 @@ internal fun ShellSegmentedTabs(
         }
     }
 }
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,

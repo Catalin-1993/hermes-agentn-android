@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
@@ -795,8 +795,10 @@ fun WorkspaceOverviewContent(
                 .then(
                     if (enableFloatingDock) {
                         // The same placement as the chat page: above the tab bar, riding with the keyboard.
+                        // The page's root already pads the navigation bar, so the variant that adds it back
+                        // is used: the plain one sat lower than the chat page by the bar's height.
                         Modifier
-                            .shellAboveBarAndKeyboard(lowerBy = PROJECT_COMPOSER_LOWER_BY)
+                            .shellAboveBarAndKeyboardInsideSystemBars(lowerBy = PROJECT_COMPOSER_LOWER_BY)
                             .padding(bottom = PROJECT_COMPOSER_GAP)
                     } else {
                         Modifier.padding(bottom = animatedInputOffset)
@@ -1918,6 +1920,9 @@ fun PremiumWorkspaceAvatar(
     }
 }
 
-/** The project page's message box sits where the chat page's does: these two match its placement. */
-private val PROJECT_COMPOSER_LOWER_BY = 6.dp
-private val PROJECT_COMPOSER_GAP = 4.dp
+/**
+ * The project page's message box sits where the chat page's does: these two match its placement. The
+ * chat page adds 4 dp under its box; the shared bar already has 4 dp of its own, so no gap is added here.
+ */
+private val PROJECT_COMPOSER_LOWER_BY = 14.dp
+private val PROJECT_COMPOSER_GAP = 0.dp

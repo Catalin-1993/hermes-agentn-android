@@ -753,12 +753,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun applyVoiceInput(text: String) {
         _uiState.update { state ->
             val merged = listOf(state.input.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
-            state.copy(input = merged, isListening = false, status = "Voice input captured", error = "")
+            // No status line above the composer: the words simply appear in the field.
+            state.copy(input = merged, isListening = false, status = "", error = "")
         }
     }
 
     fun setListening(active: Boolean) {
-        _uiState.update { it.copy(isListening = active, status = if (active) "Listening…" else it.status) }
+        // The recording bar itself shows that the microphone is on, so no "Listening…" line is added
+        // above the composer: that line pushed the bar up while the person spoke.
+        _uiState.update { state ->
+            state.copy(isListening = active, status = if (state.status == "Listening…") "" else state.status)
+        }
     }
 
     fun setStatus(message: String) {
@@ -868,7 +873,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             agent.copy(
                 provider = provider.trim(),
                 model = model.trim(),
-                toolsEnabled = provider.isBlank() && agent.toolsEnabled,
+                // A pinned provider has no tools; back on the app's own route they are on again.
+                toolsEnabled = provider.isBlank(),
             ),
         )
         return true
@@ -1959,7 +1965,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }) return@launch
 
-            if (endpoint.nativeToolCalling) {
+            // An agent on its own cloud provider has no tools on its plain chat route, so a message about
+            // the Library or the Calendar goes through the tool-calling client instead, limited to those
+            // two tools (each change still waits for the approval card). Everything else stays plain.
+            val appToolsRoute = pinnedAgentAppToolsRoute(
+                directProvider = endpoint.directProvider,
+                nativeToolCalling = endpoint.nativeToolCalling,
+                chatCompletions = endpoint.apiMode == EndpointApiMode.CHAT_COMPLETIONS,
+                deviceToolsAllowed = deviceToolsAllowed,
+                isMain = agent.isMain,
+                text = text,
+            )
+            if (endpoint.nativeToolCalling || appToolsRoute) {
                 val nativeOperation = NativeToolChatSender.prepareSend(
                     context = getApplication<Application>(),
                     baseUrl = endpoint.baseUrl,
@@ -1972,6 +1989,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     priorMessages = priorConversationMessages,
                     relevantMemoryContext = memoryContext,
                     personaOverride = effectiveSettings.customSystemPrompt.takeUnless { agent.isMain && chatDirectives.isBlank() },
+                    appToolsOnly = appToolsRoute,
                     onEvent = event@ { event ->
                         appendOwnedToolActivity(sendCoordinator, sendRequest, conversationStore, _uiState, event)
                     },
@@ -1987,6 +2005,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     currentCoroutineContext().ensureActive()
+                    if (appToolsRoute) {
+                        // The same checks the plain route makes before it reaches a cloud provider.
+                        RemoteProcessingConsentStore.requireRemoteConsentFor(getApplication<Application>(), effectiveSettings)
+                        HermesNetworkPolicy.requireExternalNetworkAllowed(
+                            getApplication<Application>(),
+                            endpoint.baseUrl,
+                            actionLabel = "chat request",
+                        )
+                    }
                     if (!sendCoordinator.claimWorkStartIfActive(sendRequest, nativeOperation::claimStart)) {
                         nativeOperation.cancel()
                         return@runCatching
@@ -3228,6 +3255,28 @@ private fun responseContentArrayToText(value: JSONArray): String {
  */
 internal fun hermesLoopRoute(deviceToolsAllowed: Boolean, playEdition: Boolean): Boolean =
     deviceToolsAllowed && !playEdition
+
+/**
+ * Whether an agent pinned to its own cloud provider answers this message with the app's Library and
+ * Calendar tools: only for a message about them, only over chat completions (the tool-calling client's
+ * protocol), and never in the Play edition, which ships without those tools.
+ */
+internal fun pinnedAgentAppToolsRoute(
+    directProvider: Boolean,
+    nativeToolCalling: Boolean,
+    chatCompletions: Boolean,
+    deviceToolsAllowed: Boolean,
+    isMain: Boolean,
+    text: String,
+    playEdition: Boolean = com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION,
+): Boolean =
+    !playEdition &&
+        !isMain &&
+        !deviceToolsAllowed &&
+        directProvider &&
+        !nativeToolCalling &&
+        chatCompletions &&
+        NativeBrainTools.requestedFor(text).isNotEmpty()
 
 
 /** The clean-up of refusal memories runs once per app start, not on every message. */

@@ -18,12 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.data.AgentProfile
@@ -137,8 +137,24 @@ fun AgentOrb(
         }
         val ringRadius = half * 0.86f
         val stroke = Stroke(width = half * 0.07f, cap = StrokeCap.Round)
-        if (arcOne > 0.01f) arc(color.copy(alpha = 0.9f * arcOne), spin, 96f, ringRadius, center, stroke)
-        if (arcTwo > 0.01f) arc(light.copy(alpha = 0.8f * arcTwo), -spin * 1.35f + 180f, 70f, ringRadius * 0.9f, center, stroke)
+        if (!core) {
+            // Around a picture: a soft light and a fine resting ring, so it reads as alive even when idle.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.70f to Color.Transparent,
+                    0.86f to color.copy(alpha = 0.22f * glow),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = half,
+                ),
+                radius = half,
+                center = center,
+            )
+            drawCircle(color = light.copy(alpha = 0.28f + 0.12f * breath), radius = ringRadius, center = center, style = Stroke(width = half * 0.025f))
+        }
+        // The busy rings are comets: a bright head with a tail that fades out behind it.
+        if (arcOne > 0.01f) comet(center, ringRadius, stroke, spin, arcOne, color, light)
+        if (arcTwo > 0.01f) comet(center, ringRadius * 0.9f, stroke, -spin * 1.35f + 180f, arcTwo, light, Color.White)
         if (waves > 0.01f) {
             for (offset in listOf(0f, 0.5f)) {
                 val progress = (wave + offset) % 1f
@@ -153,16 +169,21 @@ fun AgentOrb(
     }
 }
 
-private fun DrawScope.arc(color: Color, start: Float, sweep: Float, radius: Float, center: Offset, stroke: Stroke) {
-    drawArc(
-        color = color,
-        startAngle = start,
-        sweepAngle = sweep,
-        useCenter = false,
-        topLeft = Offset(center.x - radius, center.y - radius),
-        size = Size(radius * 2, radius * 2),
-        style = stroke,
-    )
+private fun DrawScope.comet(center: Offset, radius: Float, stroke: Stroke, degrees: Float, weight: Float, tail: Color, head: Color) {
+    rotate(degrees = degrees, pivot = center) {
+        drawCircle(
+            brush = Brush.sweepGradient(
+                0f to Color.Transparent,
+                0.6f to Color.Transparent,
+                0.9f to tail.copy(alpha = 0.6f * weight),
+                1f to head.copy(alpha = 0.95f * weight),
+                center = center,
+            ),
+            radius = radius,
+            center = center,
+            style = stroke,
+        )
+    }
 }
 
 private fun lerpColor(from: Color, to: Color, fraction: Float): Color = Color(

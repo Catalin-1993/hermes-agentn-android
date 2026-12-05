@@ -29,7 +29,8 @@ data class AgentProfile(
     /** A direct provider this agent always uses; blank means the same route as the main agent. */
     val provider: String = "",
     val model: String = "",
-    val toolsEnabled: Boolean = false,
+    /** The app's tools (Library, Calendar, files, skills, the phone): on unless the person switches them off. */
+    val toolsEnabled: Boolean = true,
     val avatarPath: String = "",
     val createdAtEpochMs: Long = 0L,
 ) {
@@ -229,8 +230,30 @@ class AgentStore(context: Context) {
     }
 
     private fun readCustom(): List<AgentProfile> {
-        val raw = preferences.getString(KEY_AGENTS, null) ?: return emptyList()
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val raw = preferences.getString(KEY_AGENTS, null)
+        val array = raw?.let { runCatching { JSONArray(it) }.getOrNull() }
+        if (array == null) {
+            markToolsDefaultApplied()
+            return emptyList()
+        }
+        val agents = parseAgents(array)
+        if (preferences.getBoolean(KEY_TOOLS_DEFAULT_ON, false)) return agents
+        // Agents made before the tools were on by default had them off only because that was the
+        // default; without them an agent answers that it cannot reach the Library or the Calendar. They
+        // are switched on once; any choice made after this is kept.
+        val upgraded = agents.map { if (it.provider.isBlank()) it.copy(toolsEnabled = true) else it }
+        if (upgraded != agents) write(upgraded)
+        markToolsDefaultApplied()
+        return upgraded
+    }
+
+    private fun markToolsDefaultApplied() {
+        if (!preferences.getBoolean(KEY_TOOLS_DEFAULT_ON, false)) {
+            preferences.edit().putBoolean(KEY_TOOLS_DEFAULT_ON, true).commit()
+        }
+    }
+
+    private fun parseAgents(array: JSONArray): List<AgentProfile> {
         return buildList {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
@@ -246,7 +269,7 @@ class AgentStore(context: Context) {
                         persona = item.optString("persona"),
                         provider = item.optString("provider"),
                         model = item.optString("model"),
-                        toolsEnabled = item.optBoolean("toolsEnabled", false),
+                        toolsEnabled = item.optBoolean("toolsEnabled", true),
                         avatarPath = item.optString("avatarPath"),
                         createdAtEpochMs = item.optLong("createdAtEpochMs"),
                     ),
@@ -279,6 +302,8 @@ class AgentStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "hermes_android_agents"
         private const val KEY_AGENTS = "agents"
+        /** Set once the agents saved before the tools were on by default have been switched on. */
+        private const val KEY_TOOLS_DEFAULT_ON = "tools_default_on_v1"
         private const val KEY_MAIN_AVATAR = "main_avatar"
         private const val KEY_MAIN_NAME = "main_name"
         private const val KEY_MAIN_TITLE = "main_title"

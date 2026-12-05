@@ -662,6 +662,8 @@ internal object NativeToolChatSender {
         priorMessages: List<ChatMessage>,
         relevantMemoryContext: String,
         personaOverride: String? = null,
+        /** An agent on its own cloud provider: the Library and the Calendar only (see NativeToolCallingChatClient). */
+        appToolsOnly: Boolean = false,
         onEvent: (NativeAgentEvent) -> Unit = {},
     ): NativeToolChatOperation<NativeToolChatSendResult> {
         if (com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
@@ -680,6 +682,7 @@ internal object NativeToolChatSender {
                 priorMessages = priorMessages,
                 relevantMemoryContext = relevantMemoryContext,
                 personaOverride = personaOverride,
+                appToolsOnly = appToolsOnly,
                 onEvent = onEvent,
             )
             NativeToolChatSendResult(

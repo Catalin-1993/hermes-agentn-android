@@ -140,6 +140,13 @@ class NativeToolCallingChatClient(
     private val openGuiWorkingMemoryPrefs = appContext.getSharedPreferences("hermes_opengui_working_memory", Context.MODE_PRIVATE)
     private var activeOpenGuiMemorySessionId: String = ""
     private var activePersonaOverride: String? = null
+
+    /**
+     * True for an agent pinned to its own cloud provider: it gets only the app's Library and Calendar,
+     * never the phone's other tools, never a pre-model shortcut, and never the shared memory; and its
+     * requests carry only the standard chat-completions fields, which every cloud provider accepts.
+     */
+    private var appToolsOnly = false
     private val openGuiActionHistory = OpenGuiActionHistory()
     private val cancellationLock = Any()
     @Volatile
@@ -235,7 +242,13 @@ class NativeToolCallingChatClient(
         private val constraints: List<NativeToolCallConstraint>,
     ) {
         private val lock = Any()
-        private var remainingCalls = if (constraints.isEmpty()) 0 else 1
+        // One native action per request, except the app's own Library and Calendar, where finding a
+        // page and then changing it takes a few calls (each change still waits for the approval card).
+        private var remainingCalls = when {
+            constraints.isEmpty() -> 0
+            constraints.all { it.canonicalToolName in NativeBrainTools.NAMES } -> NativeBrainTools.CALLS_PER_REQUEST
+            else -> 1
+        }
 
         fun scopedToolSpecs(): JSONArray {
             val names = constraints.mapTo(linkedSetOf()) { it.canonicalToolName }
@@ -390,10 +403,12 @@ class NativeToolCallingChatClient(
         relevantMemoryContext: String = "",
         providerId: String = "",
         personaOverride: String? = null,
+        appToolsOnly: Boolean = false,
         onEvent: (NativeAgentEvent) -> Unit = {},
     ): Result {
         // One client per request, so this cannot leak into another agent's turn.
         activePersonaOverride = personaOverride
+        this.appToolsOnly = appToolsOnly
         // NativeToolChatSender creates one client per request. Cancellation is intentionally
         // sticky: clearing it here lets Stop in the claim-to-send gap be erased by this call.
         ensureNotCancelled()
@@ -411,7 +426,7 @@ class NativeToolCallingChatClient(
             null
         }
         ensureNotCancelled()
-        val directAuthority = NativeDirectToolAuthorityParser.parse(userText)
+        val directAuthority = if (appToolsOnly) NativeDirectToolAuthority() else NativeDirectToolAuthorityParser.parse(userText)
         executeExplicitDirectToolRequest(directAuthority)?.let { result ->
             onEvent(NativeAgentEvent(AgentEventType.ToolCall, "Native action", userText))
             val resultType = when (directAuthority.toolName) {
@@ -1153,7 +1168,14 @@ class NativeToolCallingChatClient(
         timeoutMs: Long = NATIVE_TOOL_GENERATION_TIMEOUT_MS,
     ): AssistantMessage {
         ensureNotCancelled()
-        val payload = JSONObject()
+        // A cloud provider gets only the standard fields: some reject unknown ones such as timeout_ms,
+        // and newer reasoning models reject temperature and max_tokens.
+        val payload = if (appToolsOnly) {
+            JSONObject()
+                .put("model", modelName)
+                .put("stream", false)
+                .put("messages", messages)
+        } else JSONObject()
             .put("model", modelName)
             .put("stream", false)
             .put("temperature", 0.0)
@@ -1161,7 +1183,7 @@ class NativeToolCallingChatClient(
             .put("timeout_ms", timeoutMs)
             .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
             .put("messages", messages)
-        reasoningFormat?.takeIf { it.isNotBlank() }?.let { value ->
+        reasoningFormat?.takeIf { it.isNotBlank() && !appToolsOnly }?.let { value ->
             payload.put("reasoning_format", value)
         }
         if (toolSpecs != null && toolSpecs.length() > 0) {
@@ -1253,6 +1275,7 @@ class NativeToolCallingChatClient(
             "list_tasks" -> executeAndroidAutomationAliasTool(toolCall, "list_tasks")
             "cancel_task" -> executeAndroidAutomationAliasTool(toolCall, "cancel_task")
             "android_ui_tool", "ui_tool", "screen_tool", "accessibility_tool" -> executeAndroidUiTool(toolCall)
+            NativeBrainTools.LIBRARY, NativeBrainTools.CALENDAR -> NativeBrainTools.execute(toolCall.name, toolCall.arguments)
             else -> JSONObject()
                 .put("exit_code", 127)
                 .put("error", "Unsupported native Agent tool: ${toolCall.name}")
@@ -2167,8 +2190,9 @@ class NativeToolCallingChatClient(
 
     private fun systemMessage(toolSpecs: JSONArray, relevantMemoryContext: String = ""): JSONObject {
         val customSystemPrompt = activePersonaOverride ?: AppSettingsStore(appContext).load().customSystemPrompt
-        // Always inject promoted memories — durable recall must not depend on tool selection.
-        val promotedMemoryContext = runCatching {
+        // Always inject promoted memories — durable recall must not depend on tool selection. An agent
+        // on its own provider never reads the shared memory, as on its plain chat route.
+        val promotedMemoryContext = if (appToolsOnly) null else runCatching {
             JSONObject(HermesHyMemoryBridge.performActionJson(appContext, "promoted_context"))
                 .optString("system_prompt_context")
                 .takeIf { it.isNotBlank() }
@@ -2523,6 +2547,20 @@ class NativeToolCallingChatClient(
     }
 
     private fun requestToolScopeFor(userText: String): NativeToolRequestScope {
+        if (appToolsOnly) {
+            // Only the Library and the Calendar, whatever else the message asks for.
+            val actionText = normalizedActionIntentText(userText)
+            if (actionText.isBlank() || isDeniedOrMetaActionText(actionText)) return NativeToolRequestScope(emptyList())
+            return NativeToolRequestScope(
+                NativeBrainTools.requestedFor(userText).map { name ->
+                    NativeToolCallConstraint(
+                        canonicalToolName = name,
+                        requiredArguments = setOf("action"),
+                        allowedArguments = NativeBrainTools.allowedKeys(name),
+                    )
+                },
+            )
+        }
         val directAuthority = NativeDirectToolAuthorityParser.parse(userText)
         directAuthority.toolName?.let { toolName ->
             val arguments = directAuthority.arguments()
@@ -2541,7 +2579,20 @@ class NativeToolCallingChatClient(
         }
 
         val actionText = normalizedActionIntentText(userText)
-        if (!isAffirmativeActionRequest(actionText)) return NativeToolRequestScope(emptyList())
+        // The Library and the Calendar are offered whenever the message is about them, in any language
+        // and phrasing ("poți să creezi o pagină în librărie?"), unless the message says not to.
+        val brainConstraints = if (actionText.isBlank() || isDeniedOrMetaActionText(actionText)) {
+            emptyList()
+        } else {
+            NativeBrainTools.requestedFor(userText).map { name ->
+                NativeToolCallConstraint(
+                    canonicalToolName = name,
+                    requiredArguments = setOf("action"),
+                    allowedArguments = NativeBrainTools.allowedKeys(name),
+                )
+            }
+        }
+        if (!isAffirmativeActionRequest(actionText)) return NativeToolRequestScope(brainConstraints)
         val requestedNames = highConfidenceNaturalLanguageActionToolNames(userText)
         val constraints = requestedNames.mapNotNull { toolName ->
             naturalToolCallConstraint(toolName, actionText)
@@ -2552,7 +2603,7 @@ class NativeToolCallingChatClient(
                 constraint.exactArguments.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" },
             ).joinToString("|")
         }
-        return NativeToolRequestScope(constraints)
+        return NativeToolRequestScope(constraints + brainConstraints)
     }
 
     private fun naturalToolCallConstraint(
@@ -2899,7 +2950,10 @@ class NativeToolCallingChatClient(
         if (selectedNames.isEmpty()) {
             return JSONArray()
         }
-        val allTools = compactToolSpecs()
+        val allTools = compactToolSpecs().also { tools ->
+            val brain = NativeBrainTools.specs()
+            for (index in 0 until brain.length()) tools.put(brain.get(index))
+        }
         return JSONArray().apply {
             for (index in 0 until allTools.length()) {
                 val tool = allTools.optJSONObject(index) ?: continue
@@ -5516,6 +5570,9 @@ class NativeToolCallingChatClient(
                 }
                 if ("android_automation_tool" in toolNames || "android_ui_tool" in toolNames) {
                     add("Only report UI or automation effects returned by the tool.")
+                }
+                if (NativeBrainTools.LIBRARY in toolNames || NativeBrainTools.CALENDAR in toolNames) {
+                    add("The person's Library (notes and pages) and Calendar in this app are read and changed only with brain_library and brain_calendar. To create a page, call brain_library with action create, a title and Markdown content; to add an event, call brain_calendar with action create, a title and a date. A change waits for the person's approval; if the tool answers that it was rejected, say so.")
                 }
                 if ("hy_memory_tool" in toolNames || toolNames.any { it.startsWith("memory_") }) {
                     add("Use memory tools only for the requested retain, recall, list, or delete operation.")

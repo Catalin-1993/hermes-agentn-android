@@ -58,6 +58,9 @@ import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings
+import com.mobilefork.hermesagent.ui.i18n.WorkStageStrings
+import com.mobilefork.hermesagent.ui.i18n.workStageStringsFor
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
@@ -183,8 +186,13 @@ private val WORK_STEP_LABELS: List<Pair<String, (ShellExtraStrings) -> String>> 
     "cancel_task" to ShellExtraStrings::stepSchedule,
 )
 
-internal fun workStepLabel(step: ChatWorkStep, shell: ShellStrings): String {
+internal fun workStepLabel(
+    step: ChatWorkStep,
+    shell: ShellStrings,
+    stages: WorkStageStrings = workStageStringsFor(null),
+): String {
     if (step.tool.isBlank()) return shell.extra.stepThinking
+    appWorkStepLabel(step, stages)?.let { return it }
     WORK_STEP_LABELS.firstOrNull { (prefix, _) -> step.tool.startsWith(prefix, ignoreCase = true) }
         ?.let { (_, label) -> return label(shell.extra) }
     return step.tool
@@ -194,12 +202,65 @@ internal fun workStepLabel(step: ChatWorkStep, shell: ShellStrings): String {
         .replaceFirstChar { it.uppercase() }
 }
 
-/** A step's arguments or result as one quiet line, without JSON punctuation. */
-internal fun workStepDetailLine(detail: String): String =
-    detail.replace(Regex("""[{}\[\]"]"""), "")
+/** The app's own tools (its Library, Calendar and the plan) named by what the call does. */
+private fun appWorkStepLabel(step: ChatWorkStep, stages: WorkStageStrings): String? {
+    val tool = step.tool.lowercase()
+    val action = workStepArgument(step.detail, "action").lowercase()
+    return when {
+        tool.startsWith("brain_library") -> when (action) {
+            "create" -> stages.libraryCreate
+            "update" -> stages.libraryUpdate
+            "delete" -> stages.libraryDelete
+            else -> stages.libraryRead
+        }
+        tool.startsWith("brain_calendar") -> when (action) {
+            "create" -> stages.calendarCreate
+            "update" -> stages.calendarUpdate
+            "delete" -> stages.calendarDelete
+            else -> stages.calendarRead
+        }
+        tool.startsWith("todo") -> stages.planning
+        tool.startsWith("session_search") -> stages.pastChats
+        tool.startsWith("clarify") -> stages.askingYou
+        tool.startsWith("android_ui_snapshot") -> stages.readingScreen
+        else -> null
+    }
+}
+
+/** One argument of a step's JSON arguments, or blank. */
+private fun workStepArgument(detail: String, key: String): String {
+    val text = detail.trim()
+    if (!text.startsWith("{")) return ""
+    return runCatching { org.json.JSONObject(text).optString(key) }.getOrDefault("").trim()
+}
+
+/** The arguments that say best what a step is about, in the order they are looked for. */
+private val WORK_STEP_DETAIL_KEYS = listOf(
+    "title", "query", "q", "url", "path", "command", "file", "name", "task", "date", "content", "text",
+)
+
+/**
+ * A step's arguments or result as one quiet line. For a tool's JSON arguments it is the one value that
+ * says what the step is about (a page's title, a search, a command); otherwise the text without JSON
+ * punctuation.
+ */
+internal fun workStepDetailLine(detail: String): String {
+    val text = detail.trim()
+    if (text.startsWith("{")) {
+        val json = runCatching { org.json.JSONObject(text) }.getOrNull()
+        if (json != null) {
+            WORK_STEP_DETAIL_KEYS.firstNotNullOfOrNull { key ->
+                json.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
+            }?.let { value ->
+                return value.replace(Regex("""\s+"""), " ").take(140)
+            }
+        }
+    }
+    return text.replace(Regex("""[{}\[\]"]"""), "")
         .replace(Regex("""\s+"""), " ")
         .trim()
         .take(140)
+}
 
 /** Each step stays on screen at least this long, so the work reads as calm motion even when it is quick. */
 internal const val WORK_STEP_MIN_MILLIS = 2_000L
@@ -380,9 +441,13 @@ private fun PlainVisibility(
     AnimatedVisibility(visible = visible, enter = enter, exit = exit, content = content)
 }
 
+/** How many of the newest steps the live card lists under its header. */
+private const val LIVE_STEPS_SHOWN = 3
+
 /**
- * The live line: one quiet row with what the agent is doing right now, the time so far and a chevron. No
- * card and no steps until it is tapped; then the plan and the steps open under it.
+ * The live card: what the agent is doing right now as its header, with the time so far, then the last
+ * few steps it took, each ticked once done and turning while it runs, so the work can be followed as it
+ * happens. A plan adds its progress bar. Tapping it opens the full plan and every step under it.
  */
 @Composable
 private fun WorkLine(
@@ -394,56 +459,173 @@ private fun WorkLine(
     onToggle: (() -> Unit)?,
 ) {
     val shell = LocalShellStrings.current
+    val stages = LocalWorkStageStrings.current
     val glass = LocalHermesGlassTokens.current
     val latest = shown.lastOrNull()
-    // What it is doing: the step in hand with its detail, else the plan item, else plain thinking.
-    val headline = latest?.let { step ->
-        val detail = workStepDetailLine(step.detail).take(40)
-        if (detail.isBlank()) workStepLabel(step, shell) else "${workStepLabel(step, shell)}  ${detail}"
-    } ?: plan?.current?.text ?: shell.extra.stepThinking
-    Row(
+    // The header: the plan item in hand, else the step in hand, else plain thinking; "Done" at the end.
+    val planItem = plan?.current?.text
+    val headline = when {
+        !working -> stages.done
+        planItem != null -> planItem
+        latest != null && latest.running -> workStepLabel(latest, shell, stages)
+        latest != null -> stages.working
+        else -> shell.extra.stepThinking
+    }
+    val recent = shown.takeLast(LIVE_STEPS_SHOWN)
+    val hidden = shown.size - recent.size
+    val shape = RoundedCornerShape(18.dp)
+    Column(
         modifier = Modifier
-            .widthIn(max = 340.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp)
+            .widthIn(max = 360.dp)
+            .fillMaxWidth()
+            // Solid like the details card: it floats over the conversation, which must not show through.
+            .shadow(10.dp, shape, ambientColor = glass.softShadow, spotColor = glass.softShadow)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, glass.rim, shape)
             .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .animateContentSize(tween(220))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("HermesGenerationProgress"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                if (working) PulseDot() else Icon(
+                    painter = painterResource(R.drawable.ic_ui_check),
+                    contentDescription = null,
+                    tint = glass.success,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            androidx.compose.animation.Crossfade(
+                targetState = headline,
+                animationSpec = tween(220),
+                label = "workLine",
+                modifier = Modifier.weight(1f),
+            ) { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (elapsed.isNotBlank()) {
+                Text(elapsed, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
+            }
+            if (onToggle != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_ui_chevron_right),
+                    contentDescription = if (expanded) shell.extra.stepsHide else shell.extra.stepsShow,
+                    tint = glass.mutedText,
+                    modifier = Modifier.size(12.dp).rotate(if (expanded) -90f else 90f),
+                )
+            }
+        }
+        if (plan != null && plan.total > 0) {
+            val progress by androidx.compose.animation.core.animateFloatAsState(plan.fraction, tween(400), label = "planProgress")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(glass.mutedText.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                Text(
+                    LocalChatStrings.current.workProgress.format(plan.done, plan.total),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = glass.mutedText,
+                )
+            }
+        }
+        if (!expanded && recent.isNotEmpty()) {
+            Column(
+                modifier = Modifier.testTag("HermesLiveWorkSteps"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (hidden > 0) {
+                    Text(
+                        stages.earlierSteps(hidden),
+                        modifier = Modifier.padding(start = 26.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = glass.mutedText.copy(alpha = 0.8f),
+                    )
+                }
+                recent.forEachIndexed { index, step ->
+                    // Older steps step back a little, so the eye lands on the newest one.
+                    val fade = 1f - (recent.lastIndex - index) * 0.18f
+                    LiveStepRow(step = step, working = working, fade = fade)
+                }
+            }
+        }
+    }
+}
+
+/** One step of the live card: its state, its name, and what it is about. */
+@Composable
+private fun LiveStepRow(step: ChatWorkStep, working: Boolean, fade: Float) {
+    val shell = LocalShellStrings.current
+    val stages = LocalWorkStageStrings.current
+    val glass = LocalHermesGlassTokens.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-            if (working) PulseDot() else Icon(
-                painter = painterResource(R.drawable.ic_ui_check),
-                contentDescription = null,
-                tint = glass.success,
-                modifier = Modifier.size(16.dp),
-            )
+            when {
+                step.running && working -> CircularProgressIndicator(
+                    modifier = Modifier.size(11.dp),
+                    strokeWidth = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                step.tool.isBlank() -> Box(Modifier.size(5.dp).background(glass.mutedText.copy(alpha = fade), CircleShape))
+                else -> Icon(
+                    painter = painterResource(R.drawable.ic_ui_check),
+                    contentDescription = null,
+                    tint = glass.success.copy(alpha = fade),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
         }
-        androidx.compose.animation.Crossfade(
-            targetState = headline,
-            animationSpec = tween(220),
-            label = "workLine",
-            modifier = Modifier.weight(1f, fill = false),
-        ) { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = glass.mutedText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (elapsed.isNotBlank()) {
-            Text(elapsed, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
-        }
-        if (onToggle != null) {
-            Icon(
-                painter = painterResource(R.drawable.ic_ui_chevron_right),
-                contentDescription = if (expanded) shell.extra.stepsHide else shell.extra.stepsShow,
-                tint = glass.mutedText,
-                modifier = Modifier.size(12.dp).rotate(if (expanded) -90f else 90f),
-            )
-        }
+        val label = workStepLabel(step, shell, stages)
+        val detail = workStepDetailLine(step.detail).take(80)
+        Text(
+            text = androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f * fade), fontWeight = FontWeight.Medium))
+                append(label)
+                pop()
+                if (detail.isNotBlank() && step.tool.isNotBlank()) {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = glass.mutedText.copy(alpha = fade)))
+                    append("  ·  ")
+                    append(detail)
+                    pop()
+                }
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -514,7 +696,7 @@ private fun WorkDetails(plan: WorkPlan?, activity: List<ChatWorkStep>, isSending
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                workStepLabel(step, shell),
+                                workStepLabel(step, shell, LocalWorkStageStrings.current),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,

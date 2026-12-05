@@ -232,6 +232,9 @@ fun AppShellScreen(
     val callWords = remember(shellSettings.languageTag) { callStringsFor(shellSettings.languageTag) }
     val hubWords = remember(shellSettings.languageTag) { hubStringsFor(shellSettings.languageTag) }
     val chatWords = remember(shellSettings.languageTag) { chatStringsFor(shellSettings.languageTag) }
+    val workStageWords = remember(shellSettings.languageTag) {
+        com.mobilefork.hermesagent.ui.i18n.workStageStringsFor(shellSettings.languageTag)
+    }
 
     fun refreshShellSettings() {
         shellSettings = loadShellSettingsState(appSettingsStore)
@@ -418,7 +421,7 @@ fun AppShellScreen(
             fontScale = shellSettings.uiFontScale,
         ),
     ) {
-        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords) {
+        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
