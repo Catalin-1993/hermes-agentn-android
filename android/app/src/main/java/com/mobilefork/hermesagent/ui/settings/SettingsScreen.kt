@@ -229,7 +229,30 @@ fun SettingsScreen(
                             testTagPrefix = "HermesModelsTab",
                         )
                     }
-                    LazyColumn(
+                    // The Marketplace scrolls on its own, under a search bar that floats over it.
+                    if (selectedPage == SettingsPage.Tools && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
+                        MarketplacePage(
+                            onOpenSection = onOpenSection,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            bottomSpacing = extraBottomSpacing,
+                            advanced = {
+                                SettingsDisclosure(
+                                    sectionId = "ToolSettings-mcp",
+                                    title = "MCP",
+                                    summary = shell.toolsMcpSummary,
+                                ) {
+                                    McpSettingsSection(selectedProviderId = uiState.provider)
+                                }
+                                SettingsDisclosure(
+                                    sectionId = "ToolSettings-routing",
+                                    title = shell.toolsRoutingTitle,
+                                    summary = shell.toolsRoutingSummary,
+                                ) {
+                                    ToolProfileCard()
+                                }
+                            },
+                        )
+                    } else LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -444,29 +467,6 @@ fun SettingsScreen(
                         )
                         }
                     }
-                    }
-                    }
-                    if (selectedPage == SettingsPage.Tools && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
-                    item {
-                        CapabilitiesSection(onOpenSection = onOpenSection)
-                    }
-                    item {
-                        SettingsDisclosure(
-                            sectionId = "ToolSettings-mcp",
-                            title = "MCP",
-                            summary = shell.toolsMcpSummary,
-                        ) {
-                            McpSettingsSection(selectedProviderId = uiState.provider)
-                        }
-                    }
-                    item {
-                        SettingsDisclosure(
-                            sectionId = "ToolSettings-routing",
-                            title = shell.toolsRoutingTitle,
-                            summary = shell.toolsRoutingSummary,
-                        ) {
-                            ToolProfileCard()
-                        }
                     }
                     }
                     if (selectedPage == SettingsPage.Memory && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {

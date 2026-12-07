@@ -3,6 +3,9 @@
 package com.mobilefork.hermesagent.ui.auth
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -417,7 +420,7 @@ internal fun ConnectorLogo(
 }
 
 /** Drawable and whether it is a one-colour mark that takes the theme's text colour. */
-private fun connectorLogoFor(id: String): Pair<Int, Boolean>? = when {
+internal fun connectorLogoFor(id: String): Pair<Int, Boolean>? = when {
     id == "email" -> R.drawable.ic_brand_email to true
     id == "phone" -> R.drawable.ic_app_phone to true
     id == "google" -> R.drawable.ic_brand_google to false
@@ -599,6 +602,179 @@ private fun AccountOptionControls(
                     Text(strings.signOut.ifBlank { "Sign out" })
                 }
             }
+        }
+    }
+}
+
+/** One tile of the Marketplace's app grid: a connector, or the Nous Portal that opens its own page. */
+internal data class MarketAppEntry(
+    val id: String,
+    val label: String,
+    val description: String,
+    val connected: Boolean,
+    /** Opens a page of its own instead of the connector's sign-in sheet. */
+    val onOpen: (() -> Unit)? = null,
+)
+
+/**
+ * A connector's app icon as the Marketplace draws it: the brand's mark on a full rounded tile.
+ * Colour marks sit on white, one-colour marks on ink, and a service with no mark gets its initial
+ * on a category colour, so every tile reads as an app icon on light and dark canvases alike.
+ */
+@Composable
+internal fun MarketAppIcon(
+    id: String,
+    label: String,
+    connected: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp,
+) {
+    val logo = connectorLogoFor(id)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(size * 0.26f)
+    val lightCanvas = LocalHermesGlassTokens.current.lightCanvas
+    // On a dark canvas the ink tile goes to true black with a hairline, so it still reads as a tile.
+    val ink = if (lightCanvas) androidx.compose.ui.graphics.Color(0xFF111418) else androidx.compose.ui.graphics.Color.Black
+    val white = androidx.compose.ui.graphics.Color.White
+    val letterTiles = com.mobilefork.hermesagent.ui.theme.HermesTileColors
+    val letterColor = listOf(letterTiles.blue, letterTiles.violet, letterTiles.teal, letterTiles.orange, letterTiles.pink, letterTiles.green)
+        .let { it[(id.hashCode() and Int.MAX_VALUE) % it.size] }
+    val tile = when {
+        logo == null -> letterColor
+        logo.second -> ink
+        else -> white
+    }
+    Box(modifier = modifier.size(size)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .background(tile)
+                .then(
+                    if (tile == white) {
+                        Modifier.border(1.dp, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f), shape)
+                    } else if (tile == ink && !lightCanvas) {
+                        Modifier.border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), shape)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                logo == null -> Text(
+                    text = label.trim().take(1).uppercase(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = white,
+                )
+                logo.second -> Icon(
+                    painter = painterResource(logo.first),
+                    contentDescription = null,
+                    tint = white,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+                else -> androidx.compose.foundation.Image(
+                    painter = painterResource(logo.first),
+                    contentDescription = null,
+                    modifier = Modifier.size(size * 0.52f),
+                )
+            }
+        }
+        if (connected) {
+            // Connected services carry a small check, like an installed app.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 5.dp, y = (-5).dp)
+                    .size(20.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(2.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_ui_check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(11.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The Marketplace's grid of apps: every connector the agent can use, four to a row, each opening the
+ * same sign-in sheet as the Connectors list. [header] is drawn only when at least one app matches.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConnectorAppsGrid(
+    query: String,
+    limit: Int?,
+    leading: List<MarketAppEntry>,
+    onOpenSettings: () -> Unit,
+    header: @Composable (count: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: AuthViewModel = viewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    var openOptionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val needle = query.trim()
+    val entries = (leading + uiState.options.map { MarketAppEntry(it.id, it.label, it.description, it.signedIn) })
+        .filter { needle.isEmpty() || it.label.contains(needle, ignoreCase = true) || it.description.contains(needle, ignoreCase = true) }
+    if (entries.isEmpty()) return
+    val shown = if (limit == null) entries else entries.take(limit)
+    Column(modifier = modifier.fillMaxWidth().testTag("HermesMarketApps")) {
+        header(entries.size)
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            shown.chunked(4).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { entry ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    val open = entry.onOpen
+                                    if (open != null) open() else openOptionId = entry.id
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("HermesMarketApp-${entry.id}"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MarketAppIcon(id = entry.id, label = entry.label, connected = entry.connected)
+                            Text(
+                                text = entry.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        }
+                    }
+                    // Short last rows keep the four-column rhythm.
+                    repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+    val openOption = uiState.options.firstOrNull { it.id == openOptionId }
+    if (openOption != null) {
+        ModalBottomSheet(onDismissRequest = { openOptionId = null }) {
+            AccountOptionControls(
+                uiState = uiState,
+                option = openOption,
+                viewModel = viewModel,
+                onOpenSettings = {
+                    openOptionId = null
+                    onOpenSettings()
+                },
+            )
         }
     }
 }
