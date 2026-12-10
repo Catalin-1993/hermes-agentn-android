@@ -85,7 +85,8 @@ class ModelFirstSettingsUiTest {
         advancedChoice.performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle { assertEquals("turboquant", vm.uiState.value.llamaCppRuntimeLane) }
 
-        compose.onNodeWithTag("HermesModelsTab2").performClick()
+        // Advanced is the fourth tab, after Cloud, On device and Voice.
+        compose.onNodeWithTag("HermesModelsTab3").performClick()
         compose.onNodeWithTag("HermesSettingsContentList")
             .performScrollToNode(hasTestTag("ModelSettings-generation"))
         compose.onNodeWithTag("ModelSettings-generation").assertIsDisplayed()

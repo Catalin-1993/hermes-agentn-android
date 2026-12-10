@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -38,16 +39,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.OutlinedButton
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
-/** Shows the oldest change waiting for the person, over whatever screen is open. */
+/**
+ * Shows the oldest change waiting for the person, over whatever screen is open. One the person put off
+ * waits on the approvals page instead, and so does every one while that page is open ([hidden]).
+ */
 @Composable
-fun ChangeApprovalHost() {
-    val pending by ChangeApprovalCenter.pending.collectAsState()
+fun ChangeApprovalHost(hidden: Boolean = false) {
+    val waiting by ChangeApprovalCenter.pending.collectAsState()
+    val postponed by ChangeApprovalCenter.postponed.collectAsState()
+    if (hidden) return
+    val pending = waiting.filterNot { it.id in postponed }
     val change = pending.firstOrNull() ?: return
     key(change.id) {
         ChangeApprovalDialog(change = change, waitingAfter = pending.size - 1)
@@ -78,6 +86,7 @@ private fun ChangeApprovalDialog(change: PendingChange, waitingAfter: Int) {
                 waitingAfter = waitingAfter,
                 onAccept = { edits -> ChangeApprovalCenter.accept(change.id, edits) },
                 onReject = { ChangeApprovalCenter.reject(change.id) },
+                onLater = { ChangeApprovalCenter.postpone(change.id) },
                 modifier = Modifier.widthIn(max = 560.dp),
             )
         }
@@ -91,8 +100,11 @@ internal fun ChangeApprovalCard(
     onAccept: (Map<String, String>) -> Unit,
     onReject: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Null where the change is already on the page it would be put off to. */
+    onLater: (() -> Unit)? = null,
 ) {
     val glass = LocalHermesGlassTokens.current
+    val words = LocalAgentHubStrings.current
     val scheme = MaterialTheme.colorScheme
     val destructive = change.kind == "delete"
     val accent = if (destructive) scheme.error else scheme.primary
@@ -121,7 +133,7 @@ internal fun ChangeApprovalCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "The agent asks before changing anything",
+                    text = words.approvalAsks,
                     style = MaterialTheme.typography.labelMedium,
                     color = glass.mutedText,
                 )
@@ -155,7 +167,7 @@ internal fun ChangeApprovalCard(
                 val editableHere = editing && key in change.editable
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = fieldLabel(key) + if (key in change.truncated) " (shortened here)" else "",
+                        text = fieldLabel(key) + if (key in change.truncated) words.approvalShortened else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = glass.mutedText,
                     )
@@ -190,22 +202,29 @@ internal fun ChangeApprovalCard(
         }
         if (waitingAfter > 0) {
             Text(
-                text = if (waitingAfter == 1) "1 more change is waiting" else "$waitingAfter more changes are waiting",
+                text = words.approvalMoreWaiting(waitingAfter),
                 style = MaterialTheme.typography.bodySmall,
                 color = glass.mutedText,
             )
         }
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onLater != null) {
+                TextButton(
+                    onClick = onLater,
+                    colors = ButtonDefaults.textButtonColors(contentColor = glass.mutedText),
+                    modifier = Modifier.testTag("HermesChangeApprovalLater"),
+                ) { Text(words.approvalLater) }
+            }
             TextButton(
                 onClick = onReject,
                 colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
                 modifier = Modifier.testTag("HermesChangeApprovalReject"),
-            ) { Text("Reject") }
+            ) { Text(words.approvalReject) }
             if (canEdit) {
                 OutlinedButton(
                     onClick = {
@@ -213,19 +232,19 @@ internal fun ChangeApprovalCard(
                         editing = !editing
                     },
                     modifier = Modifier.testTag("HermesChangeApprovalEdit"),
-                ) { Text(if (editing) "Undo edits" else "Edit") }
+                ) { Text(if (editing) words.approvalUndoEdits else words.approvalEdit) }
             }
             Button(
                 onClick = { onAccept(drafts.toMap()) },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                 modifier = Modifier.testTag("HermesChangeApprovalAccept"),
-            ) { Text(if (editing) "Save and accept" else if (destructive) "Delete" else "Accept") }
+            ) { Text(if (editing) words.approvalSaveAccept else words.approvalAccept) }
         }
     }
 }
 
 private val HIDDEN_FIELDS = setOf("action", "id", "mode")
-private val MULTILINE_FIELDS = setOf("content", "description", "file_content", "new_string", "patch", "command")
+private val MULTILINE_FIELDS = setOf("content", "description", "file_content", "new_string", "patch", "command", "details", "steps")
 
 private fun fieldLabel(key: String): String = when (key) {
     "title" -> "Title"

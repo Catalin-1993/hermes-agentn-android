@@ -12,6 +12,7 @@ def test_reads_pass_without_a_card():
         ("brain_library", {"action": "list"}),
         ("brain_library", {"action": "read", "id": "l-1"}),
         ("brain_calendar", {"action": "list", "date": "2026-11-19"}),
+        ("brain_goals", {"action": "read", "id": "g-1"}),
         ("read_file", {"path": "/x"}),
         ("terminal", {"command": "ls -la | grep notes"}),
     ]:
@@ -23,6 +24,7 @@ def test_every_change_waits_for_the_person():
         ("brain_library", {"action": "create", "title": "Grafice", "content": "x"}),
         ("brain_library", {"action": "delete", "id": "l-1"}),
         ("brain_calendar", {"action": "update", "id": "e1", "title": "Dentist"}),
+        ("brain_goals", {"action": "update", "id": "g-1", "steps": "Run 1 km"}),
         ("write_file", {"path": "/sdcard/a.html", "content": "<p>"}),
         ("patch", {"path": "/a", "old_string": "a", "new_string": "b"}),
         ("android_shared_folder_write", {"relative_path": "a.txt", "content": "x"}),

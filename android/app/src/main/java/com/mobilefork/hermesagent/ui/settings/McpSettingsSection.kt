@@ -75,8 +75,7 @@ fun McpSettingsCard(
         return
     }
     var confirmEnable by remember { mutableStateOf(false) }
-    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 2.dp, shape = MaterialTheme.shapes.medium) {
+    SettingsCard(modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(strings.mcpConfigurationTitle(), style = MaterialTheme.typography.titleMedium)
             Text(strings.mcpRuntimeText(McpRuntimeText.DESCRIPTION), style = MaterialTheme.typography.bodySmall)

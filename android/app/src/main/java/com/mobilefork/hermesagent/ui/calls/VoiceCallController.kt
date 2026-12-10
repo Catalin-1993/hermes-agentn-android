@@ -203,6 +203,14 @@ class VoiceCallController(
 
     fun hangUp() = finish()
 
+    /** The person tapped to cut the agent short: it stops speaking at once and listens. */
+    fun interrupt() {
+        if (ended || paused || _state.value.phase != CallPhase.Speaking) return
+        stopBargeIn()
+        interruptSpeech()
+        listen()
+    }
+
     /** Stops listening and speaking while another app (the camera) is in front; [resume] picks up again. */
     fun pause() {
         paused = true

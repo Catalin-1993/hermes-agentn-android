@@ -66,6 +66,16 @@ def _calendar(args: dict[str, Any]) -> dict[str, Any] | None:
             "editable": editable}
 
 
+def _goals(args: dict[str, Any]) -> dict[str, Any] | None:
+    action = _action(args)
+    titles = {"create": "Add a goal", "update": "Change a goal", "delete": "Delete a goal"}
+    if action not in titles:
+        return None
+    editable = [] if action == "delete" else ["title", "details", "deadline", "steps"]
+    return {"kind": action, "title": titles[action], "target": str(args.get("title") or args.get("id") or ""),
+            "editable": editable}
+
+
 def _write_file(args: dict[str, Any]) -> dict[str, Any]:
     return {"kind": "write", "title": "Write a file", "target": str(args.get("path") or ""), "editable": ["content"]}
 
@@ -111,6 +121,8 @@ def _process(args: dict[str, Any]) -> dict[str, Any] | None:
 _CHANGE_RULES: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
     "brain_library": _library,
     "brain_calendar": _calendar,
+    # brain_browser is not here: only the app knows what a press on the page does, so it asks there.
+    "brain_goals": _goals,
     "write_file": _write_file,
     "patch": _patch,
     "android_shared_folder_write": _shared_folder_write,

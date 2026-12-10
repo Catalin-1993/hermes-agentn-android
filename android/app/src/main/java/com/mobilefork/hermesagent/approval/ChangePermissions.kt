@@ -31,7 +31,10 @@ object ChangePermissions {
     private const val KEY = "mode"
 
     /** Tools whose changes only touch the app's own notes, calendar and memory. */
-    private val APP_DATA_TOOLS = setOf("brain_library", "brain_calendar", "memory")
+    private val APP_DATA_TOOLS = setOf("brain_library", "brain_calendar", "brain_goals", "memory")
+
+    /** A payment or an order on a website: money leaves, so no mode answers it for the person. */
+    internal const val PAYMENT_KIND = "pay"
 
     private val _mode = MutableStateFlow(PermissionMode.Ask)
     val mode: StateFlow<PermissionMode> = _mode.asStateFlow()
@@ -72,7 +75,7 @@ object ChangePermissions {
     /** True when [mode] lets this change through without showing the card. */
     internal fun allowsWithoutAsking(mode: PermissionMode, tool: String, kind: String): Boolean = when (mode) {
         // A command the desktop's agent wants to run is never let through on the phone's behalf.
-        PermissionMode.Full -> tool != "desktop"
+        PermissionMode.Full -> tool != "desktop" && kind != PAYMENT_KIND
         PermissionMode.Auto -> tool in APP_DATA_TOOLS && kind != "delete"
         PermissionMode.Ask -> false
     }

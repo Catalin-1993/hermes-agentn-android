@@ -64,6 +64,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +75,6 @@ import com.mobilefork.hermesagent.ui.calls.CallPhase
 import com.mobilefork.hermesagent.ui.calls.VoiceCallController
 import com.mobilefork.hermesagent.ui.calls.VoiceCallState
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
-import com.mobilefork.hermesagent.ui.chat.LiveWaveform
 import com.mobilefork.hermesagent.ui.i18n.CallStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
 import kotlinx.coroutines.delay
@@ -169,6 +169,8 @@ internal fun LiveModeHost(
         onRemovePhoto = chat::removeAttachment,
         onMute = controller::toggleMute,
         onSpeaker = controller::toggleSpeaker,
+        onInterrupt = controller::interrupt,
+        agentName = agent.name,
         onEnd = { if (micGranted) controller.hangUp() else onClose() },
     )
 }
@@ -184,10 +186,13 @@ private fun LiveScreen(
     onRemovePhoto: (String) -> Unit,
     onMute: () -> Unit,
     onSpeaker: () -> Unit,
+    onInterrupt: () -> Unit,
+    agentName: String,
     onEnd: () -> Unit,
 ) {
     var captionsOn by rememberSaveable { mutableStateOf(true) }
     val scheme = MaterialTheme.colorScheme
+    val glass = LocalHermesGlassTokens.current
     val speaking = state.phase == CallPhase.Speaking
     val heard = state.phase == CallPhase.Listening || state.phase == CallPhase.Thinking
     val caption = when {
@@ -199,7 +204,7 @@ private fun LiveScreen(
     val hasText = shown.isNotBlank() && (captionsOn || state.error.isNotBlank())
     // The orb gives the words room: it settles into the top and shrinks as soon as there is text to read.
     val orbSize by animateDpAsState(
-        targetValue = if (hasText) 128.dp else 264.dp,
+        targetValue = if (hasText) 136.dp else 260.dp,
         animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessLow),
         label = "liveOrbSize",
     )
@@ -207,27 +212,66 @@ private fun LiveScreen(
         when {
             state.muted -> scheme.onSurfaceVariant
             state.phase == CallPhase.Thinking -> scheme.tertiary
-            speaking -> LocalHermesGlassTokens.current.success
+            speaking -> glass.success
             else -> scheme.primary
         },
         tween(900),
         label = "liveTint",
     )
+    val status = when {
+        state.error.isNotBlank() -> ""
+        state.muted -> words.liveMuted
+        state.phase == CallPhase.Listening -> if (state.heard.isBlank()) words.liveHint else words.listening
+        state.phase == CallPhase.Thinking -> words.thinking
+        speaking -> words.speaking
+        else -> ""
+    }
     HermesBackdrop(modifier = Modifier.testTag("HermesLiveScreen")) {
+        // A soft wash of the current state's colour, from the top and, fainter, from the bottom.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.14f), 0.5f to Color.Transparent)),
+                .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.16f), 0.45f to Color.Transparent, 1f to tint.copy(alpha = 0.06f))),
         )
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Header: who you are talking to and for how long; captions on the right.
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                RoundButton(R.drawable.ic_call_volume, words.speaker, state.speakerOn, 44, "HermesLiveSpeaker", onSpeaker)
-                RoundButton(R.drawable.ic_call_captions, words.captions, captionsOn, 44, "HermesLiveCaptions") { captionsOn = !captionsOn }
+                Spacer(Modifier.size(44.dp))
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = agentName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onBackground,
+                        maxLines = 1,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(LiveEnd))
+                        Text(
+                            text = "Live · " + formatLiveTime(state.seconds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.onBackground.copy(alpha = 0.55f),
+                            modifier = Modifier.testTag("HermesLiveTimer"),
+                        )
+                    }
+                }
+                FlatButton(R.drawable.ic_call_captions, words.captions, captionsOn, 44, "HermesLiveCaptions") { captionsOn = !captionsOn }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(orbSize + 8.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(orbSize + 8.dp)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        enabled = speaking,
+                        onClickLabel = words.liveInterrupt,
+                        onClick = onInterrupt,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 LiveOrb(
                     phase = state.phase,
                     muted = state.muted,
@@ -235,28 +279,35 @@ private fun LiveScreen(
                     modifier = Modifier.size(orbSize).testTag("HermesLiveOrb"),
                 )
             }
-            Text(
-                text = when {
-                    state.error.isNotBlank() -> ""
-                    state.muted -> words.liveMuted
-                    state.phase == CallPhase.Listening -> if (state.heard.isBlank()) words.liveHint else words.listening
-                    state.phase == CallPhase.Thinking -> words.thinking
-                    speaking -> words.speaking
-                    else -> ""
-                },
-                modifier = Modifier.fillMaxWidth().height(22.dp).testTag("HermesLiveStatus"),
-                style = MaterialTheme.typography.labelLarge,
-                color = scheme.onBackground.copy(alpha = 0.55f),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
+            // The state, as a small pill under the orb; while the agent speaks, how to cut in.
+            Box(modifier = Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
+                if (status.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(tint.copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("HermesLiveStatus"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+                        Text(
+                            text = if (speaking) words.liveInterrupt else status,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onBackground.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
             val scroll = rememberScrollState()
             LaunchedEffect(shown.length / 24) { scroll.animateScrollTo(scroll.maxValue) }
             Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp)) {
                 if (hasText) {
                     val base = when {
                         state.error.isNotBlank() -> scheme.error
-                        heard -> scheme.onBackground.copy(alpha = 0.70f)
+                        heard -> scheme.onBackground.copy(alpha = 0.62f)
                         else -> scheme.onBackground
                     }
                     Text(
@@ -268,7 +319,7 @@ private fun LiveScreen(
                             .padding(vertical = 18.dp)
                             .testTag("HermesLiveCaption"),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Normal,
+                        fontWeight = if (heard) FontWeight.Normal else FontWeight.Medium,
                         lineHeight = 32.sp,
                         textAlign = TextAlign.Center,
                     )
@@ -276,12 +327,12 @@ private fun LiveScreen(
             }
             if (photoUris.isNotEmpty() || note.isNotBlank()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     photoUris.forEach { uri ->
-                        Box(modifier = Modifier.size(64.dp).testTag("HermesLivePhoto")) {
+                        Box(modifier = Modifier.size(56.dp).testTag("HermesLivePhoto")) {
                             coil.compose.AsyncImage(
                                 model = uri,
                                 contentDescription = null,
@@ -310,35 +361,28 @@ private fun LiveScreen(
                     )
                 }
             }
+            // All controls in one floating capsule: camera, microphone and speaker, then end on the right.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .hermesGlassSurface(RoundedCornerShape(40.dp), shadowRadius = 18.dp)
+                    .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                RoundButton(R.drawable.ic_live_camera, words.liveCamera, photoUris.isNotEmpty(), 54, "HermesLiveCamera", onCamera)
-                RoundButton(
+                FlatButton(R.drawable.ic_live_camera, words.liveCamera, photoUris.isNotEmpty(), 56, "HermesLiveCamera", onCamera)
+                FlatButton(
                     if (state.muted) R.drawable.ic_call_mic_off else R.drawable.ic_call_mic,
                     if (state.muted) words.unmute else words.mute,
-                    state.muted, 54, "HermesLiveMute", onMute,
+                    state.muted, 56, "HermesLiveMute", onMute,
                 )
+                FlatButton(R.drawable.ic_call_volume, words.speaker, state.speakerOn, 56, "HermesLiveSpeaker", onSpeaker)
+                Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .hermesGlassSurface(RoundedCornerShape(27.dp), shadowRadius = 6.dp)
-                        .padding(horizontal = 22.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LiveWaveform(
-                        level = if (state.muted || state.phase != CallPhase.Listening) ({ 0f }) else level,
-                        color = scheme.primary,
-                        modifier = Modifier.fillMaxWidth().height(28.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
+                        .size(width = 76.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(LiveEnd)
                         .clickable(role = Role.Button, onClick = onEnd)
                         .semantics { contentDescription = words.liveEnd }
@@ -352,26 +396,31 @@ private fun LiveScreen(
     }
 }
 
+private fun formatLiveTime(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** A control with no plate of its own: a soft tint when on, nothing when off. */
 @Composable
-private fun RoundButton(icon: Int, label: String, active: Boolean, size: Int, tag: String, onClick: () -> Unit) {
+private fun FlatButton(icon: Int, label: String, active: Boolean, size: Int, tag: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (active) scheme.onSurface.copy(alpha = 0.1f) else Color.Transparent, label = "flatFill")
     Box(
         modifier = Modifier
             .size(size.dp)
-            .then(
-                if (active) Modifier.clip(CircleShape).background(scheme.primary)
-                else Modifier.hermesGlassSurface(CircleShape, shadowRadius = 6.dp).clip(CircleShape),
-            )
+            .clip(CircleShape)
+            .background(fill)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                selected = active
+            }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = if (active) scheme.onPrimary else scheme.onSurface,
-            modifier = Modifier.size((size * 0.44f).dp),
+            tint = scheme.onSurface,
+            modifier = Modifier.size((size * 0.42f).dp),
         )
     }
 }

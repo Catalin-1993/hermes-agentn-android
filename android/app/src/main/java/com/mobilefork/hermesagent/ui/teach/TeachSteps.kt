@@ -7,6 +7,7 @@ internal sealed interface TeachStep {
     data class Open(val url: String) : TeachStep
     data class Click(val target: String, val selector: String) : TeachStep
     data class Type(val target: String, val selector: String, val value: String) : TeachStep
+    data class Press(val key: String, val target: String, val selector: String) : TeachStep
 }
 
 private const val MAX_STEPS = 80
@@ -19,6 +20,7 @@ internal fun parseTeachEvent(json: String): TeachStep? {
     return when (event.optString("type")) {
         "click" -> if (selector.isBlank() && target.isBlank()) null else TeachStep.Click(target, selector)
         "input" -> TeachStep.Type(target, selector, event.optString("value").take(200))
+        "key" -> event.optString("key").takeIf { it.isNotBlank() }?.let { TeachStep.Press(it.take(20), target, selector) }
         else -> null
     }
 }
@@ -42,6 +44,7 @@ internal fun TeachStep.describe(): String = when (this) {
     is TeachStep.Open -> "Open $url"
     is TeachStep.Click -> "Click ${target.ifBlank { "the element" }.let { "\"$it\"" }}" + selectorNote(selector)
     is TeachStep.Type -> "Type \"$value\" into ${target.ifBlank { "the field" }.let { "\"$it\"" }}" + selectorNote(selector)
+    is TeachStep.Press -> "Press $key in ${target.ifBlank { "the field" }.let { "\"$it\"" }}" + selectorNote(selector)
 }
 
 private fun selectorNote(selector: String) = if (selector.isBlank()) "" else " (selector: $selector)"

@@ -80,7 +80,7 @@ enum class DockItem(
         fun fromKey(key: String): DockItem? = entries.firstOrNull { it.key == key }
         const val MIN = 2
         const val MAX = 5
-        val Default = listOf(Chat, Conversations, Shortcuts, Library)
+        val Default = listOf(Chat, Conversations, Goals, Shortcuts, Library)
     }
 }
 
@@ -125,17 +125,30 @@ class DockStore(context: Context) {
                 }
             }.getOrNull()
         } ?: preferences.getString("items", null)?.split(",")?.mapNotNull { DockItem.fromKey(it.trim())?.let(DockEntry::of) }
-        return saved?.distinctBy { it.key }?.takeIf { it.size >= DockItem.MIN }?.take(DockItem.MAX) ?: DockEntry.Default
+        val items = saved?.distinctBy { it.key }?.takeIf { it.size >= DockItem.MIN }?.take(DockItem.MAX) ?: DockEntry.Default
+        if (preferences.getBoolean(KEY_GOALS_OFFERED, false)) return items
+        return withGoalsInTheMiddle(items).also(::save)
+    }
+
+    /** A bar saved before Goals had a place in it gets the button once, if there is room; after that it is the person's. */
+    private fun withGoalsInTheMiddle(items: List<DockEntry>): List<DockEntry> {
+        val goals = DockEntry.of(DockItem.Goals)
+        if (goals in items || items.size >= DockItem.MAX) return items
+        return items.toMutableList().apply { add((size + 1) / 2, goals) }
     }
 
     fun save(items: List<DockEntry>) {
         val array = JSONArray()
         items.distinctBy { it.key }.take(DockItem.MAX).forEach { array.put(JSONObject().put("key", it.key).put("label", it.label)) }
-        preferences.edit().putString("entries", array.toString()).apply()
+        preferences.edit().putString("entries", array.toString()).putBoolean(KEY_GOALS_OFFERED, true).apply()
     }
 
     private fun DockEntry.isValid(): Boolean =
         item != null || ((projectId != null || pageId != null) && label.isNotBlank())
+
+    private companion object {
+        const val KEY_GOALS_OFFERED = "goals_offered"
+    }
 }
 
 /** What a shortcut opens. */

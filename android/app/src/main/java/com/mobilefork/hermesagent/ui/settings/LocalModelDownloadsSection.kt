@@ -117,12 +117,7 @@ fun LocalModelDownloadsSection(
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("ModelPickerCard"),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.large,
-        tonalElevation = 2.dp,
-    ) {
+    SettingsCard(modifier = Modifier.fillMaxWidth().testTag("ModelPickerCard")) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

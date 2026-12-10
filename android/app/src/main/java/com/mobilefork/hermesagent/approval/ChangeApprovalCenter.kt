@@ -26,6 +26,9 @@ data class PendingChange(
     val truncated: Set<String>,
 )
 
+/** A change the person answered, for the list under the waiting ones. */
+data class AnsweredChange(val id: String, val title: String, val target: String, val accepted: Boolean, val atEpochMs: Long)
+
 /**
  * Where the agent's changes wait for the person. The agent's call blocks in [request] until the
  * card is answered, so nothing is saved, changed or deleted before Accept. No answer within
@@ -33,6 +36,8 @@ data class PendingChange(
  */
 object ChangeApprovalCenter {
     const val TIMEOUT_MS = 10 * 60 * 1000L
+
+    private const val MAX_ANSWERED = 20
 
     private class Waiting(val change: PendingChange) {
         val latch = CountDownLatch(1)
@@ -45,6 +50,20 @@ object ChangeApprovalCenter {
 
     /** Oldest first: the card shows the first one. */
     val pending: StateFlow<List<PendingChange>> = _pending.asStateFlow()
+
+    private val _postponed = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Changes the person put off: they keep waiting on the approvals page, without the card on top of the app. */
+    val postponed: StateFlow<Set<String>> = _postponed.asStateFlow()
+
+    private val _answered = MutableStateFlow<List<AnsweredChange>>(emptyList())
+
+    /** What the person answered since the app started, newest first. */
+    val answered: StateFlow<List<AnsweredChange>> = _answered.asStateFlow()
+
+    fun postpone(id: String) {
+        _postponed.value = _postponed.value + id
+    }
 
     /** Blocks the calling (agent) thread until the person answers; returns the decision as JSON. */
     fun request(proposalJson: String, timeoutMs: Long = TIMEOUT_MS): String {
@@ -67,6 +86,7 @@ object ChangeApprovalCenter {
         }
         synchronized(lock) {
             waiting -= entry
+            _postponed.value = _postponed.value - change.id
             publish()
         }
         val answer = entry.answer
@@ -99,7 +119,13 @@ object ChangeApprovalCenter {
 
     private fun answer(id: String, decision: JSONObject) {
         val entry = synchronized(lock) { waiting.firstOrNull { it.change.id == id } } ?: return
+        // A second tap on a card that is already answered changes nothing.
+        if (entry.answer != null) return
         entry.answer = decision
+        val accepted = decision.optString("decision") == "accept"
+        _answered.value = (
+            listOf(AnsweredChange(id, entry.change.title, entry.change.target, accepted, System.currentTimeMillis())) + _answered.value
+        ).take(MAX_ANSWERED)
         entry.latch.countDown()
     }
 

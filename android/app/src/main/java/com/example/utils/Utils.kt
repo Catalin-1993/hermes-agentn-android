@@ -31,7 +31,7 @@ open class AppStrings(
     val navNotesMarkdown: String = "Notițe & Markdown",
     val navTask: String = "Sarcini",
     val navExpandChat: String = "Extinde Chat",
-    val navNewChat: String = "Conversație Nouă",
+    val navNewChat: String = "Chat nou",
     val newSession: String = "Sesiune Nouă",
     val inputPlaceholder: String = "Întreabă-l pe Brain orice sau trimite o comandă...",
     val thinking: String = "Brain gândește...",

@@ -2,6 +2,7 @@ package com.mobilefork.hermesagent.ui.agents
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,12 +13,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -36,8 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.data.SecureSecretsStore
@@ -81,7 +86,7 @@ internal data class AgentDraft(
     )
 }
 
-private fun AgentProfile.toDraft() = AgentDraft(
+internal fun AgentProfile.toDraft() = AgentDraft(
     id, name, title, description, persona, provider, model, toolsEnabled, avatarPath, createdAtEpochMs,
 )
 
@@ -213,7 +218,7 @@ internal fun AgentEditorSheet(
     }
 }
 
-private val AgentDraftSaver = listSaver<AgentDraft, Any>(
+internal val AgentDraftSaver = listSaver<AgentDraft, Any>(
     save = {
         listOf(
             it.id, it.name, it.title, it.description, it.persona, it.provider, it.model,
@@ -251,8 +256,13 @@ internal fun AgentEditorForm(
     onChangeAvatar: () -> Unit,
     onDelete: () -> Unit,
     onSave: () -> Unit,
+    /** False on the agent's own page, where the picture is already above the form. */
+    showAvatar: Boolean = true,
+    /** The form stays open after saving on the agent's page, so the button says it was done. */
+    savedNow: Boolean = false,
 ) {
     val shell = LocalShellStrings.current
+    val fieldShape = RoundedCornerShape(16.dp)
     var advancedOpen by rememberSaveable { mutableStateOf(draft.provider.isNotBlank() || draft.toolsEnabled) }
     Column(
         modifier = Modifier
@@ -264,7 +274,7 @@ internal fun AgentEditorForm(
             .testTag("AgentEditor"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
+        if (showAvatar) Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -286,6 +296,7 @@ internal fun AgentEditorForm(
                 value = draft.name,
                 onValueChange = { onChange(draft.copy(name = it.take(AgentProfile.MAX_NAME_CHARS))) },
                 modifier = Modifier.fillMaxWidth().testTag("AgentNameInput"),
+                shape = fieldShape,
                 singleLine = true,
                 label = { Text(shell.agentNameField) },
                 isError = !nameAvailable && draft.name.isNotBlank(),
@@ -297,6 +308,7 @@ internal fun AgentEditorForm(
                 value = draft.title,
                 onValueChange = { onChange(draft.copy(title = it.take(AgentProfile.MAX_TITLE_CHARS))) },
                 modifier = Modifier.fillMaxWidth().testTag("AgentTitleInput"),
+                shape = fieldShape,
                 singleLine = true,
                 label = { Text(shell.agentRoleField) },
             )
@@ -304,6 +316,7 @@ internal fun AgentEditorForm(
                 value = draft.description,
                 onValueChange = { onChange(draft.copy(description = it.take(AgentProfile.MAX_DESCRIPTION_CHARS))) },
                 modifier = Modifier.fillMaxWidth().testTag("AgentDescriptionInput"),
+                shape = fieldShape,
                 minLines = 2,
                 maxLines = 3,
                 label = { Text(shell.agentDescriptionField) },
@@ -315,6 +328,7 @@ internal fun AgentEditorForm(
                 onChange(draft.copy(persona = if (isMain) it else it.take(AgentProfile.MAX_PERSONA_CHARS)))
             },
             modifier = Modifier.fillMaxWidth().testTag("AgentPersonaInput"),
+            shape = fieldShape,
             minLines = 3,
             maxLines = 8,
             label = { Text(shell.agentInstructionsField) },
@@ -352,7 +366,11 @@ internal fun AgentEditorForm(
             enabled = saveEnabled && draft.name.isNotBlank() && nameAvailable,
             modifier = Modifier.fillMaxWidth().testTag("AgentSave"),
         ) {
-            Text(if (isNew) shell.agentCreate else shell.save)
+            if (savedNow) {
+                Icon(painterResource(R.drawable.ic_ui_check), contentDescription = shell.save, modifier = Modifier.size(20.dp))
+            } else {
+                Text(if (isNew) shell.agentCreate else shell.save)
+            }
         }
         if (!isMain && !isNew) {
             OutlinedButton(

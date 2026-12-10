@@ -202,7 +202,7 @@ internal fun workStepLabel(
         .replaceFirstChar { it.uppercase() }
 }
 
-/** The app's own tools (its Library, Calendar and the plan) named by what the call does. */
+/** The app's own tools (its Library, Calendar, Goals, browser and the plan) named by what the call does. */
 private fun appWorkStepLabel(step: ChatWorkStep, stages: WorkStageStrings): String? {
     val tool = step.tool.lowercase()
     val action = workStepArgument(step.detail, "action").lowercase()
@@ -219,6 +219,8 @@ private fun appWorkStepLabel(step: ChatWorkStep, stages: WorkStageStrings): Stri
             "delete" -> stages.calendarDelete
             else -> stages.calendarRead
         }
+        tool.startsWith("brain_goals") -> if (action == "list" || action == "read") stages.goalsRead else stages.goalsChange
+        tool.startsWith("brain_browser") -> if (action == "ask_person") stages.askingYou else stages.browsing
         tool.startsWith("todo") -> stages.planning
         tool.startsWith("session_search") -> stages.pastChats
         tool.startsWith("clarify") -> stages.askingYou

@@ -33,6 +33,8 @@ import com.mobilefork.hermesagent.ui.calls.CallsUi
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
 import com.mobilefork.hermesagent.ui.i18n.callStringsFor
 import com.mobilefork.hermesagent.ui.brain.BrainViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.mobilefork.hermesagent.data.OnboardingStore
 import com.mobilefork.hermesagent.ui.onboarding.OnboardingScreen
@@ -127,8 +129,15 @@ import com.mobilefork.hermesagent.ui.auth.AuthViewModel
 import com.mobilefork.hermesagent.ui.boot.BootUiState
 import com.mobilefork.hermesagent.ui.chat.ChatScreen
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
-import com.mobilefork.hermesagent.ui.kanban.KanbanScreen
-import com.mobilefork.hermesagent.ui.kanban.KanbanViewModel
+import com.mobilefork.hermesagent.browser.AgentBrowser
+import com.mobilefork.hermesagent.browser.BrowserControl
+import com.mobilefork.hermesagent.ui.agents.AgentBrowserControlPage
+import com.mobilefork.hermesagent.ui.agents.AgentBrowserRequestHost
+import com.mobilefork.hermesagent.ui.agents.AgentPage
+import com.mobilefork.hermesagent.ui.agents.AgentPageTab
+import com.mobilefork.hermesagent.ui.goals.GoalsScreen
+import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
+import com.mobilefork.hermesagent.ui.i18n.agentHubStringsFor
 import com.mobilefork.hermesagent.ui.portal.NousPortalScreen
 import com.mobilefork.hermesagent.ui.portal.NousPortalViewModel
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
@@ -190,6 +199,9 @@ fun AppShellScreen(
     var settingsInitialPage by remember { mutableStateOf<com.mobilefork.hermesagent.ui.settings.SettingsPage?>(null) }
     // The agent being edited: blank creates a new one, null means the editor is closed.
     var agentEditorId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The agent whose own page (approvals, browser, automations, set up) is open, and the part of it that shows.
+    var agentPageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var agentPageTab by rememberSaveable { mutableStateOf(AgentPageTab.Approvals) }
     // The group being edited: blank creates a new one, null means the editor is closed.
     var groupEditorId by rememberSaveable { mutableStateOf<String?>(null) }
     // The side menu, and the page it opened (projects, calendar or library) over the app's own pages.
@@ -235,6 +247,8 @@ fun AppShellScreen(
     val workStageWords = remember(shellSettings.languageTag) {
         com.mobilefork.hermesagent.ui.i18n.workStageStringsFor(shellSettings.languageTag)
     }
+
+    val agentHubWords = remember(shellSettings.languageTag) { agentHubStringsFor(shellSettings.languageTag) }
 
     fun refreshShellSettings() {
         shellSettings = loadShellSettingsState(appSettingsStore)
@@ -382,6 +396,22 @@ fun AppShellScreen(
         subpageParent = AppSection.Hermes
     }
 
+    /** Sends a request written by a page of the app to the agent, and opens the chat on it. */
+    fun askAgent(prompt: String) {
+        val now = brainChat.uiState.value
+        // A page asks one agent, not a whole group.
+        if (!now.isSending && brainChat.participantsFor(now.activeConversationId).isGroup) brainChat.startNewConversation(AgentProfile.MAIN_ID)
+        navigateToSection(AppSection.Hermes)
+        val chatNow = brainChat.uiState.value
+        // A busy agent or a draft in the box would refuse a quick prompt without a word, and the request
+        // would be lost; then it waits in the box, ready to send.
+        if (chatNow.isSending || chatNow.input.isNotBlank() || chatNow.attachments.isNotEmpty()) {
+            brainChat.updateInput(listOf(chatNow.input.trim(), prompt).filter { it.isNotBlank() }.joinToString("\n\n"))
+        } else {
+            brainChat.sendQuickPrompt(prompt)
+        }
+    }
+
     LaunchedEffect(currentSection) {
         if (currentSection != AppSection.Settings) settingsInitialPage = null
     }
@@ -421,7 +451,7 @@ fun AppShellScreen(
             fontScale = shellSettings.uiFontScale,
         ),
     ) {
-        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords) {
+        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
@@ -521,7 +551,10 @@ fun AppShellScreen(
                                     onNavigateToSection = ::navigateToSection,
                                     onContextActionsChanged = setPageActions,
                                     onOpenContextActions = { showActionSheet = true },
-                                    onOpenAgentProfile = { agent -> agentEditorId = agent.id },
+                                    onOpenAgentProfile = { agent ->
+                                        agentPageTab = AgentPageTab.Approvals
+                                        agentPageId = agent.id
+                                    },
                                     onOpenTeachBrowser = { teachBrowserOpen = true },
                                     onOpenGroupDetails = { id -> groupEditorId = id },
                                     onApplyProvider = ::applyProvider,
@@ -660,11 +693,15 @@ fun AppShellScreen(
                             }
 
                             AppSection.Kanban -> {
-                                val kanbanViewModel: KanbanViewModel = viewModel()
-                                KanbanScreen(
+                                val chatState by brainChat.uiState.collectAsState()
+                                GoalsScreen(
+                                    agentName = remember(chatState.activeConversationId) {
+                                        brainChat.participantsFor(chatState.activeConversationId).agent.name
+                                    },
+                                    onAskAgent = ::askAgent,
                                     modifier = Modifier.fillMaxSize(),
-                                    viewModel = kanbanViewModel,
                                     extraBottomSpacing = ShellBottomClearance,
+                                    showTitle = !libraryChild,
                                 )
                             }
 
@@ -769,12 +806,48 @@ fun AppShellScreen(
                         )
                     }
                 }
+                agentPageId?.let { id ->
+                    val chatState by brainChat.uiState.collectAsState()
+                    val agentsViewModel: AgentsViewModel = viewModel()
+                    AgentPage(
+                        agentId = id,
+                        viewModel = agentsViewModel,
+                        working = chatState.isSending && remember(chatState.activeConversationId) {
+                            brainChat.participantsFor(chatState.activeConversationId).agent.id == id
+                        },
+                        tab = agentPageTab,
+                        onTabChange = { agentPageTab = it },
+                        onTakeBrowserControl = AgentBrowser::takeControl,
+                        onOpenModels = {
+                            agentPageId = null
+                            openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
+                        },
+                        onClose = { agentPageId = null },
+                    )
+                }
+                val browserControl by remember { AgentBrowser.state.map { it.control }.distinctUntilChanged() }
+                    .collectAsState(AgentBrowser.state.value.control)
+                val browserAgent = remember(agentPageId, browserControl) {
+                    AgentStore(context).list().firstOrNull { it.id == agentPageId }
+                        ?: brainChat.participantsFor(brainChat.uiState.value.activeConversationId).agent
+                }
+                if (browserControl == BrowserControl.Person) {
+                    AgentBrowserControlPage(
+                        agent = browserAgent,
+                        onHandBack = AgentBrowser::handBack,
+                        onClose = {
+                            agentPageId = null
+                            AgentBrowser.handBack()
+                        },
+                    )
+                }
+                AgentBrowserRequestHost(agentName = browserAgent.name, onTakeControl = AgentBrowser::takeControl)
                 if (teachBrowserOpen) {
                     com.mobilefork.hermesagent.ui.teach.TeachBrowserHost(
                         onClose = { teachBrowserOpen = false },
                         onTeach = { prompt ->
                             teachBrowserOpen = false
-                            brainChat.sendQuickPrompt(prompt)
+                            askAgent(prompt)
                         },
                     )
                 }
@@ -805,7 +878,7 @@ fun AppShellScreen(
             }
 
             // The agent's changes wait here for Accept, Edit or Reject, whichever screen is open.
-            com.mobilefork.hermesagent.approval.ChangeApprovalHost()
+            com.mobilefork.hermesagent.approval.ChangeApprovalHost(hidden = agentPageId != null && agentPageTab == AgentPageTab.Approvals)
 
             if (dockEditorOpen) {
                 val dockProjects by brainData.workspaces.collectAsState()

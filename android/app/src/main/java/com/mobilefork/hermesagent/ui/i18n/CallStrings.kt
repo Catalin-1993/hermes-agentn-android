@@ -60,6 +60,7 @@ data class CallStrings(
     val liveRemovePhoto: String = "Remove photo",
     val liveNoCamera: String = "No camera app found on this phone.",
     val liveCameraDenied: String = "Allow the camera to take a photo.",
+    val liveInterrupt: String = "Tap the orb to interrupt",
 )
 
 private val englishCallStrings = CallStrings()
@@ -118,6 +119,7 @@ private val germanCallStrings = CallStrings(
     liveRemovePhoto = "Foto entfernen",
     liveNoCamera = "Keine Kamera-App auf diesem Telefon gefunden.",
     liveCameraDenied = "Erlaube die Kamera, um ein Foto aufzunehmen.",
+    liveInterrupt = "Tippe auf die Kugel, um zu unterbrechen",
 )
 
 fun callStringsFor(languageTag: String?): CallStrings = when (normalizeUiLanguageTag(languageTag)) {

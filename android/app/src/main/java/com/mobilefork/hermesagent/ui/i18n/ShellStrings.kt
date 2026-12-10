@@ -223,20 +223,12 @@ data class ShellStrings(
     val diagnosticsIdeaBody: String,
     val goalsTitle: String,
     val goalsTracking: String,
-    val goalsPlanned: String,
     val goalsDone: String,
-    val showMore: (Int) -> String,
-    val showLess: String,
     val newGoal: String,
     val goalName: String,
     val goalDetails: String,
     val createGoal: String,
     val completeGoal: String,
-    val unblockGoal: String,
-    val commentGoal: String,
-    val addComment: String,
-    val goalsEmpty: String,
-    val goalStatus: (String) -> String,
     val appsTitle: String,
     val connectedAccountsTitle: String,
     val connectedAccountsBody: String,
@@ -478,30 +470,12 @@ private val englishShellStrings = ShellStrings(
     diagnosticsIdeaBody = "Runs a report on this device.",
     goalsTitle = "Goals",
     goalsTracking = "Tracking",
-    goalsPlanned = "Goals",
     goalsDone = "Done",
-    showMore = { count -> "Show $count more" },
-    showLess = "Show less",
     newGoal = "New goal",
     goalName = "Title",
     goalDetails = "Details",
     createGoal = "Create",
     completeGoal = "Mark as done",
-    unblockGoal = "Unblock",
-    commentGoal = "Comment",
-    addComment = "Add",
-    goalsEmpty = "No goals yet. Tap + to add one.",
-    goalStatus = { status ->
-        when (status) {
-            "running" -> "Working on it"
-            "ready" -> "Ready to start"
-            "blocked" -> "Blocked"
-            "todo" -> "To do"
-            "triage" -> "Needs review"
-            "done" -> "Done"
-            else -> status
-        }
-    },
     appsTitle = "Apps",
     connectedAccountsTitle = "Connected accounts",
     connectedAccountsBody = "Sign in to providers and manage keys",
@@ -641,30 +615,12 @@ private val germanShellStrings = englishShellStrings.copy(
     diagnosticsIdeaBody = "Erstellt einen Bericht auf diesem Gerät.",
     goalsTitle = "Ziele",
     goalsTracking = "Im Blick",
-    goalsPlanned = "Ziele",
     goalsDone = "Erledigt",
-    showMore = { count -> "$count weitere anzeigen" },
-    showLess = "Weniger anzeigen",
     newGoal = "Neues Ziel",
     goalName = "Titel",
     goalDetails = "Details",
     createGoal = "Erstellen",
     completeGoal = "Als erledigt markieren",
-    unblockGoal = "Freigeben",
-    commentGoal = "Kommentieren",
-    addComment = "Hinzufügen",
-    goalsEmpty = "Noch keine Ziele. Tippe auf +, um eines hinzuzufügen.",
-    goalStatus = { status ->
-        when (status) {
-            "running" -> "In Arbeit"
-            "ready" -> "Bereit"
-            "blocked" -> "Blockiert"
-            "todo" -> "Offen"
-            "triage" -> "Prüfung nötig"
-            "done" -> "Erledigt"
-            else -> status
-        }
-    },
     connectedAccountsTitle = "Verbundene Konten",
     connectedAccountsBody = "Bei Anbietern anmelden und Schlüssel verwalten",
     deviceTitle = "Gerät",
@@ -1027,30 +983,12 @@ private val romanianShellStrings = englishShellStrings.copy(
     diagnosticsIdeaBody = "Generează un raport pe acest dispozitiv.",
     goalsTitle = "Obiective",
     goalsTracking = "În lucru",
-    goalsPlanned = "Obiective",
     goalsDone = "Finalizate",
-    showMore = { count -> "Arată încă $count" },
-    showLess = "Arată mai puține",
     newGoal = "Obiectiv nou",
     goalName = "Titlu",
     goalDetails = "Detalii",
     createGoal = "Creează",
     completeGoal = "Marchează ca finalizat",
-    unblockGoal = "Deblochează",
-    commentGoal = "Comentează",
-    addComment = "Adaugă",
-    goalsEmpty = "Nu ai încă obiective. Apasă + ca să adaugi unul.",
-    goalStatus = { status ->
-        when (status) {
-            "running" -> "În lucru"
-            "ready" -> "Gata de început"
-            "blocked" -> "Blocat"
-            "todo" -> "De făcut"
-            "triage" -> "Necesită analiză"
-            "done" -> "Finalizat"
-            else -> status
-        }
-    },
     appsTitle = "Aplicații",
     connectedAccountsTitle = "Conturi conectate",
     connectedAccountsBody = "Conectează furnizori și gestionează cheile",

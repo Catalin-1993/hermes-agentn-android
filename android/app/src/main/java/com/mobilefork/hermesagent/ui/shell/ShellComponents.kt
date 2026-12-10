@@ -79,6 +79,8 @@ internal val ShellIconTileSize = 30.dp
 internal val ShellRowDividerInset = 16.dp + ShellIconTileSize + 14.dp
 internal val ShellTabBarHeight = 64.dp
 internal val ShellTabBarGap = 12.dp
+/** The glass circle under the open page's button. */
+internal val ShellTabButtonSize = 46.dp
 
 /** The bar sits a little lower than its clearance assumes, about 5% of its height, to give pages more room. */
 internal val ShellTabBarBottomGap = 9.dp
@@ -135,35 +137,34 @@ internal fun ShellTabBar(
 ) {
     val glass = LocalHermesGlassTokens.current
     val words = LocalHubStrings.current
-    val barShape = RoundedCornerShape(ShellTabBarHeight / 2)
     Box(
         modifier = modifier
             .widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(ShellTabBarHeight)
-            .hermesGlassSurface(barShape, shadowRadius = 22.dp)
             .testTag("HermesShellTabBar"),
     ) {
+        // No backing bar: only the buttons float over the page; the open one sits on a small glass circle.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(5.dp),
+                .padding(horizontal = 5.dp),
         ) {
             val tabWidth = maxWidth / items.size.coerceAtLeast(1)
-            // The selection pill travels between tabs, so a switch reads as one motion.
+            val circle = ShellTabButtonSize
+            // The circle travels between buttons, so a switch reads as one motion.
             val pillOffset by animateDpAsState(
-                targetValue = tabWidth * items.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0),
+                targetValue = tabWidth * items.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0) + (tabWidth - circle) / 2,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
                 label = "tabPill",
             )
             if (selected != null && items.any { it.key == selected.key }) {
                 Box(
                     modifier = Modifier
+                        .align(Alignment.CenterStart)
                         .offset { IntOffset(pillOffset.roundToPx(), 0) }
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (glass.lightCanvas) 0.065f else 0.12f)),
+                        .size(circle)
+                        .hermesGlassSurface(CircleShape, shadowRadius = 12.dp),
                 )
             }
             Row(

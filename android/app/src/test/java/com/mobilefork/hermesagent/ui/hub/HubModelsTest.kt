@@ -15,11 +15,21 @@ class HubModelsTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun theBarStartsWithChatConversationsShortcutsAndLibrary() {
+    fun theBarStartsWithGoalsInTheMiddle() {
         assertEquals(
-            listOf(DockItem.Chat, DockItem.Conversations, DockItem.Shortcuts, DockItem.Library).map { it.key },
+            listOf(DockItem.Chat, DockItem.Conversations, DockItem.Goals, DockItem.Shortcuts, DockItem.Library).map { it.key },
             DockStore(context).load().map { it.key },
         )
+    }
+
+    @Test
+    fun aBarSavedBeforeGoalsGetsTheButtonOnceAndThenKeepsThePersonsChoice() {
+        context.getSharedPreferences("brain_dock", android.content.Context.MODE_PRIVATE).edit()
+            .putString("items", "chat,conversations,shortcuts,library").commit()
+        val store = DockStore(context)
+        assertEquals(listOf("chat", "conversations", "goals", "shortcuts", "library"), store.load().map { it.key })
+        store.save(store.load().filterNot { it.item == DockItem.Goals })
+        assertEquals(listOf("chat", "conversations", "shortcuts", "library"), DockStore(context).load().map { it.key })
     }
 
     @Test

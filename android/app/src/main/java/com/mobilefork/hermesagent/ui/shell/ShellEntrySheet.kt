@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -75,6 +77,8 @@ internal fun ShellEntryField(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     autoFocus: Boolean = false,
+    /** For a one-line field: what the keyboard's Done key does. */
+    onDone: (() -> Unit)? = null,
 ) {
     val glass = LocalHermesGlassTokens.current
     val base = if (primary) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium
@@ -98,7 +102,11 @@ internal fun ShellEntryField(
         minLines = if (primary) 1 else 2,
         maxLines = if (primary) 1 else 5,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         decorationBox = { inner ->
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = if (primary) 16.dp else 14.dp)) {
                 if (value.isEmpty()) {

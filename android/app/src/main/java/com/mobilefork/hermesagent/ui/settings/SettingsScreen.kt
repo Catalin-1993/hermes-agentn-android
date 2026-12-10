@@ -445,7 +445,9 @@ fun SettingsScreen(
                         }
                     }
                     item(key = "desktop-link") {
-                        com.mobilefork.hermesagent.desktop.DesktopLinkCard()
+                        SettingsCard {
+                            com.mobilefork.hermesagent.desktop.DesktopLinkCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        }
                     }
                     item(key = "model-diagnostic-export") {
                         com.mobilefork.hermesagent.ui.diagnostics.DiagnosticsExportCard()
@@ -561,13 +563,10 @@ private fun LlamaCppAdvancedCard(
         )
     }
 
-    Surface(
+    SettingsCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("LlamaCppAdvancedCard"),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 2.dp,
-        shape = MaterialTheme.shapes.medium,
     ) {
         Column(
             modifier = Modifier
@@ -774,19 +773,13 @@ private fun LlamaCppChoiceButton(
     description: String,
     onSelect: (String) -> Unit,
 ) {
-    val isSelected = selectedValue == value
-    Button(
-        modifier = Modifier
-            .testTag("$testTagPrefix-$value")
-            .semantics {
-                selected = isSelected
-                contentDescription = "$description: $label"
-            },
+    SettingsChoiceChip(
+        label = label,
+        selected = selectedValue == value,
         onClick = { onSelect(value) },
-        enabled = !isSelected,
-    ) {
-        Text(if (isSelected) "✓ $label" else label)
-    }
+        modifier = Modifier.testTag("$testTagPrefix-$value"),
+        description = "$description: $label",
+    )
 }
 
 internal fun settingsPageTitle(page: SettingsPage, shell: ShellStrings): String = when (page) {
@@ -954,12 +947,7 @@ private fun ModelGenerationConfigCard(
     var selectedTab by remember { mutableStateOf(ModelConfigTab.ModelConfigs) }
     val strings = LocalHermesStrings.current
     val language = strings.language
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 2.dp,
-        shape = MaterialTheme.shapes.medium,
-    ) {
+    SettingsCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -967,18 +955,16 @@ private fun ModelGenerationConfigCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(settingsGenerationText(language, "configurations"), style = MaterialTheme.typography.titleMedium)
-            TabRow(selectedTabIndex = selectedTab.ordinal) {
-                ModelConfigTab.entries.filter {
-                    !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION || it != ModelConfigTab.ToolGuidance
-                }.forEach { tab ->
-                    Tab(
-                        modifier = Modifier.testTag("LocalModelConfigTab-${tab.name}"),
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        text = { Text(modelConfigTabLabel(language, tab)) },
-                    )
-                }
+            val configTabs = ModelConfigTab.entries.filter {
+                !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION || it != ModelConfigTab.ToolGuidance
             }
+            // Short, one-line tabs: a segmented control instead of a wrapping tab row.
+            ShellSegmentedTabs(
+                options = configTabs.map { modelConfigTabLabel(language, it) },
+                selectedIndex = configTabs.indexOf(selectedTab).coerceAtLeast(0),
+                onSelect = { selectedTab = configTabs[it] },
+                testTagPrefix = "LocalModelConfigTab",
+            )
             when (selectedTab) {
                 ModelConfigTab.ModelConfigs -> {
                     GenerationSwitchRow(
@@ -987,14 +973,19 @@ private fun ModelGenerationConfigCard(
                         checked = apiGenerationKnobsEnabled,
                         onCheckedChange = onApiGenerationKnobsEnabledChange,
                     )
-                    Text(settingsGenerationText(language, "context_budget"), style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsCardDivider()
+                    Text(settingsGenerationText(language, "context_budget"), style = MaterialTheme.typography.bodyLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0, 2048, 4096, 8192, 16384, 32768, 65536).forEach { budget ->
-                            TextButton(onClick = { onContextTokensChange(budget) }, modifier = Modifier.testTag("LocalModelContext$budget")) {
-                                Text((if (budget == 0) settingsGenerationText(language, "default") else "${budget / 1024}K") + if (budget == contextTokens) " ✓" else "")
-                            }
+                            SettingsChoiceChip(
+                                label = if (budget == 0) settingsGenerationText(language, "default") else "${budget / 1024}K",
+                                selected = budget == contextTokens,
+                                onClick = { onContextTokensChange(budget) },
+                                modifier = Modifier.testTag("LocalModelContext$budget"),
+                            )
                         }
                     }
+                    SettingsCardDivider()
                     GenerationIntegerRow(settingsGenerationText(language, "cpu_threads"), if (cpuThreads == 0) settingsGenerationText(language, "default") else cpuThreads.toString(), cpuThreads, 0, 0, 12, 1, onCpuThreadsChange, "LocalModelCpuThreads")
                     GenerationIntegerRow(
                         title = settingsGenerationText(language, "max_tokens"),
@@ -1034,20 +1025,20 @@ private fun ModelGenerationConfigCard(
                         onValueChange = onTemperatureChange,
                         testTag = "LocalModelTemperature",
                     )
-                    Text(settingsGenerationText(language, "accelerator"), style = MaterialTheme.typography.titleSmall)
+                    SettingsCardDivider()
+                    Text(settingsGenerationText(language, "accelerator"), style = MaterialTheme.typography.bodyLarge)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         acceleratorChoices(language).forEach { choice ->
-                            Button(
-                                modifier = Modifier.testTag("LocalModelAccelerator-${choice.value}"),
+                            SettingsChoiceChip(
+                                label = choice.label,
+                                selected = accelerator == choice.value,
                                 onClick = { onAcceleratorChange(choice.value) },
-                                enabled = accelerator != choice.value,
-                            ) {
-                                Text(choice.label)
-                            }
+                                modifier = Modifier.testTag("LocalModelAccelerator-${choice.value}"),
+                            )
                         }
                     }
                     Text(
@@ -1091,13 +1082,12 @@ private fun ModelGenerationConfigCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         toolGuidanceChoices(language).forEach { choice ->
-                            Button(
-                                modifier = Modifier.testTag("LocalModelToolMode-${choice.value}"),
+                            SettingsChoiceChip(
+                                label = choice.label,
+                                selected = toolMode == choice.value,
                                 onClick = { onToolModeChange(choice.value) },
-                                enabled = toolMode != choice.value,
-                            ) {
-                                Text(choice.label)
-                            }
+                                modifier = Modifier.testTag("LocalModelToolMode-${choice.value}"),
+                            )
                         }
                     }
                     Text(
@@ -1161,38 +1151,41 @@ private fun GenerationIntegerRow(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(valueLabel, style = MaterialTheme.typography.titleSmall)
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(
-                modifier = Modifier.testTag("${testTagPrefix}Decrease"),
-                onClick = { onValueChange(decrementGenerationValue(value, defaultValue, minValue, step)) },
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    valueLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (value != defaultValue) {
+                Text(
+                    text = settingsGenerationText(LocalHermesStrings.current.language, "default"),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = Role.Button) { onValueChange(defaultValue) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("${testTagPrefix}Default"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = LocalHermesGlassTokens.current.mutedText,
+                )
+            }
+            SettingsStepButton(
+                iconRes = R.drawable.ic_ui_minus,
+                description = "$title −",
                 enabled = value != defaultValue && value > minValue,
-            ) {
-                Text("-")
-            }
-            Button(
-                modifier = Modifier.testTag("${testTagPrefix}Default"),
-                onClick = { onValueChange(defaultValue) },
-                enabled = value != defaultValue,
-            ) {
-                Text(settingsGenerationText(LocalHermesStrings.current.language, "default"))
-            }
-            Button(
-                modifier = Modifier.testTag("${testTagPrefix}Increase"),
-                onClick = { onValueChange(incrementGenerationValue(value, defaultValue, maxValue, step)) },
+                modifier = Modifier.testTag("${testTagPrefix}Decrease"),
+            ) { onValueChange(decrementGenerationValue(value, defaultValue, minValue, step)) }
+            SettingsStepButton(
+                iconRes = R.drawable.ic_ui_plus,
+                description = "$title +",
                 enabled = value < maxValue,
-            ) {
-                Text("+")
-            }
+                modifier = Modifier.testTag("${testTagPrefix}Increase"),
+            ) { onValueChange(incrementGenerationValue(value, defaultValue, maxValue, step)) }
         }
     }
 }
@@ -1582,7 +1575,7 @@ private fun AppearanceCard(
                         onApplyPreset(preset)
                         onSaveAppearance()
                     },
-                    leading = { ShellRowIcon(R.drawable.ic_set_palette) },
+                    leading = { ThemeSwatch(preset) },
                     trailing = if (active) ({ AppearanceCheck() }) else null,
                 )
                 if (index != appearanceThemePresets.lastIndex) ShellRowDivider(startInset = ShellRowDividerInset)
@@ -1647,7 +1640,7 @@ private fun AppearanceCard(
                         onUiFontScaleChange(scale)
                         onSaveAppearance()
                     },
-                    leading = { ShellRowIcon(R.drawable.ic_set_sliders) },
+                    leading = { TextSizeSample(scale) },
                     trailing = if (active) ({ AppearanceCheck() }) else null,
                 )
                 if (index != sizes.lastIndex) ShellRowDivider(startInset = ShellRowDividerInset)
@@ -2083,25 +2076,38 @@ private fun ProviderEditor(
         }
         val keyUrl = preset.apiKeyUrl.takeIf { it.isNotBlank() && !play }
         if (keyUrl != null || !play) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            // The ways to get a key, as one quiet list instead of a cluster of buttons.
+            val actions = buildList {
                 if (keyUrl != null) {
-                    OutlinedButton(onClick = { onOpenProviderKeyPage(preset.id, keyUrl) }) {
-                        Text(strings.openProviderKeyPage(providerLabel))
-                    }
-                    OutlinedButton(onClick = { onCopyProviderKeyPage(preset.id, keyUrl) }) {
-                        Text(strings.copyProviderSetupUrl())
-                    }
-                    OutlinedButton(onClick = { onCheckProviderKeyPage(preset.id, keyUrl) }) {
-                        Text(strings.checkProviderSetupUrl())
-                    }
+                    add(strings.openProviderKeyPage(providerLabel) to { onOpenProviderKeyPage(preset.id, keyUrl) })
+                    add(strings.copyProviderSetupUrl() to { onCopyProviderKeyPage(preset.id, keyUrl) })
+                    add(strings.checkProviderSetupUrl() to { onCheckProviderKeyPage(preset.id, keyUrl) })
                 }
-                if (!play) {
-                    OutlinedButton(onClick = onImportProviderCredential) {
-                        Text(strings.importSavedProviderCredential())
+                if (!play) add(strings.importSavedProviderCredential() to onImportProviderCredential)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)),
+            ) {
+                actions.forEachIndexed { index, (label, action) ->
+                    if (index > 0) SettingsCardDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClick = action)
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_chevron_right),
+                            contentDescription = null,
+                            tint = glass.mutedText,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
@@ -2124,12 +2130,7 @@ private fun OnDeviceInferenceCard(
     summary: String,
     strings: com.mobilefork.hermesagent.ui.i18n.HermesStrings,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 2.dp,
-        shape = MaterialTheme.shapes.medium,
-    ) {
+    SettingsCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2270,5 +2271,35 @@ private fun LanguagePickerCard(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+
+/** A theme shown by its own colours: its canvas, with its accent as a dot on it. */
+@Composable
+private fun ThemeSwatch(preset: AppearanceThemePreset) {
+    fun color(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
+    Box(
+        modifier = Modifier
+            .size(com.mobilefork.hermesagent.ui.shell.ShellIconTileSize)
+            .clip(RoundedCornerShape(9.dp))
+            .background(color(preset.backgroundHex))
+            .border(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(14.dp).clip(CircleShape).background(color(preset.primaryHex)))
+    }
+}
+
+/** "Aa" drawn at the size it stands for. */
+@Composable
+private fun TextSizeSample(scale: Float) {
+    Box(modifier = Modifier.size(com.mobilefork.hermesagent.ui.shell.ShellIconTileSize), contentAlignment = Alignment.Center) {
+        Text(
+            text = "Aa",
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15f * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
     }
 }

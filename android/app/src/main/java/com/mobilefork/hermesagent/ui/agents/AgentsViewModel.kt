@@ -66,5 +66,16 @@ class AgentsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveMainAvatar(avatar: String): Result<Unit> = runCatching { store.saveMainAvatar(avatar) }
 
+    /** Gives the agent a new look at once and removes the picture it replaces. */
+    fun saveAvatar(agent: AgentProfile, avatar: String): Result<Unit> = runCatching {
+        if (agent.isMain) store.saveMainAvatar(avatar) else store.save(agent.copy(avatarPath = avatar))
+        if (avatar != agent.avatarPath) discardAvatar(agent.avatarPath)
+    }
+
+    fun rename(agent: AgentProfile, name: String): Result<Unit> = runCatching {
+        if (agent.isMain) store.saveMainName(name) else store.save(agent.copy(name = name))
+        Unit
+    }
+
     fun delete(agentId: String): Result<Unit> = runCatching { store.delete(agentId) }
 }

@@ -150,6 +150,7 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
                 onValueChange = { address = it },
                 label = { Text(words.desktopLinkAddress) },
                 singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().testTag("HermesDesktopAddress"),
             )
             OutlinedTextField(
@@ -157,10 +158,11 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
                 onValueChange = { key = it },
                 label = { Text(words.desktopLinkKey) },
                 singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().testTag("HermesDesktopKey"),
             )
             Row {
-                TextButton(
+                androidx.compose.material3.Button(
                     enabled = !busy && address.isNotBlank(),
                     onClick = {
                         val pairing = DesktopPairingCode.parse(address)

@@ -33,12 +33,7 @@ fun AgentEndpointCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        tonalElevation = 2.dp,
-        shape = MaterialTheme.shapes.medium,
-    ) {
+    SettingsCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

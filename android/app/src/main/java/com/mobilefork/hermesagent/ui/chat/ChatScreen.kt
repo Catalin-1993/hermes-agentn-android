@@ -933,7 +933,8 @@ fun ChatScreen(
                     input = uiState.input,
                     attachments = uiState.attachments,
                     // While the agent works, its progress shows only under its picture, not here too.
-                    statusText = if (!uiState.isSending && shouldShowComposerStatus(tinyRuntimeViewport, imeVisible)) uiState.status else "",
+                    // Run states such as "Stopped by user" no longer sit above the message box: the reply itself says it.
+                    statusText = "",
                     isSending = uiState.isSending,
                     isListening = uiState.isListening,
                     optionBadges = run {
@@ -1107,12 +1108,27 @@ private fun ChatTopBar(
                 )
             } else {
                 // One agent: only its living picture, no name line, so the page below starts higher.
-                AnimatedAgentAvatar(
-                    agent = agent,
-                    presence = presence,
-                    size = if (compact) 36.dp else 48.dp,
-                    modifier = Modifier.semantics { contentDescription = agent.name; heading() },
-                )
+                val waiting by com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending.collectAsState()
+                Box {
+                    AnimatedAgentAvatar(
+                        agent = agent,
+                        presence = presence,
+                        size = if (compact) 36.dp else 48.dp,
+                        modifier = Modifier.semantics { contentDescription = agent.name; heading() },
+                    )
+                    // A change put off waits on the agent's page; the dot says there is one.
+                    if (waiting.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(12.dp)
+                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50))
+                                .padding(2.dp)
+                                .background(MaterialTheme.colorScheme.error, RoundedCornerShape(50))
+                                .testTag("HermesChatApprovalDot"),
+                        )
+                    }
+                }
             }
             if (participants.isGroup && !compact) {
                 Text(
@@ -1266,12 +1282,11 @@ private const val CHAT_TIME_SEPARATOR_GAP_MS = 15 * 60_000L
 
 private val CHAT_COMPOSER_FALLBACK_CLEARANCE = 160.dp
 
-// About 10% of the composer's own height.
 /**
- * How far the message box sits below the tab bar's clearance: it rests about 9 dp above the tab bar,
- * close to it, as the person asked. The project page uses the same value, so both match.
+ * How far the message box sits below the tab bar's clearance. The bar has no backing any more, only
+ * its buttons, so the box comes down to rest a few dp above the selected button's circle.
  */
-private val CHAT_COMPOSER_LOWER_BY = 14.dp
+private val CHAT_COMPOSER_LOWER_BY = 22.dp
 private const val CHAT_FADE_STOPS = 48
 private const val CHAT_FADE_TOP_BELOW_HEADER_DP = 40f
 private const val CHAT_FADE_TOP_ABOVE_HEADER_DP = 18f
@@ -2400,14 +2415,14 @@ private fun ChatComposer(
                 }
             }
         }
-        val pillShape = RoundedCornerShape(28.dp)
+        val pillShape = RoundedCornerShape(24.dp)
         // A dark theme's surface colour is itself translucent, so it is flattened onto the canvas first.
         val composerFill = MaterialTheme.colorScheme.surface.compositeOver(glass.backdropBottom)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize()
-                .heightIn(min = 54.dp)
+                .heightIn(min = 48.dp)
                 // Solid, with the glass's rim and shadow: text passing behind must not show through.
                 .hermesGlass(
                     shape = pillShape,
@@ -2433,7 +2448,7 @@ private fun ChatComposer(
             } else Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
                     .testTag("HermesChatComposerRow"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

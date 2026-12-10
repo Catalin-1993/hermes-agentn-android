@@ -1,4 +1,5 @@
-"""The agent's door to the app's library and calendar (Kotlin: ui/brain/BrainAgentBridge)."""
+"""The agent's door to the app: library and calendar (Kotlin: ui/brain/BrainAgentBridge), goals (goals/
+GoalAgentBridge) and the browser it shares with the person (browser/AgentBrowserBridge)."""
 from __future__ import annotations
 
 import json
@@ -7,6 +8,8 @@ from typing import Any
 from hermes_android.device_bridge import _bridge_json_result, _call_android_bridge
 
 _BRAIN_BRIDGE_CLASS = "com.mobilefork.hermesagent.ui.brain.BrainAgentBridge"
+_GOALS_BRIDGE_CLASS = "com.mobilefork.hermesagent.goals.GoalAgentBridge"
+_BROWSER_BRIDGE_CLASS = "com.mobilefork.hermesagent.browser.AgentBrowserBridge"
 
 
 def _call_brain_bridge(method_name: str, *args: Any) -> Any:
@@ -38,6 +41,22 @@ def library_action(arguments: dict[str, Any]) -> dict[str, Any]:
 
 def calendar_action(arguments: dict[str, Any]) -> dict[str, Any]:
     return _explained(_bridge_json_result(_call_brain_bridge, "calendarJson", json.dumps(arguments, ensure_ascii=False)))
+
+
+def goals_action(arguments: dict[str, Any]) -> dict[str, Any]:
+    return _bridge_json_result(
+        lambda method, payload: _call_android_bridge(_GOALS_BRIDGE_CLASS, method, payload),
+        "goalsJson",
+        json.dumps(arguments, ensure_ascii=False),
+    )
+
+
+def browser_action(arguments: dict[str, Any]) -> dict[str, Any]:
+    return _bridge_json_result(
+        lambda method, payload: _call_android_bridge(_BROWSER_BRIDGE_CLASS, method, payload),
+        "browserJson",
+        json.dumps(arguments, ensure_ascii=False),
+    )
 
 
 def bridge_status() -> dict[str, Any]:

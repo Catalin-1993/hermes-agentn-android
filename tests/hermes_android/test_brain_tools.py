@@ -5,7 +5,7 @@ from unittest.mock import patch
 from tools import android_brain_tool as tool
 
 
-def test_both_tools_are_registered_for_the_android_app_toolset():
+def test_the_app_tools_are_registered_for_the_android_app_toolset():
     from toolsets import resolve_toolset
     from tools.registry import registry
 
@@ -26,6 +26,20 @@ def test_actions_the_agent_must_have_exist_for_both_tools():
     calendar = entry("brain_calendar").schema["parameters"]["properties"]["action"]["enum"]
     assert {"list", "read", "create", "update", "delete"} <= set(library)
     assert {"list", "create", "update", "delete"} <= set(calendar)
+
+
+def test_goals_and_browser_reach_their_own_doors_of_the_app():
+    from toolsets import resolve_toolset
+    from tools.registry import registry
+
+    assert {"brain_goals", "brain_browser"} <= set(resolve_toolset("hermes-android-app", include_registry=False))
+    for name, door, args in [
+        ("brain_goals", "goals_action", {"action": "update", "id": "g-1", "steps": "Run 1 km"}),
+        ("brain_browser", "browser_action", {"action": "type", "ref": 0, "text": "cats", "submit": False}),
+    ]:
+        with patch.object(tool, door, return_value={"ok": True}) as called:
+            assert json.loads(registry.dispatch(name, args)) == {"ok": True}
+            called.assert_called_once_with(args)
 
 
 def test_a_missing_action_is_refused_before_the_app_is_called():

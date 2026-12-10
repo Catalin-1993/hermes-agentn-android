@@ -49,4 +49,16 @@ class ChangeApprovalCenterTest {
         assertEquals("reject", silent.getString("decision"))
         assertTrue(ChangeApprovalCenter.pending.value.isEmpty())
     }
+
+    @Test
+    fun aChangePutOffKeepsWaitingAndIsListedOnceAnswered() {
+        answerFirst { change ->
+            ChangeApprovalCenter.postpone(change.id)
+            assertTrue(ChangeApprovalCenter.pending.value.any { it.id == change.id })
+            ChangeApprovalCenter.reject(change.id)
+            assertEquals(change.id, ChangeApprovalCenter.answered.value.first().id)
+            assertFalse(ChangeApprovalCenter.answered.value.first().accepted)
+        }
+        assertTrue(ChangeApprovalCenter.postponed.value.isEmpty())
+    }
 }

@@ -699,21 +699,24 @@ fun NavDrawerContent(
                         containerColor = EmeraldPrimary,
                         contentColor = Color.White
                     ),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                    modifier = Modifier.testTag("drawer_new_chat_button")
+                    // Compact: a short pill that hugs its words rather than a wide slab.
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 16.dp, top = 0.dp, bottom = 0.dp),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("drawer_new_chat_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = strings.navNewChat,
+                        contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = strings.navNewChat,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
+                            fontSize = 14.sp
                         )
                     )
                 }

@@ -26,6 +26,7 @@ data class KanbanBoardSnapshot(
     val tasks: List<KanbanTask> = emptyList(),
 )
 
+/** Reads the agent's task board, which the goals page once showed, so its tasks can be brought over. */
 object KanbanBridge {
     private fun hermesHome(context: Context): String {
         return File(context.applicationContext.filesDir, "hermes-home").absolutePath
@@ -73,38 +74,6 @@ object KanbanBridge {
             counts = counts,
             tasks = tasks,
         )
-    }
-
-    fun createTask(context: Context, title: String, body: String = ""): KanbanBoardSnapshot {
-        val create = call("create_task", title, body, hermesHome(context), null, null)
-        if (!create.optBoolean("ok", false)) {
-            return KanbanBoardSnapshot(ok = false, error = create.optString("error"))
-        }
-        return listBoard(context)
-    }
-
-    fun completeTask(context: Context, taskId: String, summary: String = ""): KanbanBoardSnapshot {
-        val result = call("complete_task", taskId, summary, hermesHome(context), null)
-        if (!result.optBoolean("ok", false)) {
-            return KanbanBoardSnapshot(ok = false, error = result.optString("error"))
-        }
-        return listBoard(context)
-    }
-
-    fun unblockTask(context: Context, taskId: String): KanbanBoardSnapshot {
-        val result = call("unblock_task", taskId, hermesHome(context), null)
-        if (!result.optBoolean("ok", false)) {
-            return KanbanBoardSnapshot(ok = false, error = result.optString("error"))
-        }
-        return listBoard(context)
-    }
-
-    fun commentTask(context: Context, taskId: String, text: String): KanbanBoardSnapshot {
-        val result = call("comment_task", taskId, text, hermesHome(context), null, "android-ui")
-        if (!result.optBoolean("ok", false)) {
-            return KanbanBoardSnapshot(ok = false, error = result.optString("error"))
-        }
-        return listBoard(context)
     }
 
     private fun parseTasks(array: JSONArray?): List<KanbanTask> {
