@@ -19,6 +19,7 @@ import com.example.data.model.ChatSession
 import com.example.data.model.UserSettings
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskStatus
+import com.example.ui.components.DrawerConversation
 import com.example.ui.components.NavDrawerContent
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.LibraryScreen
@@ -36,6 +37,9 @@ import com.mobilefork.hermesagent.data.OnboardingStore
 import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.chat.ChatConversationSummary
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
+import com.mobilefork.hermesagent.ui.chat.ConversationActions
+import com.mobilefork.hermesagent.ui.chat.ConversationTopic
+import com.mobilefork.hermesagent.ui.chat.conversationTopic
 import com.mobilefork.hermesagent.ui.hub.LibraryTemplatesSection
 import com.mobilefork.hermesagent.ui.hub.LibraryTemplate
 import com.mobilefork.hermesagent.ui.hub.TemplateState
@@ -59,7 +63,8 @@ internal fun BrainTheme(languageTag: String, content: @Composable () -> Unit) {
     val fontScale = remember { com.mobilefork.hermesagent.data.AppSettings.normalizeUiFontScale(com.mobilefork.hermesagent.data.AppSettingsStore(context).load().uiFontScale) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val strings = remember(languageTag) { getAppStrings("en") }
-    CompositionLocalProvider(LocalAppStrings provides strings) {
+    val look = AppLook(app, MaterialTheme.typography, MaterialTheme.shapes, density)
+    CompositionLocalProvider(LocalAppStrings provides strings, LocalAppLook provides look) {
         MyApplicationTheme(appTheme = if (glass.lightCanvas) "Light" else "ChatGPT Dark") {
             val matched = LocalHermesTheme.current.copy(
                 isLight = glass.lightCanvas,
@@ -171,6 +176,7 @@ internal fun agentForProject(context: Context, workspace: WorkspaceProfile): Str
 internal fun BrainDrawer(
     languageTag: String,
     chatViewModel: ChatViewModel,
+    conversationActions: ConversationActions,
     brainViewModel: BrainViewModel,
     onOpenPage: (BrainPage, projectId: String?) -> Unit,
     onOpenConversation: (String) -> Unit,
@@ -184,6 +190,16 @@ internal fun BrainDrawer(
     val activeWorkspaceId by brainViewModel.activeWorkspaceId.collectAsState()
     var selectedFolder by rememberSaveable { mutableStateOf("Chat") }
     val sessions = remember(chat.conversationSummaries) { conversationsAsSessions(chat.conversationSummaries) }
+    val details = remember(chat.conversationSummaries) {
+        chat.conversationSummaries.associate { summary ->
+            summary.id to DrawerConversation(
+                time = summary.updatedLabel,
+                topic = if (summary.isGroup) ConversationTopic.People else conversationTopic(summary.title, summary.preview),
+                pinned = summary.pinned,
+                isGroup = summary.isGroup,
+            )
+        }
+    }
     val answers = remember { OnboardingStore(context).answers() }
     val settings = remember(answers.userName) {
         UserSettings().let { base -> if (answers.userName.isBlank()) base else base.copy(userName = answers.userName) }
@@ -201,10 +217,11 @@ internal fun BrainDrawer(
             onOpenLibrary = { onOpenPage(BrainPage.Library, null) },
             onOpenCalendar = { onOpenPage(BrainPage.Calendar, null) },
             onOpenWorkspaceOverview = { id -> onOpenPage(BrainPage.Projects, id) },
+            conversationDetails = details,
             onSelectFolder = { selectedFolder = it },
             onSelectSession = onOpenConversation,
             onNewChat = onNewChat,
-            onDeleteSession = chatViewModel::deleteConversation,
+            conversationActions = conversationActions,
             onOpenSettings = onOpenSettings,
             onClose = onClose,
             profileAvatar = {
@@ -240,9 +257,8 @@ internal fun BrainPageHost(
     val context = androidx.compose.ui.platform.LocalContext.current
     val chat by chatViewModel.uiState.collectAsState()
     BrainTheme(languageTag) {
-        // The page is drawn on the same canvas as every other page, so what is behind it never shows
-        // and the fade above the tab bar is exactly the colour under it.
-        HermesBackdrop(modifier = modifier.fillMaxSize()) {
+        // No canvas of its own: the app's stays still underneath while pages move over it.
+        Box(modifier = modifier.fillMaxSize()) {
             // Another project or page opens a fresh screen, not the old one with its state.
             androidx.compose.runtime.key(page, projectId) {
             when (page) {
@@ -263,6 +279,11 @@ internal fun BrainPageHost(
 
                 BrainPage.Library -> {
                     val items by brainViewModel.libraryItems.collectAsState()
+                    // Text written with only a size takes the rest from here: the app's tracking, not the looser one
+                    // of these pages, so a row of the library and a line of chat look the same.
+                    val text = androidx.compose.material3.LocalTextStyle.current
+                    val tracking = LocalAppLook.current?.typography?.bodyLarge?.letterSpacing ?: text.letterSpacing
+                    CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides text.copy(letterSpacing = tracking)) {
                     com.example.ui.theme.HermesTextScale {
                     LibraryScreen(
                         libraryItems = items,
@@ -278,19 +299,22 @@ internal fun BrainPageHost(
                         onOpenDrawer = onOpenDrawer,
                         onSendMessage = { prompt ->
                             onOpenChat()
-                            (prompt ?: chat.input).takeIf { it.isNotBlank() }?.let(chatViewModel::sendQuickPrompt)
+                            chatViewModel.sendQuickPrompt(prompt)
                         },
                         templatesSection = {
-                            LibraryTemplatesSection(
-                                templates = templates,
-                                onOpen = onOpenTemplate,
-                                onSetActive = onSetTemplateActive,
-                                onSetAdded = onSetTemplateAdded,
-                            )
+                            WithAppLook {
+                                LibraryTemplatesSection(
+                                    templates = templates,
+                                    onOpen = onOpenTemplate,
+                                    onSetActive = onSetTemplateActive,
+                                    onSetAdded = onSetTemplateAdded,
+                                )
+                            }
                         },
                         initialItemId = projectId,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    }
                     }
                 }
 
@@ -324,8 +348,11 @@ internal fun BrainPageHost(
                         onSaveWorkspace = brainViewModel::saveWorkspace,
                         onDeleteWorkspace = brainViewModel::deleteWorkspace,
                         onStartChatInWorkspace = ::chatWith,
-                        onStartVoiceInWorkspace = { id -> chatWith(id, null) },
-                        onOpenModelSkills = onOpenSettingsTools,
+                        // Files, dictation and Live belong to the chat page; what was typed goes along.
+                        onContinueInChat = { id, draft ->
+                            chatWith(id, null)
+                            if (draft.isNotBlank()) chatViewModel.updateInput(draft)
+                        },
                         onSelectSession = { id ->
                             chatViewModel.openConversation(id)
                             onOpenChat()

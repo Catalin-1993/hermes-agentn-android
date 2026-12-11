@@ -3,6 +3,7 @@ package com.mobilefork.hermesagent.play
 import com.mobilefork.hermesagent.ui.theme.TextButton
 
 import androidx.compose.runtime.collectAsState
+import com.mobilefork.hermesagent.ui.chat.ConversationActions
 import com.mobilefork.hermesagent.ui.chat.ConversationHistoryList
 import com.mobilefork.hermesagent.ui.shell.ContextActionSheet
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
@@ -82,9 +83,7 @@ internal fun PlayShell(chat: ChatViewModel) {
                                 chat.startNewConversation()
                                 chat.hideHistory()
                             },
-                            onRename = chat::renameConversation,
-                            onRegenerateTitle = chat::regenerateConversationTitle,
-                            onDelete = chat::deleteConversation,
+                            actions = ConversationActions(chat::renameConversation, chat::regenerateConversationTitle, chat::deleteConversation),
                             modifier = Modifier.weight(1f),
                         )
                     } else {

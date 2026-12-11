@@ -29,6 +29,14 @@ class NativeBrainToolsTest {
         assertTrue(NativeBrainTools.requestedFor("Care e capitala Franței?").isEmpty())
     }
 
+    @Test
+    fun aShortAnswerKeepsTheToolOfWhatWasJustSaid() {
+        val recent = "Adaugă un eveniment în calendar mâine\nLa ce oră?"
+        assertEquals(setOf(NativeBrainTools.CALENDAR), NativeBrainTools.requestedFor("la 10", recent))
+        assertTrue("a subject of its own is not an answer", NativeBrainTools.requestedFor("Scrie un eseu ".repeat(20), recent).isEmpty())
+        assertEquals(setOf(NativeBrainTools.LIBRARY), NativeBrainTools.requestedFor("Pune asta în librărie", recent))
+    }
+
     private fun pinnedRoute(text: String, chatCompletions: Boolean = true, deviceTools: Boolean = false, playEdition: Boolean = false) =
         pinnedAgentAppToolsRoute(
             directProvider = true,

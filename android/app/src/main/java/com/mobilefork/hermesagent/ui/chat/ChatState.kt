@@ -55,6 +55,7 @@ data class ChatConversationSummary(
     val memberIds: List<String> = emptyList(),
     val groupAvatarPath: String = "",
     val needsUser: Boolean = false,
+    val pinned: Boolean = false,
 )
 
 /** Who a conversation is with, as its header and bubbles show it. */

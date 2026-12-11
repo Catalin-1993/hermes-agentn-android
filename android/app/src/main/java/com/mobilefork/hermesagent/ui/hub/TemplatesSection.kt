@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,14 +100,14 @@ internal fun LibraryTemplatesSection(
                 )
                 Text(
                     text = words.templatesSection,
-                    fontSize = 13.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = muted,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button) {
                         open = true
@@ -117,7 +117,7 @@ internal fun LibraryTemplatesSection(
                     .testTag("HermesTemplatesAdd"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_ui_plus), contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_ui_plus), contentDescription = null, tint = muted, modifier = Modifier.size(22.dp))
             }
         }
         if (open) {

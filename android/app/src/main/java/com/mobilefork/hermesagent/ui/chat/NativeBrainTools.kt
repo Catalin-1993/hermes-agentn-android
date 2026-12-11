@@ -1,5 +1,6 @@
 package com.mobilefork.hermesagent.ui.chat
 
+import com.mobilefork.hermesagent.api.ChatMessage
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
 import com.mobilefork.hermesagent.ui.brain.BrainAgentBridge
 import org.json.JSONArray
@@ -36,10 +37,24 @@ internal object NativeBrainTools {
 
     fun allowedKeys(name: String): Set<String> = if (name == LIBRARY) LIBRARY_KEYS else CALENDAR_KEYS
 
-    /** Which of the two tools a message is about; empty when it mentions neither. */
-    fun requestedFor(userText: String): Set<String> = buildSet {
-        if (LIBRARY_WORDS.containsMatchIn(userText)) add(LIBRARY)
-        if (CALENDAR_WORDS.containsMatchIn(userText)) add(CALENDAR)
+    /** Longest message that can be an answer to what was just said rather than a subject of its own. */
+    private const val FOLLOW_UP_CHARS = 160
+
+    /**
+     * Which of the two tools a message is about; empty when it is about neither. A short message such as
+     * "yes, add it" names nothing itself, so it is read with [recent], the last things said.
+     */
+    fun requestedFor(userText: String, recent: String = ""): Set<String> {
+        val named = namedIn(userText)
+        return if (named.isEmpty() && userText.length <= FOLLOW_UP_CHARS) namedIn(recent) else named
+    }
+
+    /** The last question and answer of a conversation, for [requestedFor]. */
+    fun recentOf(messages: List<ChatMessage>): String = messages.takeLast(2).joinToString("\n") { it.content }
+
+    private fun namedIn(text: String): Set<String> = buildSet {
+        if (LIBRARY_WORDS.containsMatchIn(text)) add(LIBRARY)
+        if (CALENDAR_WORDS.containsMatchIn(text)) add(CALENDAR)
     }
 
     fun specs(): JSONArray = JSONArray()

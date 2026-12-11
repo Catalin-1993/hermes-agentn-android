@@ -41,9 +41,6 @@ import com.mobilefork.hermesagent.ui.onboarding.OnboardingScreen
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Brush
@@ -59,7 +56,6 @@ import com.mobilefork.hermesagent.ui.ideas.IdeasScreen
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.normalizeUiLanguageTag
 import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
-import androidx.compose.animation.core.tween
 
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -138,6 +134,10 @@ import com.mobilefork.hermesagent.ui.agents.AgentPageTab
 import com.mobilefork.hermesagent.ui.goals.GoalsScreen
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.agentHubStringsFor
+import com.mobilefork.hermesagent.ui.chat.ConversationActions
+import com.mobilefork.hermesagent.ui.chat.shareText
+import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
+import com.mobilefork.hermesagent.ui.i18n.conversationStringsFor
 import com.mobilefork.hermesagent.ui.portal.NousPortalScreen
 import com.mobilefork.hermesagent.ui.portal.NousPortalViewModel
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
@@ -163,6 +163,35 @@ private data class ShellSettingsState(
     val themeCardShape: String = "rounded",
     val uiFontScale: Float = 1.0f,
 )
+
+/** The page on screen: one of the app's sections, or a page of the side menu over it. */
+private data class ShellDestination(
+    val section: AppSection,
+    val brainPage: BrainPage? = null,
+    val projectId: String? = null,
+    /** Ideas or Goals opened from the library, as a page of it. */
+    val libraryChild: Boolean = false,
+) {
+    val key: String get() = brainPage?.let { "brain-${it.name}-${projectId.orEmpty()}" } ?: section.name
+
+    /** The bar button that stands for this page: a project or a library page that is in the bar has its own. */
+    fun dockKey(bar: List<DockEntry>): String? {
+        fun own(prefix: String) = projectId?.let { prefix + it }?.takeIf { key -> bar.any { it.key == key } }
+        return when (brainPage) {
+            BrainPage.Projects -> own(DockEntry.PROJECT_PREFIX) ?: DockItem.Projects.key
+            BrainPage.Calendar -> DockItem.Calendar.key
+            BrainPage.Library -> own(DockEntry.PAGE_PREFIX) ?: DockItem.Library.key
+            null -> if (libraryChild) DockItem.Library.key else DockItem.entries.firstOrNull { it.section == section && it.page == null }?.key
+        }
+    }
+
+    /** Where the page lies from left to right: as its button does in the bar, and past it for what is opened from there. */
+    fun place(bar: List<DockEntry>): Int {
+        if (libraryChild) return 200
+        val index = bar.indexOfFirst { it.key == dockKey(bar) }
+        return if (index >= 0) index else 100 + section.ordinal
+    }
+}
 
 private fun loadShellSettingsState(settingsStore: AppSettingsStore): ShellSettingsState {
     val stored = settingsStore.load()
@@ -248,6 +277,7 @@ fun AppShellScreen(
         com.mobilefork.hermesagent.ui.i18n.workStageStringsFor(shellSettings.languageTag)
     }
 
+    val conversationWords = remember(shellSettings.languageTag) { conversationStringsFor(shellSettings.languageTag) }
     val agentHubWords = remember(shellSettings.languageTag) { agentHubStringsFor(shellSettings.languageTag) }
 
     fun refreshShellSettings() {
@@ -435,6 +465,18 @@ fun AppShellScreen(
         brainProjectId = null
     }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val activityContext = LocalContext.current
+    val conversationActions = ConversationActions(
+        onRename = brainChat::renameConversation,
+        onRegenerateTitle = brainChat::regenerateConversationTitle,
+        onDelete = brainChat::deleteConversation,
+        onPin = brainChat::setPinned,
+        onDuplicate = { id, title ->
+            if (brainChat.branchConversation(id, lastMessageId = null, title = title)) navigateToSection(AppSection.Hermes)
+            menuScope.launch { drawerState.close() }
+        },
+        onShare = { id -> shareText(activityContext, brainChat.conversationText(id, conversationWords.you)) },
+    )
 
     LaunchedEffect(currentSection) {
         setActions(emptyList())
@@ -451,7 +493,7 @@ fun AppShellScreen(
             fontScale = shellSettings.uiFontScale,
         ),
     ) {
-        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords) {
+        CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords, LocalConversationStrings provides conversationWords) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
@@ -461,6 +503,7 @@ fun AppShellScreen(
                     BrainDrawer(
                         languageTag = shellSettings.languageTag,
                         chatViewModel = brainChat,
+                        conversationActions = conversationActions,
                         brainViewModel = brainData,
                         onOpenPage = { page, projectId ->
                             brainProjectId = projectId
@@ -489,32 +532,62 @@ fun AppShellScreen(
             ) {
             HermesBackdrop(modifier = Modifier.fillMaxSize()) {
                 val pageStates = rememberSaveableStateHolder()
+                val barItems = remember(dockItems, templates) {
+                    dockItems.filter { it.isAvailable(templates) }.ifEmpty { DockEntry.Default }
+                }
+                val destination = ShellDestination(
+                    section = currentSection,
+                    brainPage = brainPageName?.let { name -> BrainPage.entries.firstOrNull { it.name == name } },
+                    projectId = brainProjectId,
+                    libraryChild = libraryChild,
+                )
                 Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { testTagsAsResourceId = true },
                     containerColor = Color.Transparent,
                 ) { innerPadding ->
-                    // A plain cross-fade: nothing slides or resizes, so the canvas and the tab
-                    // bar stay perfectly still while the page changes.
+                    // Pages move as one strip, in the order of the bar's buttons, over a canvas and under a
+                    // bar that both stay still.
                     AnimatedContent(
-                        targetState = currentSection,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        transitionSpec = {
-                            fadeIn(tween(durationMillis = 190, delayMillis = 50)) togetherWith
-                                fadeOut(tween(durationMillis = 90))
-                        },
+                        targetState = destination,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = { shellPageSlide(forward = targetState.place(barItems) >= initialState.place(barItems)) },
+                        contentKey = { it.key },
                         label = "shellPage",
-                    ) { section ->
+                    ) { shown ->
+                        if (shown.brainPage != null) {
+                            ShellDeferredPage(immediate = false, modifier = Modifier.fillMaxSize()) {
+                                BrainPageHost(
+                                    page = shown.brainPage,
+                                    projectId = shown.projectId,
+                                    languageTag = shellSettings.languageTag,
+                                    chatViewModel = brainChat,
+                                    brainViewModel = brainData,
+                                    onOpenDrawer = { menuScope.launch { drawerState.open() } },
+                                    onClose = {
+                                        brainPageName = null
+                                        brainProjectId = null
+                                    },
+                                    onOpenChat = { navigateToSection(AppSection.Hermes) },
+                                    onOpenSettingsTools = { openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Tools) },
+                                    templates = templates,
+                                    onOpenTemplate = ::openTemplate,
+                                    onSetTemplateActive = { template, on -> setTemplate(template) { it.copy(active = on) } },
+                                    onSetTemplateAdded = { template, added -> setTemplate(template) { it.copy(added = added, active = if (added) true else it.active) } },
+                                    bottomClearance = ShellBottomClearance,
+                                )
+                            }
+                            return@AnimatedContent
+                        }
+                        val section = shown.section
                         val setPageActions: (List<ShellActionItem>) -> Unit = { actions ->
                             // The page fading out must not overwrite the incoming page's actions.
                             if (section == currentSection) setActions(actions)
                         }
                         pageStates.SaveableStateProvider(section.name) {
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                if (section in shellAppsDestinations() || (libraryChild && section in shellTemplateSections())) {
+                            Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                                if (section in shellAppsDestinations() || (shown.libraryChild && section in shellTemplateSections())) {
                                     ShellSubpageHeader(
                                         title = settingsPageTitle?.takeIf { section == AppSection.Settings }
                                             ?: DockItem.entries.firstOrNull { it.section == section }?.title(hubWords)
@@ -593,9 +666,7 @@ fun AppShellScreen(
                                     onNewAgent = { agentEditorId = "" },
                                     onNewGroup = { groupEditorId = "" },
                                     onEditGroup = { group -> groupEditorId = group.id },
-                                    onRename = chatViewModel::renameConversation,
-                                    onRegenerateTitle = chatViewModel::regenerateConversationTitle,
-                                    onDelete = chatViewModel::deleteConversation,
+                                    actions = conversationActions,
                                     bottomClearance = ShellBottomClearance,
                                     modifier = Modifier.fillMaxSize(),
                                     calls = CallsUi(
@@ -701,7 +772,7 @@ fun AppShellScreen(
                                     onAskAgent = ::askAgent,
                                     modifier = Modifier.fillMaxSize(),
                                     extraBottomSpacing = ShellBottomClearance,
-                                    showTitle = !libraryChild,
+                                    showTitle = !shown.libraryChild,
                                 )
                             }
 
@@ -728,29 +799,6 @@ fun AppShellScreen(
                         }
                     }
                 }
-                brainPageName?.let { name ->
-                    BrainPage.entries.firstOrNull { it.name == name }?.let { page ->
-                        BrainPageHost(
-                            page = page,
-                            projectId = brainProjectId,
-                            languageTag = shellSettings.languageTag,
-                            chatViewModel = brainChat,
-                            brainViewModel = brainData,
-                            onOpenDrawer = { menuScope.launch { drawerState.open() } },
-                            onClose = {
-                                brainPageName = null
-                                brainProjectId = null
-                            },
-                            onOpenChat = { navigateToSection(AppSection.Hermes) },
-                            onOpenSettingsTools = { openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Tools) },
-                            templates = templates,
-                            onOpenTemplate = ::openTemplate,
-                            onSetTemplateActive = { template, on -> setTemplate(template) { it.copy(active = on) } },
-                            onSetTemplateAdded = { template, added -> setTemplate(template) { it.copy(added = added, active = if (added) true else it.active) } },
-                            bottomClearance = ShellBottomClearance,
-                        )
-                    }
-                }
                 // List content dissolves before it reaches the translucent bar.
                 val glass = LocalHermesGlassTokens.current
                 Box(
@@ -767,20 +815,7 @@ fun AppShellScreen(
                             ),
                         ),
                 )
-                val barItems = remember(dockItems, templates) {
-                    dockItems.filter { it.isAvailable(templates) }.ifEmpty { DockEntry.Default }
-                }
-                // The open page, as the key of the bar button that stands for it: a project or a library
-                // page that is in the bar lights its own button, otherwise the general one does.
-                val selectedKey = brainPageName?.let { name ->
-                    when (BrainPage.entries.firstOrNull { it.name == name }) {
-                        BrainPage.Projects -> brainProjectId?.let { DockEntry.PROJECT_PREFIX + it }?.takeIf { key -> barItems.any { it.key == key } } ?: DockItem.Projects.key
-                        BrainPage.Calendar -> DockItem.Calendar.key
-                        BrainPage.Library -> brainProjectId?.let { DockEntry.PAGE_PREFIX + it }?.takeIf { key -> barItems.any { it.key == key } } ?: DockItem.Library.key
-                        null -> null
-                    }
-                } ?: if (libraryChild) DockItem.Library.key else DockItem.entries.firstOrNull { it.section == currentSection && it.page == null }?.key
-                val selectedDock = selectedKey?.let { DockEntry(it) }
+                val selectedDock = destination.dockKey(barItems)?.let { DockEntry(it) }
                 ShellTabBar(
                     items = barItems,
                     selected = selectedDock,
@@ -792,7 +827,7 @@ fun AppShellScreen(
                         .padding(horizontal = ShellPageMargin)
                         .padding(bottom = ShellTabBarBottomGap),
                 )
-                callingAgentId?.let { id ->
+                ShellOverlay(callingAgentId) { id ->
                     val callee = remember(id) { AgentStore(context).list().firstOrNull { it.id == id } }
                     if (callee == null) {
                         callingAgentId = null
@@ -806,7 +841,7 @@ fun AppShellScreen(
                         )
                     }
                 }
-                agentPageId?.let { id ->
+                ShellOverlay(agentPageId) { id ->
                     val chatState by brainChat.uiState.collectAsState()
                     val agentsViewModel: AgentsViewModel = viewModel()
                     AgentPage(
@@ -831,7 +866,7 @@ fun AppShellScreen(
                     AgentStore(context).list().firstOrNull { it.id == agentPageId }
                         ?: brainChat.participantsFor(brainChat.uiState.value.activeConversationId).agent
                 }
-                if (browserControl == BrowserControl.Person) {
+                ShellOverlay(Unit.takeIf { browserControl == BrowserControl.Person }) {
                     AgentBrowserControlPage(
                         agent = browserAgent,
                         onHandBack = AgentBrowser::handBack,
@@ -842,7 +877,7 @@ fun AppShellScreen(
                     )
                 }
                 AgentBrowserRequestHost(agentName = browserAgent.name, onTakeControl = AgentBrowser::takeControl)
-                if (teachBrowserOpen) {
+                ShellOverlay(Unit.takeIf { teachBrowserOpen }) {
                     com.mobilefork.hermesagent.ui.teach.TeachBrowserHost(
                         onClose = { teachBrowserOpen = false },
                         onTeach = { prompt ->
@@ -851,7 +886,7 @@ fun AppShellScreen(
                         },
                     )
                 }
-                liveAgentId?.let { id ->
+                ShellOverlay(liveAgentId) { id ->
                     val liveAgent = remember(id) { AgentStore(context).list().firstOrNull { it.id == id } }
                     if (liveAgent == null) {
                         liveAgentId = null
@@ -864,7 +899,7 @@ fun AppShellScreen(
                         )
                     }
                 }
-                if (onboardingOpen) {
+                ShellOverlay(Unit.takeIf { onboardingOpen }) {
                     OnboardingScreen(
                         settingsViewModel = viewModel(),
                         onLanguageChanged = ::refreshShellSettings,

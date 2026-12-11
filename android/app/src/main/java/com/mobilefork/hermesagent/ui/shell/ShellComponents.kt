@@ -27,6 +27,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable
 import com.mobilefork.hermesagent.ui.hub.DockEntry
 import com.mobilefork.hermesagent.ui.hub.DockItem
@@ -508,6 +510,56 @@ internal fun ShellSegmentedTabs(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) MaterialTheme.colorScheme.onSurface else glass.mutedText,
                     maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The parts of a page as words alone, under its name: the open one in full colour, the others muted. They
+ * start where the page's name starts, and scroll sideways when large text needs more room.
+ */
+@Composable
+internal fun ShellTextTabs(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String = "ShellTextTab",
+) {
+    val glass = LocalHermesGlassTokens.current
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val color by androidx.compose.animation.animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.onSurface else glass.mutedText.copy(alpha = 0.75f),
+                animationSpec = androidx.compose.animation.core.tween(260),
+                label = "textTab",
+            )
+            Box(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Tab,
+                        onClick = { onSelect(index) },
+                    )
+                    .semantics { this.selected = selected }
+                    .testTag("$testTagPrefix$index"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }

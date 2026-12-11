@@ -18,6 +18,7 @@ import threading
 import time
 from typing import Dict, Any, List, Optional, Tuple
 
+from hermes_android.runtime_identity import is_embedded_android_runtime
 from tools.registry import CHECK_FN_CACHE_BYPASS, check_fn_cache_scope, discover_builtin_tools, registry, tool_error
 from tools.registry import _MAX_TOOL_ERROR_CHARS as _TOOL_ERROR_MAX_LEN
 from toolsets import resolve_toolset, validate_toolset
@@ -144,7 +145,11 @@ def _run_async(coro):
 
 
 # --- Tool discovery (importing each tools/*.py triggers registry.register) ---
-discover_builtin_tools()
+if is_embedded_android_runtime():
+    from hermes_android.tool_modules import import_android_tools
+    import_android_tools()
+else:
+    discover_builtin_tools()
 
 # MCP discovery is deliberately NOT run here: it blocks up to 120 s and the
 # gateway lazy-imports this module inside its event loop; each entry point

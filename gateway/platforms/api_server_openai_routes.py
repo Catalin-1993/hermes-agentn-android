@@ -23,6 +23,13 @@ except ImportError:  # pragma: no cover - mirrors api_server's optional import
 # Logger parity with the origin module (moved log records keep their name).
 logger = logging.getLogger("gateway.platforms.api_server")
 
+
+def _seed_session_history(db, session_id: str, history: List[Dict[str, Any]]) -> None:
+    """Make *history* the stored start of a session that has no messages yet."""
+    db.ensure_session(session_id, "api_server")
+    db.append_messages_batch(session_id, history)
+
+
 async def _iter_stream_items(stream_q, agent_task, response, *, request=None):
     """Yield agent stream items until EOS, writing SSE keepalives while idle.
 
@@ -421,6 +428,7 @@ class OpenAICompatRoutesMixin:
             _content_has_visible_payload, _derive_chat_session_id, _error_response, _invalid_request,
             _multimodal_validation_error, _normalize_chat_content, _normalize_multimodal_content,
             _openai_error, _redact_api_error_text, _resolve_media_to_data_urls)
+        from hermes_android.runtime_identity import is_embedded_android_runtime
         # Bound total in-flight agent runs (configurable; #7483).
         limited = self._concurrency_limited_response()
         if limited is not None:
@@ -481,7 +489,13 @@ class OpenAICompatRoutesMixin:
             try:
                 db = await self._ensure_session_db_async()
                 if db is not None:
+                    sent_history = history
                     history = await asyncio.to_thread(db.get_messages_as_conversation, session_id)
+                    if not history and sent_history and is_embedded_android_runtime():
+                        # The app owns its conversations: a branch, or one whose reply was edited or
+                        # regenerated, comes under a new id with the messages the person now sees.
+                        await asyncio.to_thread(_seed_session_history, db, session_id, sent_history)
+                        history = sent_history
             except Exception as e:
                 logger.warning("Failed to load session history for %s: %s", session_id, e)
                 history = []
@@ -505,7 +519,6 @@ class OpenAICompatRoutesMixin:
             gateway_session_key=gateway_session_key, **agent_overrides, route=route)
         if stream:
             _stream_q = ThreadSafeAsyncQueue()
-            from hermes_android.runtime_identity import is_embedded_android_runtime
             from hermes_android.tool_activity import android_tool_activity_details
 
             include_android_details = (

@@ -147,6 +147,9 @@ class NativeToolCallingChatClient(
      * requests carry only the standard chat-completions fields, which every cloud provider accepts.
      */
     private var appToolsOnly = false
+
+    /** What was last said before this message, so a short answer keeps the Library or Calendar in reach. */
+    private var recentConversation = ""
     private val openGuiActionHistory = OpenGuiActionHistory()
     private val cancellationLock = Any()
     @Volatile
@@ -409,6 +412,7 @@ class NativeToolCallingChatClient(
         // One client per request, so this cannot leak into another agent's turn.
         activePersonaOverride = personaOverride
         this.appToolsOnly = appToolsOnly
+        recentConversation = NativeBrainTools.recentOf(priorMessages)
         // NativeToolChatSender creates one client per request. Cancellation is intentionally
         // sticky: clearing it here lets Stop in the claim-to-send gap be erased by this call.
         ensureNotCancelled()
@@ -2552,7 +2556,7 @@ class NativeToolCallingChatClient(
             val actionText = normalizedActionIntentText(userText)
             if (actionText.isBlank() || isDeniedOrMetaActionText(actionText)) return NativeToolRequestScope(emptyList())
             return NativeToolRequestScope(
-                NativeBrainTools.requestedFor(userText).map { name ->
+                NativeBrainTools.requestedFor(userText, recentConversation).map { name ->
                     NativeToolCallConstraint(
                         canonicalToolName = name,
                         requiredArguments = setOf("action"),
@@ -2584,7 +2588,7 @@ class NativeToolCallingChatClient(
         val brainConstraints = if (actionText.isBlank() || isDeniedOrMetaActionText(actionText)) {
             emptyList()
         } else {
-            NativeBrainTools.requestedFor(userText).map { name ->
+            NativeBrainTools.requestedFor(userText, recentConversation).map { name ->
                 NativeToolCallConstraint(
                     canonicalToolName = name,
                     requiredArguments = setOf("action"),

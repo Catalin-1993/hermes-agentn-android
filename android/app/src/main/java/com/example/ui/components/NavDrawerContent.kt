@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,28 +30,19 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Workspaces
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.IntegrationInstructions
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,8 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,124 +79,13 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.LocalHermesTheme
 import com.example.ui.theme.hermesSettingsBackground
 import com.example.utils.LocalAppStrings
+import com.mobilefork.hermesagent.ui.brain.WithAppLook
+import com.mobilefork.hermesagent.ui.chat.ConversationActions
+import com.mobilefork.hermesagent.ui.chat.ConversationMenu
+import com.mobilefork.hermesagent.ui.chat.ConversationTopic
+import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import java.util.Locale
-
-@Composable
-private fun DashedCircleIcon(
-    modifier: Modifier = Modifier,
-    color: Color = Color(0xFFEAB308)
-) {
-    Canvas(modifier = modifier.size(16.dp)) {
-        val strokeWidth = 2.dp.toPx()
-        val radius = (size.minDimension - strokeWidth) / 2f
-        drawCircle(
-            color = color,
-            radius = radius,
-            center = center,
-            style = Stroke(
-                width = strokeWidth,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5f, 3.5f), 0f)
-            )
-        )
-    }
-}
-
-@Composable
-private fun TaskTopicIcon(
-    title: String,
-    modifier: Modifier = Modifier
-) {
-    val lower = remember(title) { title.lowercase(Locale.ROOT) }
-
-    when {
-        // Gold/Amber Dashed Ring for GitHub, Supabase, OpenRouter, Manus, Credit, API, Integration, Connector, Webhook
-        lower.contains("github") || lower.contains("supabase") || lower.contains("openrouter") ||
-                lower.contains("manus") || lower.contains("suprabase") || lower.contains("credit") ||
-                lower.contains("api") || lower.contains("connector") || lower.contains("webhook") ||
-                lower.contains("integr") -> {
-            DashedCircleIcon(modifier = modifier, color = Color(0xFFEAB308))
-        }
-
-        // Cloud / Cloud Queue / Server / Testing
-        lower.contains("cloud") || lower.contains("server") || lower.contains("testing") ||
-                lower.contains("host") || lower.contains("deploy") -> {
-            Icon(
-                imageVector = Icons.Default.CloudQueue,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // Document with code/gear / App Creation / Config / Installation
-        lower.contains("cum să") || lower.contains("creez") || lower.contains("aplicați") ||
-                lower.contains("app") || lower.contains("code") || lower.contains("testez") ||
-                lower.contains("build") || lower.contains("dev") -> {
-            Icon(
-                imageVector = Icons.Default.IntegrationInstructions,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // Document Search / Resolve Conflict / Fix / Issue / Search / File
-        lower.contains("rezolv") || lower.contains("conflict") || lower.contains("instal") ||
-                lower.contains("document") || lower.contains("pdf") || lower.contains("fix") ||
-                lower.contains("eroar") || lower.contains("problem") -> {
-            Icon(
-                imageVector = Icons.Default.FindInPage,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // People / Candidates / Meeting / HR / Team
-        lower.contains("întâlnire") || lower.contains("candidat") || lower.contains("echip") ||
-                lower.contains("recrut") || lower.contains("people") || lower.contains("meeting") ||
-                lower.contains("interviu") -> {
-            Icon(
-                imageVector = Icons.Default.Groups,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // VPN / Language / Pi-hole / Network / Translate
-        lower.contains("vpn") || lower.contains("pi-hole") || lower.contains("translat") ||
-                lower.contains("limb") || lower.contains("securit") || lower.contains("rețeal") -> {
-            Icon(
-                imageVector = Icons.Default.Translate,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // Finance / Portfolio / Money
-        lower.contains("finan") || lower.contains("bani") || lower.contains("buget") ||
-                lower.contains("invest") || lower.contains("tranzac") -> {
-            Icon(
-                imageVector = Icons.Default.PieChart,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-
-        // Default fallback icon
-        else -> {
-            Icon(
-                imageVector = Icons.Default.Description,
-                contentDescription = null,
-                tint = TextSecondary,
-                modifier = modifier.size(16.dp)
-            )
-        }
-    }
-}
 
 /** Same 30dp tinted tile used by Settings rows, so the drawer speaks the app's icon language. */
 @Composable
@@ -229,10 +106,17 @@ private fun DrawerTile(icon: androidx.compose.ui.graphics.vector.ImageVector) {
     }
 }
 
+/** What a conversation's row shows beside its title. */
+data class DrawerConversation(
+    val time: String,
+    val topic: ConversationTopic,
+    val pinned: Boolean = false,
+    val isGroup: Boolean = false,
+)
+
 enum class TaskSortOrder {
     RECENT,
-    ALPHABETICAL,
-    PINNED
+    ALPHABETICAL
 }
 
 @Composable
@@ -248,10 +132,12 @@ fun NavDrawerContent(
     onOpenLibrary: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
     onOpenWorkspaceOverview: ((String) -> Unit)? = null,
+    /** By conversation id. */
+    conversationDetails: Map<String, DrawerConversation> = emptyMap(),
     onSelectFolder: (String) -> Unit,
     onSelectSession: (String) -> Unit,
     onNewChat: () -> Unit,
-    onDeleteSession: (String) -> Unit,
+    conversationActions: ConversationActions,
     onOpenSettings: () -> Unit,
     onClose: (() -> Unit)? = null,
     /** The picture in the profile row, drawn by the app so it is the avatar the person already has. */
@@ -271,7 +157,7 @@ fun NavDrawerContent(
         sessions.filter { it.title.isNotBlank() }
     }
 
-    val filteredSessions = remember(conversationSessions, searchQuery, taskSortOrder) {
+    val filteredSessions = remember(conversationSessions, searchQuery, taskSortOrder, conversationDetails) {
         val list = if (searchQuery.isBlank()) {
             conversationSessions
         } else {
@@ -280,8 +166,7 @@ fun NavDrawerContent(
         when (taskSortOrder) {
             TaskSortOrder.RECENT -> list.sortedByDescending { it.updatedAt }
             TaskSortOrder.ALPHABETICAL -> list.sortedBy { it.title.lowercase(Locale.ROOT) }
-            TaskSortOrder.PINNED -> list.sortedByDescending { it.pinned }
-        }
+        }.sortedByDescending { conversationDetails[it.id]?.pinned == true }
     }
 
     Surface(
@@ -610,19 +495,12 @@ fun NavDrawerContent(
                                         isSortMenuExpanded = false
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Fixate (Pinned)", color = TextPrimary) },
-                                    onClick = {
-                                        taskSortOrder = TaskSortOrder.PINNED
-                                        isSortMenuExpanded = false
-                                    }
-                                )
                             }
                         }
                     }
                 }
 
-                // Expanded Task Sessions (with topic-connected icons and maximum 60% text width constraint)
+                // Each conversation with the icon of what it is about
                 if (isChatListExpanded) {
                     if (filteredSessions.isEmpty()) {
                         item {
@@ -638,46 +516,67 @@ fun NavDrawerContent(
                     } else {
                         itemsIndexed(filteredSessions, key = { index, session -> "${session.id}_$index" }) { index, session ->
                             val isSelected = session.id == currentSessionId
+                            val details = conversationDetails[session.id]
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 4.dp, end = 0.dp, top = 1.dp, bottom = 1.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .padding(vertical = 1.dp)
+                                    .clip(RoundedCornerShape(14.dp))
                                     // A soft tint of the text colour: dark on a light theme, light on a dark one.
                                     .background(if (isSelected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f) else Color.Transparent)
                                     .clickable { onSelectSession(session.id) }
-                                    .padding(start = 10.dp, end = 0.dp, top = 2.dp, bottom = 2.dp),
+                                    .padding(start = 14.dp, top = 7.dp, bottom = 7.dp)
+                                    .testTag("drawer_conversation_${session.id}"),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Subtle Topic Icon (matches topic / screenshot)
-                                TaskTopicIcon(
-                                    title = session.title,
-                                    modifier = Modifier.padding(end = 12.dp)
-                                )
-
-                                // Task Title constrained to 60% of available width
-                                Text(
-                                    text = session.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
-                                    ),
-                                    color = if (isSelected) TextPrimary else TextSecondary,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                IconButton(
-                                    onClick = { onDeleteSession(session.id) },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = strings.delete,
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(18.dp)
+                                DrawerTile((details?.topic ?: ConversationTopic.Other).icon)
+                                var menuOpen by remember { mutableStateOf(false) }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = session.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontSize = 15.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                        ),
+                                        color = TextPrimary
                                     )
+                                    if (details != null && details.time.isNotBlank()) {
+                                        Text(
+                                            text = if (details.pinned) "${LocalConversationStrings.current.pinned} · ${details.time}" else details.time,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextMuted
+                                        )
+                                    }
+                                }
+
+                                Box {
+                                    IconButton(
+                                        onClick = { menuOpen = true },
+                                        modifier = Modifier.size(44.dp).testTag("drawer_conversation_menu_${session.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreHoriz,
+                                            contentDescription = LocalShellStrings.current.more,
+                                            tint = TextMuted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    WithAppLook {
+                                        ConversationMenu(
+                                            id = session.id,
+                                            title = session.title,
+                                            pinned = details?.pinned == true,
+                                            isGroup = details?.isGroup == true,
+                                            expanded = menuOpen,
+                                            onDismiss = { menuOpen = false },
+                                            actions = conversationActions,
+                                        )
+                                    }
                                 }
                             }
                         }

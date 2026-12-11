@@ -39,7 +39,19 @@ data class StoredConversation(
     val groupAvatarPath: String = "",
     /** A member wrote @user and is waiting for the person. */
     val needsUser: Boolean = false,
+    /** Kept at the top of the side menu. */
+    val pinned: Boolean = false,
+    /**
+     * The id the agent's own transcript of this conversation has, once it is no longer [sessionId]: what the
+     * person edited, regenerated or branched must not be answered from the transcript as it was before.
+     */
+    val transcriptId: String = "",
+    /** True until the agent answered once under [transcriptId]; until then it needs the messages sent along. */
+    val transcriptIsNew: Boolean = false,
 ) {
+    val agentSessionId: String
+        get() = transcriptId.ifBlank { sessionId }
+
     val primaryAgentId: String
         get() = agentIds.firstOrNull() ?: AgentProfile.MAIN_ID
 
@@ -59,6 +71,7 @@ data class ConversationSummary(
     val agentIds: List<String> = emptyList(),
     val groupAvatarPath: String = "",
     val needsUser: Boolean = false,
+    val pinned: Boolean = false,
 )
 
 class ConversationStore(context: Context) {
@@ -94,6 +107,7 @@ class ConversationStore(context: Context) {
                     agentIds = conversation.agentIds,
                     groupAvatarPath = conversation.groupAvatarPath,
                     needsUser = conversation.needsUser,
+                    pinned = conversation.pinned,
                 )
             }
             .sortedByDescending { it.updatedAtEpochMs }
@@ -166,6 +180,55 @@ class ConversationStore(context: Context) {
         val cleared = conversation.copy(messages = emptyList(), needsUser = false)
         replaceConversation(cleared)
         return cleared
+    }
+
+    @Synchronized
+    fun setPinned(sessionId: String, pinned: Boolean) {
+        loadConversation(sessionId)?.let { replaceConversation(it.copy(pinned = pinned)) }
+    }
+
+    /** From here on the agent reads this conversation as it is now, not as it remembers it. */
+    @Synchronized
+    fun startNewTranscript(sessionId: String) {
+        loadConversation(sessionId)?.let {
+            replaceConversation(it.copy(transcriptId = UUID.randomUUID().toString(), transcriptIsNew = true))
+        }
+    }
+
+    @Synchronized
+    fun markTranscriptKnown(sessionId: String) {
+        loadConversation(sessionId)?.takeIf { it.transcriptIsNew }?.let { replaceConversation(it.copy(transcriptIsNew = false)) }
+    }
+
+    /** Takes out [messageId] and everything after it. Returns what the conversation was before. */
+    @Synchronized
+    fun truncateFrom(sessionId: String, messageId: String): StoredConversation? {
+        val conversation = loadConversation(sessionId) ?: return null
+        val index = conversation.messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return null
+        replaceConversation(conversation.copy(messages = conversation.messages.take(index)))
+        return conversation
+    }
+
+    @Synchronized
+    fun restore(conversation: StoredConversation) = replaceConversation(conversation)
+
+    /**
+     * A new conversation with the same agent and the messages of [sessionId] up to [lastMessageId], or all of
+     * them when it is null. It becomes the current one; the original stays as it is.
+     */
+    @Synchronized
+    fun branchConversation(sessionId: String, lastMessageId: String?, title: String): StoredConversation? {
+        val source = loadConversation(sessionId)?.takeUnless { it.isGroup } ?: return null
+        val end = if (lastMessageId == null) source.messages.size else source.messages.indexOfFirst { it.id == lastMessageId } + 1
+        if (end <= 0) return null
+        val branch = createNewConversation(title, source.agentIds)
+        val filled = branch.copy(
+            messages = source.messages.take(end).map { it.copy(id = UUID.randomUUID().toString()) },
+            transcriptIsNew = true,
+        )
+        replaceConversation(filled)
+        return filled
     }
 
     @Synchronized
@@ -442,6 +505,9 @@ class ConversationStore(context: Context) {
             if (isGroup) put("isGroup", true)
             if (groupAvatarPath.isNotBlank()) put("groupAvatarPath", groupAvatarPath)
             if (needsUser) put("needsUser", true)
+            if (pinned) put("pinned", true)
+            if (transcriptId.isNotBlank()) put("transcriptId", transcriptId)
+            if (transcriptIsNew) put("transcriptIsNew", true)
             put(
                 "messages",
                 JSONArray().apply {
@@ -472,6 +538,9 @@ class ConversationStore(context: Context) {
             isGroup = optBoolean("isGroup", false),
             groupAvatarPath = optString("groupAvatarPath"),
             needsUser = optBoolean("needsUser", false),
+            pinned = optBoolean("pinned", false),
+            transcriptId = optString("transcriptId"),
+            transcriptIsNew = optBoolean("transcriptIsNew", false),
         )
     }
 

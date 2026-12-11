@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedButton
 import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.shellPageSlide
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -195,6 +196,11 @@ fun SettingsScreen(
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = selectedPage,
+                transitionSpec = { shellPageSlide(forward = targetState != null) },
+                label = "settingsPage",
+            ) { selectedPage ->
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 if (selectedPage == null) {
                     SettingsHome(
@@ -483,6 +489,7 @@ fun SettingsScreen(
                     }
                     }
                 }
+            }
             }
         }
     }

@@ -24,9 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.shadow
@@ -34,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -44,7 +41,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -109,6 +105,7 @@ import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 import java.text.SimpleDateFormat
@@ -342,7 +339,7 @@ internal fun ShortcutsScreen(
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "search") {
-            DrawerSearch(query = query, onQuery = { query = it })
+            ShellSearchField(query = query, onQuery = { query = it }, placeholder = words.shortcutsSearch, testTag = "HermesShortcutsSearch")
         }
         if (searching) {
             if (results.isEmpty()) {
@@ -447,54 +444,6 @@ internal fun ShortcutsScreen(
 private const val DRAWER_COLUMNS = 4
 private val DRAWER_ROW_GAP = 18.dp
 private val DRAWER_ICON = 58.dp
-
-@Composable
-private fun DrawerSearch(query: String, onQuery: (String) -> Unit) {
-    val words = LocalHubStrings.current
-    val glass = LocalHermesGlassTokens.current
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .hermesGlassSurface(shape, shadowRadius = 12.dp)
-            .padding(start = 18.dp, end = 6.dp)
-            .testTag("HermesShortcutsSearch"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_ui_search), contentDescription = null, tint = glass.mutedText, modifier = Modifier.size(20.dp))
-        BasicTextField(
-            value = query,
-            onValueChange = onQuery,
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) {
-                        Text(words.shortcutsSearch, style = MaterialTheme.typography.bodyLarge, color = glass.mutedText, maxLines = 1)
-                    }
-                    inner()
-                }
-            },
-        )
-        if (query.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) { onQuery("") }
-                    .semantics { contentDescription = words.remove },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_action_close), contentDescription = null, tint = glass.mutedText, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
 
 @Composable
 private fun DrawerHeader(text: String, hint: String? = null) {

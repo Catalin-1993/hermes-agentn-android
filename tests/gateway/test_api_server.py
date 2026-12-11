@@ -2385,6 +2385,40 @@ class TestSessionIdHeader:
             assert call_kwargs["conversation_history"] == db_history
             assert call_kwargs["user_message"] == "new question"
 
+    @pytest.mark.asyncio
+    async def test_the_android_app_starts_a_branched_session_with_its_messages(self, auth_adapter, tmp_path, monkeypatch):
+        """A branch comes under a new id; the agent must know what was said before it, now and next time."""
+        from hermes_state import SessionDB
+
+        db = SessionDB(tmp_path / "state.db")
+        auth_adapter._session_db = db
+        sent = [{"role": "user", "content": "My dog is Rex"}, {"role": "assistant", "content": "Noted"}]
+        app = _create_app(auth_adapter)
+
+        async def history_seen(session_id):
+            async with TestClient(TestServer(app)) as cli:
+                with patch.object(auth_adapter, "_run_agent", new_callable=AsyncMock) as mock_run:
+                    mock_run.return_value = ({"final_response": "OK", "messages": [], "api_calls": 1},
+                                             {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0})
+                    resp = await cli.post(
+                        "/v1/chat/completions",
+                        headers={"X-Hermes-Session-Id": session_id, "Authorization": "Bearer sk-secret"},
+                        json={"model": "hermes-agent", "messages": [*sent, {"role": "user", "content": "What is his name?"}]},
+                    )
+                    assert resp.status == 200
+                    return [(m["role"], m["content"]) for m in mock_run.call_args.kwargs["conversation_history"]]
+
+        def stored(session_id):
+            return [(m["role"], m["content"]) for m in db.get_messages_as_conversation(session_id)]
+
+        assert await history_seen("elsewhere") == []
+        monkeypatch.setenv("HERMES_ANDROID_BOOTSTRAP", "1")
+        said = [(m["role"], m["content"]) for m in sent]
+        assert await history_seen("branch") == said
+        assert stored("branch") == said
+        await history_seen("branch")
+        assert len(stored("branch")) == 2, "a session that has its messages is not seeded again"
+
 
 # ---------------------------------------------------------------------------
 # X-Hermes-Session-Key header (long-term memory scoping)

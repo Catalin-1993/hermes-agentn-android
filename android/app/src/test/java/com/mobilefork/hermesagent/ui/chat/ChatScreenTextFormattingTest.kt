@@ -181,20 +181,4 @@ class ChatScreenTextFormattingTest {
         assertEquals("1m 00s", formatGenerationElapsed(60L))
         assertEquals("6m 16s", formatGenerationElapsed(376L))
     }
-
-    @Test
-    fun revealAdvancesEveryFrameAndLandsExactlyOnTheText() {
-        for (target in listOf(1, 7, 240, 12_000)) {
-            var shown = 0
-            var frames = 0
-            while (shown < target) {
-                val next = chatNextRevealLength(shown, target)
-                assertTrue(next > shown)
-                assertTrue(next <= target)
-                shown = next
-                frames++
-            }
-            assertTrue("A long reply must catch up within seconds, took $frames frames", frames < 200)
-        }
-    }
 }

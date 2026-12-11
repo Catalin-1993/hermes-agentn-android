@@ -144,7 +144,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
@@ -230,7 +230,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.example.ui.components.ChatBottomBar
+import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.ui.brain.WithAppLook
+import com.mobilefork.hermesagent.ui.chat.ChatComposer
+import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellSearchField
+import com.mobilefork.hermesagent.ui.shell.ShellTabContent
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
 import com.example.data.model.LibraryItem
 import com.example.data.model.UserProfile
 import com.example.data.model.NotionBlock
@@ -260,11 +269,12 @@ private fun libraryCategoryDisplayName(category: String): String = when (categor
     else -> category
 }
 
-enum class LibraryTab {
+/** The library's parts, in the order of its tabs. [newFileCategory] is what "+" adds there; null writes a page. */
+enum class LibraryTab(val newFileCategory: String? = null) {
     NOTITE,
-    DOCUMENTE,
-    IMAGINI,
-    VIDEO,
+    DOCUMENTE("Documente"),
+    IMAGINI("Imagini"),
+    VIDEO("Videoclipuri"),
     TRASH
 }
 
@@ -297,11 +307,7 @@ fun LibraryScreen(
     // Agent Chat parameters for bottom sheet
     messages: List<ChatMessage> = emptyList(),
     spaces: List<SpaceItem> = emptyList(),
-    isGenerating: Boolean = false,
-    inputText: String = "",
-    onInputTextChange: (String) -> Unit = {},
-    onSendMessage: (userPrompt: String?) -> Unit = {},
-    onStopGeneration: () -> Unit = {},
+    onSendMessage: (userPrompt: String) -> Unit = {},
     onRegenerate: (ChatMessage) -> Unit = {},
     onEditUserMessage: (messageId: String, newText: String) -> Unit = { _, _ -> },
     onSaveToLibrary: (messageId: String, category: String) -> Unit = { _, _ -> },
@@ -311,10 +317,6 @@ fun LibraryScreen(
     onSpeakMessage: (ChatMessage) -> Unit = {},
     activeSkill: AiSkill? = null,
     activeAttachment: AttachedFile? = null,
-    isVoiceRecording: Boolean = false,
-    onOpenAttachmentPicker: () -> Unit = {},
-    onOpenSkillPicker: () -> Unit = {},
-    onToggleRecording: () -> Unit = {},
     /** Drawn as the last section of the notes tree, after Favorite and Private. */
     templatesSection: (@Composable () -> Unit)? = null,
     /** A page to open as soon as the library shows, for a shortcut that points at one. */
@@ -328,6 +330,7 @@ fun LibraryScreen(
     var selectedTab by remember { mutableStateOf(LibraryTab.NOTITE) }
     var defaultAddFileCategory by remember { mutableStateOf("Documente") }
 
+    var sheetInput by remember { mutableStateOf("") }
     var isChatSheetOpen by remember { mutableStateOf(false) }
     var isFullScreenChat by remember { mutableStateOf(false) }
     var chatSheetHeightDp by remember { mutableStateOf(340.dp) }
@@ -358,6 +361,11 @@ fun LibraryScreen(
                 isNotionModalOpen = true
             }
         }
+    }
+
+    /** Files, dictation and Live belong to the chat page; what was typed here goes along. */
+    fun continueInChat() {
+        if (sheetInput.isBlank()) onNavigateToChat() else onUsePromptInChat(sheetInput)
     }
 
     BackHandler {
@@ -410,267 +418,62 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = ShellPageMargin)
+                .padding(top = 8.dp)
         ) {
-            // -----------------------------------------------------------------
-            // TOP SEARCH FIELD (Expands at the top ABOVE navigation buttons)
-            // -----------------------------------------------------------------
-            AnimatedVisibility(
-                visible = isSearchActive || searchQuery.isNotEmpty(),
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+            // The same head as every page of the bar: its name at the top left, what it can do at the
+            // end of that row, and its parts in one pill underneath.
+            WithAppLook {
+                ShellPageTitle(title = LocalHubStrings.current.dockLibrary) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ShellRoundButton(
+                            iconRes = if (isSearchActive) R.drawable.ic_action_close else R.drawable.ic_ui_search,
+                            contentDescription = if (isSearchActive) "Close search" else "Search",
+                            onClick = {
+                                isSearchActive = !isSearchActive
+                                searchQuery = ""
+                            },
+                            testTag = "library_search_button",
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = HermesTextSize.body, color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.weight(1f),
-                            decorationBox = { innerTextField ->
-                                Box {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Search files, notes or history...",
-                                            fontSize = HermesTextSize.body,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            }
-                        )
-                        if (searchQuery.isNotEmpty() || isSearchActive) {
-                            IconButton(
+                        if (selectedTab != LibraryTab.TRASH) {
+                            ShellRoundButton(
+                                iconRes = R.drawable.ic_ui_plus,
+                                contentDescription = "Add item",
                                 onClick = {
-                                    searchQuery = ""
-                                    isSearchActive = false
+                                    val fileCategory = selectedTab.newFileCategory
+                                    if (fileCategory == null) {
+                                        itemToEdit = null
+                                        creationTargetParentId = null
+                                        creationTargetSection = "Privat"
+                                        isNotionModalOpen = true
+                                    } else {
+                                        defaultAddFileCategory = fileCategory
+                                        isFileModalOpen = true
+                                    }
                                 },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Close search",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                                testTag = "create_library_item_button",
+                            )
                         }
                     }
                 }
+                if (isSearchActive) {
+                    ShellSearchField(
+                        query = searchQuery,
+                        onQuery = { searchQuery = it },
+                        placeholder = "Search files, notes or history...",
+                        testTag = "library_search_input",
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                        autoFocus = true,
+                    )
+                }
+                ShellTextTabs(
+                    options = listOf(strings.notes, strings.documents, strings.images, strings.video, strings.trash),
+                    selectedIndex = selectedTab.ordinal,
+                    onSelect = { selectedTab = LibraryTab.entries[it] },
+                    modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                    testTagPrefix = "HermesLibraryTab",
+                )
             }
-
-            // -----------------------------------------------------------------
-            // TOP NAVIGATION BAR (4 Category Tabs + Search Button on Single Row)
-            // -----------------------------------------------------------------
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Segmented Category Navigation Bar (Notițe, Documente, Imagini, Video)
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 4.dp, vertical = 3.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        // 1. Notițe
-                        val isNotiteActive = selectedTab == LibraryTab.NOTITE
-                        Surface(
-                            onClick = { selectedTab = LibraryTab.NOTITE },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isNotiteActive) EmeraldPrimary else Color.Transparent,
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = strings.notes,
-                                    tint = if (isNotiteActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.notes,
-                                    fontSize = HermesTextSize.body,
-                                    fontWeight = if (isNotiteActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isNotiteActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // 2. Documente
-                        val isDocumenteActive = selectedTab == LibraryTab.DOCUMENTE
-                        Surface(
-                            onClick = { selectedTab = LibraryTab.DOCUMENTE },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isDocumenteActive) EmeraldPrimary else Color.Transparent,
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Folder,
-                                    contentDescription = strings.documents,
-                                    tint = if (isDocumenteActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.documents,
-                                    fontSize = HermesTextSize.body,
-                                    fontWeight = if (isDocumenteActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isDocumenteActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // 3. Imagini
-                        val isImaginiActive = selectedTab == LibraryTab.IMAGINI
-                        Surface(
-                            onClick = { selectedTab = LibraryTab.IMAGINI },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isImaginiActive) EmeraldPrimary else Color.Transparent,
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Image,
-                                    contentDescription = strings.images,
-                                    tint = if (isImaginiActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.images,
-                                    fontSize = HermesTextSize.body,
-                                    fontWeight = if (isImaginiActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isImaginiActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // 4. Video
-                        val isVideoActive = selectedTab == LibraryTab.VIDEO
-                        Surface(
-                            onClick = { selectedTab = LibraryTab.VIDEO },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isVideoActive) EmeraldPrimary else Color.Transparent,
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Movie,
-                                    contentDescription = strings.video,
-                                    tint = if (isVideoActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.video,
-                                    fontSize = HermesTextSize.body,
-                                    fontWeight = if (isVideoActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isVideoActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // 5. Trash
-                        val isTrashActive = selectedTab == LibraryTab.TRASH
-                        Surface(
-                            onClick = { selectedTab = LibraryTab.TRASH },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isTrashActive) EmeraldPrimary else Color.Transparent,
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = strings.trash,
-                                    tint = if (isTrashActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.trash,
-                                    fontSize = HermesTextSize.body,
-                                    fontWeight = if (isTrashActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isTrashActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Search Toggle Button (Lupa de Căutare din Partea Dreaptă)
-                Surface(
-                    onClick = { isSearchActive = !isSearchActive },
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (isSearchActive || searchQuery.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, if (isSearchActive || searchQuery.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    modifier = Modifier.height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = "Search",
-                            tint = if (isSearchActive || searchQuery.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
 
             // Main Workspace Content View (Notițe, Documente, Imagini, Video) with professional bottom fade under dock
             Box(
@@ -678,7 +481,8 @@ fun LibraryScreen(
                     .weight(1f)
                     .dockBottomGradientFade(fadeHeight = 185.dp)
             ) {
-                when (selectedTab) {
+                ShellTabContent(selectedIndex = selectedTab.ordinal, modifier = Modifier.fillMaxSize()) { shownTab ->
+                when (LibraryTab.entries[shownTab]) {
                     LibraryTab.NOTITE -> {
                         NotionWorkspaceTreeView(
                             libraryItems = libraryItems,
@@ -751,7 +555,6 @@ fun LibraryScreen(
                             CategoryEmptyStateView(
                                 icon = Icons.Default.Folder,
                                 title = strings.noDocuments,
-                                description = strings.noDocuments,
                                 buttonText = strings.addDocument,
                                 onAddClick = {
                                     defaultAddFileCategory = "Documente"
@@ -794,7 +597,6 @@ fun LibraryScreen(
                             CategoryEmptyStateView(
                                 icon = Icons.Default.Image,
                                 title = strings.noImages,
-                                description = strings.noImages,
                                 buttonText = strings.addImage,
                                 onAddClick = {
                                     defaultAddFileCategory = "Imagini"
@@ -838,7 +640,6 @@ fun LibraryScreen(
                             CategoryEmptyStateView(
                                 icon = Icons.Default.Movie,
                                 title = strings.noVideos,
-                                description = strings.noVideos,
                                 buttonText = strings.addVideo,
                                 onAddClick = {
                                     defaultAddFileCategory = "Videoclipuri"
@@ -880,6 +681,7 @@ fun LibraryScreen(
                         )
                     }
                 }
+                }
             }
         }
 
@@ -899,7 +701,7 @@ fun LibraryScreen(
             // Chat Agent Button
             Surface(
                 onClick = { isChatSheetOpen = true },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 color = vibrantGreen,
                 shadowElevation = 6.dp,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
@@ -911,61 +713,10 @@ fun LibraryScreen(
                 ) {
                     Text(
                         text = "Ask AI",
-                        fontSize = HermesTextSize.body,
+                        fontSize = HermesTextSize.large,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
-                }
-            }
-
-            // Creation Button dynamically matching selected tab
-            if (selectedTab != LibraryTab.TRASH) {
-                Surface(
-                    onClick = {
-                        when (selectedTab) {
-                            LibraryTab.NOTITE -> {
-                                itemToEdit = null
-                                creationTargetParentId = null
-                                creationTargetSection = "Privat"
-                                isNotionModalOpen = true
-                            }
-                            LibraryTab.DOCUMENTE -> {
-                                defaultAddFileCategory = "Documente"
-                                isFileModalOpen = true
-                            }
-                            LibraryTab.IMAGINI -> {
-                                defaultAddFileCategory = "Imagini"
-                                isFileModalOpen = true
-                            }
-                            LibraryTab.VIDEO -> {
-                                defaultAddFileCategory = "Videoclipuri"
-                                isFileModalOpen = true
-                            }
-                            LibraryTab.TRASH -> {}
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = vibrantGreen,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("create_library_item_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = when (selectedTab) {
-                                LibraryTab.NOTITE -> Icons.Default.Edit
-                                LibraryTab.DOCUMENTE -> Icons.Default.Folder
-                                LibraryTab.IMAGINI -> Icons.Default.Image
-                                LibraryTab.VIDEO -> Icons.Default.Movie
-                                LibraryTab.TRASH -> Icons.Default.Delete
-                            },
-                            contentDescription = "Add item",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
         }
@@ -1074,7 +825,7 @@ fun LibraryScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = indicatorLabel,
-                                fontSize = 12.5.sp,
+                                fontSize = HermesTextSize.body,
                                 fontWeight = FontWeight.Medium,
                                 color = TextPrimary,
                                 maxLines = 1,
@@ -1171,19 +922,21 @@ fun LibraryScreen(
                     }
 
                     // Unified Chat Bottom Bar at the Bottom of Chat Sheet
-                    ChatBottomBar(
-                        inputText = inputText,
-                        onInputTextChange = onInputTextChange,
-                        onSendMessage = { prompt ->
-                            onSendMessage(prompt.ifBlank { null })
-                        },
-                        placeholderText = "Ask Hermes...",
-                        isLoading = isGenerating,
-                        onStopGeneration = onStopGeneration,
-                        onOpenAttachments = onOpenAttachmentPicker,
-                        onOpenModelSkills = onOpenSkillPicker,
-                        onOpenVoice = onToggleRecording
-                    )
+                    WithAppLook {
+                        ChatComposer(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin, vertical = 8.dp),
+                            input = sheetInput,
+                            onInputChange = { sheetInput = it },
+                            onOpenContext = ::continueInChat,
+                            onMic = ::continueInChat,
+                            onLive = ::continueInChat,
+                            onSend = {
+                                val prompt = sheetInput
+                                sheetInput = ""
+                                onSendMessage(prompt)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1336,14 +1089,14 @@ private fun AskAiDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = strings.askAiAboutDoc,
-                    fontSize = HermesTextSize.body,
+                    fontSize = HermesTextSize.large,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 OutlinedTextField(
                     value = promptText,
                     onValueChange = { promptText = it },
-                    placeholder = { Text(strings.typeMessage, fontSize = HermesTextSize.body) },
+                    placeholder = { Text(strings.typeMessage, fontSize = HermesTextSize.large) },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4,
                     shape = RoundedCornerShape(12.dp)
@@ -1351,7 +1104,7 @@ private fun AskAiDialog(
 
                 Text(
                     text = strings.quickSuggestions,
-                    fontSize = HermesTextSize.small,
+                    fontSize = HermesTextSize.body,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1367,7 +1120,7 @@ private fun AskAiDialog(
                         ) {
                             Text(
                                 text = sugg,
-                                fontSize = HermesTextSize.caption,
+                                fontSize = HermesTextSize.small,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -1662,7 +1415,7 @@ fun NotionNoteEditorModal(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (title.isNotBlank()) title else "New page",
-                            fontSize = HermesTextSize.body,
+                            fontSize = HermesTextSize.large,
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary,
                             maxLines = 1,
@@ -1741,7 +1494,7 @@ fun NotionNoteEditorModal(
                                         ) {
                                             Icon(imageVector = Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Gallery", fontSize = HermesTextSize.caption, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("Gallery", fontSize = HermesTextSize.small, color = Color.White, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
@@ -1757,7 +1510,7 @@ fun NotionNoteEditorModal(
                                         ) {
                                             Icon(imageVector = Icons.Default.UploadFile, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Phone", fontSize = HermesTextSize.caption, color = Color.White, fontWeight = FontWeight.Medium)
+                                            Text("Phone", fontSize = HermesTextSize.small, color = Color.White, fontWeight = FontWeight.Medium)
                                         }
                                     }
 
@@ -1776,7 +1529,7 @@ fun NotionNoteEditorModal(
                                         ) {
                                             Icon(imageVector = Icons.Default.Palette, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Gradient", fontSize = HermesTextSize.caption, color = Color.White)
+                                            Text("Gradient", fontSize = HermesTextSize.small, color = Color.White)
                                         }
                                     }
 
@@ -1795,7 +1548,7 @@ fun NotionNoteEditorModal(
                                         ) {
                                             Icon(imageVector = Icons.Default.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(3.dp))
-                                            Text("Remove", fontSize = HermesTextSize.caption, color = Color.White)
+                                            Text("Remove", fontSize = HermesTextSize.small, color = Color.White)
                                         }
                                     }
                                 }
@@ -1826,7 +1579,7 @@ fun NotionNoteEditorModal(
                                 ) {
                                     Icon(imageVector = Icons.Default.Image, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add cover", fontSize = HermesTextSize.small, color = TextMuted)
+                                    Text("Add cover", fontSize = HermesTextSize.body, color = TextMuted)
                                 }
                             }
 
@@ -1843,7 +1596,7 @@ fun NotionNoteEditorModal(
                                 ) {
                                     Icon(imageVector = Icons.Default.AddReaction, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add icon", fontSize = HermesTextSize.small, color = TextMuted)
+                                    Text("Add icon", fontSize = HermesTextSize.body, color = TextMuted)
                                 }
                             }
 
@@ -1857,7 +1610,7 @@ fun NotionNoteEditorModal(
                                 ) {
                                     Icon(imageVector = Icons.Default.Tag, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add tags", fontSize = HermesTextSize.small, color = TextMuted)
+                                    Text("Add tags", fontSize = HermesTextSize.body, color = TextMuted)
                                 }
                             }
                         }
@@ -1899,7 +1652,7 @@ fun NotionNoteEditorModal(
                                             FilterChip(
                                                 selected = selectedIconTab == 0,
                                                 onClick = { selectedIconTab = 0 },
-                                                label = { Text("Notion B&W", fontSize = HermesTextSize.caption, fontWeight = FontWeight.Bold) },
+                                                label = { Text("Notion B&W", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold) },
                                                 colors = FilterChipDefaults.filterChipColors(
                                                     selectedContainerColor = SurfaceCardHigh,
                                                     selectedLabelColor = TextPrimary
@@ -1908,7 +1661,7 @@ fun NotionNoteEditorModal(
                                             FilterChip(
                                                 selected = selectedIconTab == 1,
                                                 onClick = { selectedIconTab = 1 },
-                                                label = { Text("Emoji", fontSize = HermesTextSize.caption, fontWeight = FontWeight.Bold) },
+                                                label = { Text("Emoji", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold) },
                                                 colors = FilterChipDefaults.filterChipColors(
                                                     selectedContainerColor = SurfaceCardHigh,
                                                     selectedLabelColor = TextPrimary
@@ -1920,7 +1673,7 @@ fun NotionNoteEditorModal(
                                             hasIcon = false
                                             showEmojiPicker = false
                                         }) {
-                                            Text("Remove", fontSize = HermesTextSize.caption, color = Color(0xFFFF6B6B))
+                                            Text("Remove", fontSize = HermesTextSize.small, color = Color(0xFFFF6B6B))
                                         }
                                     }
 
@@ -1951,7 +1704,7 @@ fun NotionNoteEditorModal(
                                                         iconSize = 20.dp
                                                     )
                                                     Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(label, fontSize = HermesTextSize.caption, color = TextSecondary, maxLines = 1)
+                                                    Text(label, fontSize = HermesTextSize.small, color = TextSecondary, maxLines = 1)
                                                 }
                                             }
                                         }
@@ -2019,14 +1772,14 @@ fun NotionNoteEditorModal(
                                 BasicTextField(
                                     value = tagsInput,
                                     onValueChange = { tagsInput = it },
-                                    textStyle = TextStyle(fontSize = HermesTextSize.body, color = TextSecondary),
+                                    textStyle = TextStyle(fontSize = HermesTextSize.large, color = TextSecondary),
                                     singleLine = true,
                                     cursorBrush = SolidColor(TextPrimary),
                                     modifier = Modifier.weight(1f),
                                     decorationBox = { innerTextField ->
                                         Box {
                                             if (tagsInput.isEmpty()) {
-                                                Text("Enter tags separated by commas...", fontSize = HermesTextSize.body, color = TextMuted)
+                                                Text("Enter tags separated by commas...", fontSize = HermesTextSize.large, color = TextMuted)
                                             }
                                             innerTextField()
                                         }
@@ -2249,7 +2002,7 @@ fun NotionNoteEditorModal(
                 modifier = Modifier.fillMaxWidth(0.85f)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Notion row options", fontWeight = FontWeight.Bold, fontSize = HermesTextSize.body, color = TextPrimary)
+                    Text("Notion row options", fontWeight = FontWeight.Bold, fontSize = HermesTextSize.large, color = TextPrimary)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     RowMenuItem(
@@ -2411,7 +2164,7 @@ private fun RowMenuItem(
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = label,
-                fontSize = HermesTextSize.body,
+                fontSize = HermesTextSize.large,
                 color = if (enabled) textColor else TextMuted,
                 fontWeight = FontWeight.Medium
             )
@@ -2560,7 +2313,7 @@ private fun NotionBlockEditorRow(
                                                 onUpdateBlock(block.copy(tableRows = newRows))
                                             },
                                             textStyle = TextStyle(
-                                                fontSize = HermesTextSize.small,
+                                                fontSize = HermesTextSize.body,
                                                 color = TextPrimary,
                                                 fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal
                                             ),
@@ -2584,7 +2337,7 @@ private fun NotionBlockEditorRow(
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Text("+ Add row", fontSize = HermesTextSize.caption, color = MaterialTheme.colorScheme.primary)
+                                Text("+ Add row", fontSize = HermesTextSize.small, color = MaterialTheme.colorScheme.primary)
                             }
 
                             TextButton(
@@ -2596,7 +2349,7 @@ private fun NotionBlockEditorRow(
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Text("+ Add column", fontSize = HermesTextSize.caption, color = MaterialTheme.colorScheme.primary)
+                                Text("+ Add column", fontSize = HermesTextSize.small, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -2622,7 +2375,7 @@ private fun NotionBlockEditorRow(
                                 }
                             },
                             textStyle = TextStyle(
-                                fontSize = HermesTextSize.body,
+                                fontSize = HermesTextSize.large,
                                 color = if (block.isChecked == true) TextMuted else TextPrimary,
                                 textDecoration = if (block.isChecked == true) TextDecoration.LineThrough else TextDecoration.None
                             ),
@@ -2634,7 +2387,7 @@ private fun NotionBlockEditorRow(
                             decorationBox = { inner ->
                                 Box {
                                     if ((isFocused || isOnlyBlock || index == 0) && block.content.isEmpty()) {
-                                        Text("Task / To-do...", fontSize = HermesTextSize.body, color = TextMuted)
+                                        Text("Task / To-do...", fontSize = HermesTextSize.large, color = TextMuted)
                                     }
                                     inner()
                                 }
@@ -2654,7 +2407,7 @@ private fun NotionBlockEditorRow(
                                 onUpdateBlock(block.copy(content = newText))
                             }
                         },
-                        textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary),
+                        textStyle = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary),
                         cursorBrush = SolidColor(TextPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2662,13 +2415,39 @@ private fun NotionBlockEditorRow(
                             .onFocusChanged { if (it.isFocused) onFocus() },
                         decorationBox = { inner ->
                             Box {
-                                if (block.content.isEmpty()) Text("Heading 1", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                                if (block.content.isEmpty()) Text("Heading 1", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextMuted)
                                 inner()
                             }
                         }
                     )
                 }
                 NotionBlockType.HEADING_2 -> {
+                    BasicTextField(
+                        value = block.content,
+                        onValueChange = { newText ->
+                            if (newText.contains("\n")) {
+                                val parts = newText.split("\n", limit = 2)
+                                onUpdateBlock(block.copy(content = parts[0]))
+                                onAddNewBlockBelow(index, NotionBlockType.PARAGRAPH, parts.getOrElse(1) { "" })
+                            } else {
+                                onUpdateBlock(block.copy(content = newText))
+                            }
+                        },
+                        textStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary),
+                        cursorBrush = SolidColor(TextPrimary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { if (it.isFocused) onFocus() },
+                        decorationBox = { inner ->
+                            Box {
+                                if (block.content.isEmpty()) Text("Heading 2", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                                inner()
+                            }
+                        }
+                    )
+                }
+                NotionBlockType.HEADING_3 -> {
                     BasicTextField(
                         value = block.content,
                         onValueChange = { newText ->
@@ -2688,33 +2467,7 @@ private fun NotionBlockEditorRow(
                             .onFocusChanged { if (it.isFocused) onFocus() },
                         decorationBox = { inner ->
                             Box {
-                                if (block.content.isEmpty()) Text("Heading 2", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextMuted)
-                                inner()
-                            }
-                        }
-                    )
-                }
-                NotionBlockType.HEADING_3 -> {
-                    BasicTextField(
-                        value = block.content,
-                        onValueChange = { newText ->
-                            if (newText.contains("\n")) {
-                                val parts = newText.split("\n", limit = 2)
-                                onUpdateBlock(block.copy(content = parts[0]))
-                                onAddNewBlockBelow(index, NotionBlockType.PARAGRAPH, parts.getOrElse(1) { "" })
-                            } else {
-                                onUpdateBlock(block.copy(content = newText))
-                            }
-                        },
-                        textStyle = TextStyle(fontSize = HermesTextSize.large, fontWeight = FontWeight.Bold, color = TextPrimary),
-                        cursorBrush = SolidColor(TextPrimary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { if (it.isFocused) onFocus() },
-                        decorationBox = { inner ->
-                            Box {
-                                if (block.content.isEmpty()) Text("Heading 3", fontSize = HermesTextSize.large, fontWeight = FontWeight.Bold, color = TextMuted)
+                                if (block.content.isEmpty()) Text("Heading 3", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextMuted)
                                 inner()
                             }
                         }
@@ -2735,7 +2488,7 @@ private fun NotionBlockEditorRow(
                                     onUpdateBlock(block.copy(content = newText))
                                 }
                             },
-                            textStyle = TextStyle(fontSize = HermesTextSize.body, color = TextPrimary),
+                            textStyle = TextStyle(fontSize = HermesTextSize.large, color = TextPrimary),
                             cursorBrush = SolidColor(TextPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2743,7 +2496,7 @@ private fun NotionBlockEditorRow(
                                 .onFocusChanged { if (it.isFocused) onFocus() },
                             decorationBox = { inner ->
                                 Box {
-                                    if (block.content.isEmpty()) Text("List...", fontSize = HermesTextSize.body, color = TextMuted)
+                                    if (block.content.isEmpty()) Text("List...", fontSize = HermesTextSize.large, color = TextMuted)
                                     inner()
                                 }
                             }
@@ -2752,7 +2505,7 @@ private fun NotionBlockEditorRow(
                 }
                 NotionBlockType.NUMBERED_LIST -> {
                     Row(verticalAlignment = Alignment.Top) {
-                        Text("${index + 1}. ", fontSize = HermesTextSize.body, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("${index + 1}. ", fontSize = HermesTextSize.large, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(4.dp))
                         BasicTextField(
                             value = block.content,
@@ -2765,7 +2518,7 @@ private fun NotionBlockEditorRow(
                                     onUpdateBlock(block.copy(content = newText))
                                 }
                             },
-                            textStyle = TextStyle(fontSize = HermesTextSize.body, color = TextPrimary),
+                            textStyle = TextStyle(fontSize = HermesTextSize.large, color = TextPrimary),
                             cursorBrush = SolidColor(TextPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2773,7 +2526,7 @@ private fun NotionBlockEditorRow(
                                 .onFocusChanged { if (it.isFocused) onFocus() },
                             decorationBox = { inner ->
                                 Box {
-                                    if (block.content.isEmpty()) Text("Numbered list...", fontSize = HermesTextSize.body, color = TextMuted)
+                                    if (block.content.isEmpty()) Text("Numbered list...", fontSize = HermesTextSize.large, color = TextMuted)
                                     inner()
                                 }
                             }
@@ -2806,7 +2559,7 @@ private fun NotionBlockEditorRow(
                                         onUpdateBlock(block.copy(content = newText))
                                     }
                                 },
-                                textStyle = TextStyle(fontSize = HermesTextSize.body, fontWeight = FontWeight.SemiBold, color = TextPrimary),
+                                textStyle = TextStyle(fontSize = HermesTextSize.large, fontWeight = FontWeight.SemiBold, color = TextPrimary),
                                 cursorBrush = SolidColor(TextPrimary),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2814,7 +2567,7 @@ private fun NotionBlockEditorRow(
                                     .onFocusChanged { if (it.isFocused) onFocus() },
                                 decorationBox = { inner ->
                                     Box {
-                                        if (block.content.isEmpty()) Text("Toggle list...", fontSize = HermesTextSize.body, color = TextMuted)
+                                        if (block.content.isEmpty()) Text("Toggle list...", fontSize = HermesTextSize.large, color = TextMuted)
                                         inner()
                                     }
                                 }
@@ -2843,7 +2596,7 @@ private fun NotionBlockEditorRow(
                                         onUpdateBlock(block.copy(content = newText))
                                     }
                                 },
-                                textStyle = TextStyle(fontSize = HermesTextSize.body, color = Color(0xFF93C5FD)),
+                                textStyle = TextStyle(fontSize = HermesTextSize.large, color = Color(0xFF93C5FD)),
                                 cursorBrush = SolidColor(TextPrimary),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2851,7 +2604,7 @@ private fun NotionBlockEditorRow(
                                     .onFocusChanged { if (it.isFocused) onFocus() },
                                 decorationBox = { inner ->
                                     Box {
-                                        if (block.content.isEmpty()) Text("Enter a web link or bookmark...", fontSize = HermesTextSize.body, color = BorderSubtle)
+                                        if (block.content.isEmpty()) Text("Enter a web link or bookmark...", fontSize = HermesTextSize.large, color = BorderSubtle)
                                         inner()
                                     }
                                 }
@@ -2870,7 +2623,7 @@ private fun NotionBlockEditorRow(
                             onValueChange = { newText ->
                                 onUpdateBlock(block.copy(content = newText))
                             },
-                            textStyle = TextStyle(fontSize = HermesTextSize.small, fontFamily = FontFamily.Monospace, color = Color(0xFF80CBC4)),
+                            textStyle = TextStyle(fontSize = HermesTextSize.body, fontFamily = FontFamily.Monospace, color = Color(0xFF80CBC4)),
                             cursorBrush = SolidColor(TextPrimary),
                             modifier = Modifier
                                 .padding(10.dp)
@@ -2878,7 +2631,7 @@ private fun NotionBlockEditorRow(
                                 .onFocusChanged { if (it.isFocused) onFocus() },
                             decorationBox = { inner ->
                                 Box {
-                                    if (block.content.isEmpty()) Text("// Scrie cod aici...", fontSize = HermesTextSize.small, fontFamily = FontFamily.Monospace, color = BorderSubtle)
+                                    if (block.content.isEmpty()) Text("// Scrie cod aici...", fontSize = HermesTextSize.body, fontFamily = FontFamily.Monospace, color = BorderSubtle)
                                     inner()
                                 }
                             }
@@ -2905,7 +2658,7 @@ private fun NotionBlockEditorRow(
                                     onUpdateBlock(block.copy(content = newText))
                                 }
                             },
-                            textStyle = TextStyle(fontSize = HermesTextSize.body, fontStyle = FontStyle.Italic, color = TextPrimary),
+                            textStyle = TextStyle(fontSize = HermesTextSize.large, fontStyle = FontStyle.Italic, color = TextPrimary),
                             cursorBrush = SolidColor(TextPrimary),
                             modifier = Modifier
                                 .weight(1f)
@@ -2913,7 +2666,7 @@ private fun NotionBlockEditorRow(
                                 .onFocusChanged { if (it.isFocused) onFocus() },
                             decorationBox = { inner ->
                                 Box {
-                                    if (block.content.isEmpty()) Text("Quote...", fontSize = HermesTextSize.body, fontStyle = FontStyle.Italic, color = TextMuted)
+                                    if (block.content.isEmpty()) Text("Quote...", fontSize = HermesTextSize.large, fontStyle = FontStyle.Italic, color = TextMuted)
                                     inner()
                                 }
                             }
@@ -2941,7 +2694,7 @@ private fun NotionBlockEditorRow(
                                         onUpdateBlock(block.copy(content = newText))
                                     }
                                 },
-                                textStyle = TextStyle(fontSize = HermesTextSize.body, color = TextPrimary),
+                                textStyle = TextStyle(fontSize = HermesTextSize.large, color = TextPrimary),
                                 cursorBrush = SolidColor(TextPrimary),
                                 modifier = Modifier
                                     .weight(1f)
@@ -2949,7 +2702,7 @@ private fun NotionBlockEditorRow(
                                     .onFocusChanged { if (it.isFocused) onFocus() },
                                 decorationBox = { inner ->
                                     Box {
-                                        if (block.content.isEmpty()) Text("Highlighted note...", fontSize = HermesTextSize.body, color = TextMuted)
+                                        if (block.content.isEmpty()) Text("Highlighted note...", fontSize = HermesTextSize.large, color = TextMuted)
                                         inner()
                                     }
                                 }
@@ -2973,7 +2726,7 @@ private fun NotionBlockEditorRow(
                                 onUpdateBlock(block.copy(content = newText))
                             }
                         },
-                        textStyle = TextStyle(fontSize = HermesTextSize.body, color = TextPrimary, lineHeight = 20.sp),
+                        textStyle = TextStyle(fontSize = HermesTextSize.large, color = TextPrimary, lineHeight = 24.sp),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2982,7 +2735,7 @@ private fun NotionBlockEditorRow(
                         decorationBox = { inner ->
                             Box {
                                 if ((isFocused || isOnlyBlock) && block.content.isEmpty()) {
-                                    Text("Write something or press '+' for options...", fontSize = HermesTextSize.body, color = BorderSubtle)
+                                    Text("Write something or press '+' for options...", fontSize = HermesTextSize.large, color = BorderSubtle)
                                 }
                                 inner()
                             }
@@ -3134,7 +2887,7 @@ private fun CoverPickerGalleryDialog(
                         ) {
                             Icon(imageVector = Icons.Default.UploadFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("From phone", fontWeight = FontWeight.Bold, fontSize = HermesTextSize.small, color = TextPrimary)
+                            Text("From phone", fontWeight = FontWeight.Bold, fontSize = HermesTextSize.body, color = TextPrimary)
                         }
                     }
 
@@ -3154,7 +2907,7 @@ private fun CoverPickerGalleryDialog(
                         ) {
                             Icon(imageVector = Icons.Default.Close, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Remove", fontWeight = FontWeight.Medium, fontSize = HermesTextSize.small, color = Color(0xFFFF6B6B))
+                            Text("Remove", fontWeight = FontWeight.Medium, fontSize = HermesTextSize.body, color = Color(0xFFFF6B6B))
                         }
                     }
                 }
@@ -3176,7 +2929,7 @@ private fun CoverPickerGalleryDialog(
                         ) {
                             Text(
                                 text = cat,
-                                fontSize = HermesTextSize.caption,
+                                fontSize = HermesTextSize.small,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) TextPrimary else TextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -3235,7 +2988,7 @@ private fun CoverPickerGalleryDialog(
                                             )
                                             Text(
                                                 text = item.title,
-                                                fontSize = HermesTextSize.caption,
+                                                fontSize = HermesTextSize.small,
                                                 fontWeight = FontWeight.Bold,
                                                 color = TextPrimary,
                                                 maxLines = 1,
@@ -3255,7 +3008,7 @@ private fun CoverPickerGalleryDialog(
 
                     if (selectedCategory == "All" || selectedCategory == "Gradients") {
                         if (selectedCategory == "All") {
-                            Text("GRADIENTS", fontSize = HermesTextSize.caption, fontWeight = FontWeight.Bold, color = TextMuted, letterSpacing = 1.sp)
+                            Text("GRADIENTS", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold, color = TextMuted, letterSpacing = 1.sp)
                         }
 
                         val gradRows = notionCoverGradients.indices.chunked(3)
@@ -3278,7 +3031,7 @@ private fun CoverPickerGalleryDialog(
                                                 .background(Brush.horizontalGradient(notionCoverGradients[gIdx])),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text("Gradient #${gIdx + 1}", fontSize = HermesTextSize.caption, fontWeight = FontWeight.Bold, color = Color.White)
+                                            Text("Gradient #${gIdx + 1}", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold, color = Color.White)
                                         }
                                     }
                                 }
@@ -3298,7 +3051,6 @@ private fun CoverPickerGalleryDialog(
 private fun CategoryEmptyStateView(
     icon: ImageVector,
     title: String,
-    description: String,
     buttonText: String,
     onAddClick: () -> Unit
 ) {
@@ -3321,13 +3073,6 @@ private fun CategoryEmptyStateView(
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = description,
-            fontSize = HermesTextSize.body,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
         Button(
@@ -3399,7 +3144,7 @@ private fun MinimalDocumentCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    fontSize = HermesTextSize.body,
+                    fontSize = HermesTextSize.large,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -3410,19 +3155,19 @@ private fun MinimalDocumentCard(
                     if (item.fileSize > 0) {
                         Text(
                             text = formatBytes(item.fileSize),
-                            fontSize = HermesTextSize.caption,
+                            fontSize = HermesTextSize.small,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = " • ",
-                            fontSize = HermesTextSize.caption,
+                            fontSize = HermesTextSize.small,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                     }
                     Text(
-                        text = item.category,
-                        fontSize = HermesTextSize.caption,
+                        text = libraryCategoryDisplayName(item.category),
+                        fontSize = HermesTextSize.small,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
@@ -3539,7 +3284,7 @@ private fun ImageGalleryCard(
                 ) {
                     Text(
                         text = item.title,
-                        fontSize = HermesTextSize.small,
+                        fontSize = HermesTextSize.body,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         maxLines = 1,
@@ -3666,7 +3411,7 @@ private fun VideoGalleryCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.title,
-                            fontSize = HermesTextSize.small,
+                            fontSize = HermesTextSize.body,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
@@ -3675,7 +3420,7 @@ private fun VideoGalleryCard(
                         if (item.fileSize > 0) {
                             Text(
                                 text = formatBytes(item.fileSize),
-                                fontSize = HermesTextSize.caption,
+                                fontSize = HermesTextSize.small,
                                 color = Color.White.copy(alpha = 0.7f)
                             )
                         }
@@ -3891,13 +3636,13 @@ private fun AddFileResourceModal(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Choose any file",
-                                fontSize = HermesTextSize.small,
+                                fontSize = HermesTextSize.body,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
                                 text = "PDF, DOCX, XLSX, etc.",
-                                fontSize = HermesTextSize.caption,
+                                fontSize = HermesTextSize.small,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                             )
                         }
@@ -3924,13 +3669,13 @@ private fun AddFileResourceModal(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Photo / Video gallery",
-                                fontSize = HermesTextSize.small,
+                                fontSize = HermesTextSize.body,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
                                 text = "JPG, PNG, MP4 etc.",
-                                fontSize = HermesTextSize.caption,
+                                fontSize = HermesTextSize.small,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                             )
                         }
@@ -3958,13 +3703,13 @@ private fun AddFileResourceModal(
                             Column {
                                 Text(
                                     text = "File imported into device storage",
-                                    fontSize = HermesTextSize.caption,
+                                    fontSize = HermesTextSize.small,
                                     fontWeight = FontWeight.Bold,
                                     color = TextPrimary
                                 )
                                 Text(
                                     text = "$originalFileName • $fileSize • $fileExtension",
-                                    fontSize = HermesTextSize.caption,
+                                    fontSize = HermesTextSize.small,
                                     color = TextSecondary
                                 )
                             }
@@ -3981,13 +3726,13 @@ private fun AddFileResourceModal(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("File category", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold)
+                Text("File category", fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(categories) { cat ->
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            label = { Text(libraryCategoryDisplayName(cat), fontSize = HermesTextSize.caption) }
+                            label = { Text(libraryCategoryDisplayName(cat), fontSize = HermesTextSize.small) }
                         )
                     }
                 }
@@ -4124,7 +3869,7 @@ private fun ViewImageDetail(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(text = item.title, fontSize = HermesTextSize.large, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Text(text = "${item.fileSize ?: "2.8 MB"} • ${item.fileExtension.uppercase().ifBlank { "IMG" }} • Added ${item.dateAdded}", fontSize = HermesTextSize.caption, color = Color.Gray)
+                    Text(text = "${item.fileSize ?: "2.8 MB"} • ${item.fileExtension.uppercase().ifBlank { "IMG" }} • Added ${item.dateAdded}", fontSize = HermesTextSize.small, color = Color.Gray)
                 }
             }
 
@@ -4169,7 +3914,7 @@ private fun ViewImageDetail(
                         .background(SurfaceCard, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No image URL preview", color = Color.Gray, fontSize = HermesTextSize.body)
+                    Text("No image URL preview", color = Color.Gray, fontSize = HermesTextSize.large)
                 }
             }
         }
@@ -4181,7 +3926,7 @@ private fun ViewImageDetail(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 if (item.snippet.isNotBlank()) {
-                    Text(text = item.snippet, fontSize = HermesTextSize.body, color = TextPrimary)
+                    Text(text = item.snippet, fontSize = HermesTextSize.large, color = TextPrimary)
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
@@ -4190,7 +3935,7 @@ private fun ViewImageDetail(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item.tags.forEach { tag ->
                             Surface(shape = RoundedCornerShape(6.dp), color = BorderSubtle) {
-                                Text("#$tag", fontSize = HermesTextSize.caption, color = Color(0xFF4CAF50), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("#$tag", fontSize = HermesTextSize.small, color = Color(0xFF4CAF50), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                         }
                     }
@@ -4214,7 +3959,7 @@ private fun ViewImageDetail(
                     ) {
                         Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isCopied) "Copied!" else "Copy path", fontSize = HermesTextSize.small)
+                        Text(if (isCopied) "Copied!" else "Copy path", fontSize = HermesTextSize.body)
                     }
 
                     Button(
@@ -4230,7 +3975,7 @@ private fun ViewImageDetail(
                     ) {
                         Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Analyze with AI Vision", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Analyze with AI Vision", fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -4302,7 +4047,7 @@ private fun ViewPdfDocumentDetail(
 
                         Column {
                             Text(text = item.title, fontSize = HermesTextSize.large, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(text = "${item.category} • ${item.fileSize ?: "3.4 MB"} • ${item.fileExtension.uppercase().ifBlank { "DOC" }}", fontSize = HermesTextSize.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(text = "${item.category} • ${item.fileSize ?: "3.4 MB"} • ${item.fileExtension.uppercase().ifBlank { "DOC" }}", fontSize = HermesTextSize.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
@@ -4335,12 +4080,12 @@ private fun ViewPdfDocumentDetail(
                     Tab(
                         selected = selectedReaderTab == 0,
                         onClick = { selectedReaderTab = 0 },
-                        text = { Text("Document mode", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold) }
+                        text = { Text("Document mode", fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedReaderTab == 1,
                         onClick = { selectedReaderTab = 1 },
-                        text = { Text("Extracted text (OCR)", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold) }
+                        text = { Text("Extracted text (OCR)", fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold) }
                     )
                 }
             }
@@ -4362,7 +4107,7 @@ private fun ViewPdfDocumentDetail(
                 ) {
                     Text(
                         text = "Page $currentPage of $totalPages",
-                        fontSize = HermesTextSize.small,
+                        fontSize = HermesTextSize.body,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -4398,7 +4143,7 @@ private fun ViewPdfDocumentDetail(
                         FilterChip(
                             selected = currentPage == pageNum,
                             onClick = { currentPage = pageNum },
-                            label = { Text("P. $pageNum", fontSize = HermesTextSize.caption) }
+                            label = { Text("P. $pageNum", fontSize = HermesTextSize.small) }
                         )
                     }
                 }
@@ -4435,15 +4180,15 @@ private fun ViewPdfDocumentDetail(
                                 ) {
                                     Icon(imageVector = Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Tap here to open in the native app", fontSize = HermesTextSize.caption, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text("Tap here to open in the native app", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
 
                         Text(
                             text = pagesContent.getOrElse(currentPage - 1) { pagesContent[0] },
-                            fontSize = HermesTextSize.body,
-                            lineHeight = 20.sp,
+                            fontSize = HermesTextSize.large,
+                            lineHeight = 24.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -4465,11 +4210,11 @@ private fun ViewPdfDocumentDetail(
                             value = documentSearchQuery,
                             onValueChange = { documentSearchQuery = it },
                             singleLine = true,
-                            textStyle = TextStyle(fontSize = HermesTextSize.small, color = MaterialTheme.colorScheme.onSurface),
+                            textStyle = TextStyle(fontSize = HermesTextSize.body, color = MaterialTheme.colorScheme.onSurface),
                             modifier = Modifier.weight(1f),
                             decorationBox = { innerTextField ->
                                 Box {
-                                    if (documentSearchQuery.isEmpty()) Text("Search document text...", fontSize = HermesTextSize.small, color = Color.Gray)
+                                    if (documentSearchQuery.isEmpty()) Text("Search document text...", fontSize = HermesTextSize.body, color = Color.Gray)
                                     innerTextField()
                                 }
                             }
@@ -4495,10 +4240,10 @@ private fun ViewPdfDocumentDetail(
                     ) {
                         Text(
                             text = fullTranscript,
-                            fontSize = HermesTextSize.small,
+                            fontSize = HermesTextSize.body,
                             fontFamily = FontFamily.Monospace,
                             color = TextPrimary,
-                            lineHeight = 18.sp
+                            lineHeight = 20.sp
                         )
                     }
                 }
@@ -4522,7 +4267,7 @@ private fun ViewPdfDocumentDetail(
                 ) {
                     Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isCopied) "Copied!" else "Copy page", fontSize = HermesTextSize.small)
+                    Text(if (isCopied) "Copied!" else "Copy page", fontSize = HermesTextSize.body)
                 }
 
                 Button(
@@ -4538,7 +4283,7 @@ private fun ViewPdfDocumentDetail(
                 ) {
                     Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Generate AI summary", color = Color.White, fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold)
+                    Text("Generate AI summary", color = Color.White, fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -4569,7 +4314,7 @@ private fun ViewGenericItemDetail(
                 Column {
                     Text(item.title, fontSize = HermesTextSize.large, fontWeight = FontWeight.Bold)
                     if (item.fileSize > 0) {
-                        Text("${item.fileSize} • ${item.category}", fontSize = HermesTextSize.caption, color = Color.Gray)
+                        Text("${item.fileSize} • ${item.category}", fontSize = HermesTextSize.small, color = Color.Gray)
                     }
                 }
             }
@@ -4616,14 +4361,14 @@ private fun ViewGenericItemDetail(
                         ) {
                             Icon(imageVector = Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open original file (${item.fileExtension.uppercase().ifBlank { "FILE" }})", fontSize = HermesTextSize.small, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Open original file (${item.fileExtension.uppercase().ifBlank { "FILE" }})", fontSize = HermesTextSize.body, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
 
                 Text(
                     text = item.fullContent.ifBlank { item.snippet },
-                    fontSize = HermesTextSize.body
+                    fontSize = HermesTextSize.large
                 )
             }
         }
@@ -4713,7 +4458,7 @@ private fun NotionWorkspaceTreeView(
                 )
                 Text(
                     text = "Tap the button below to create your first Notion page.",
-                    fontSize = HermesTextSize.body,
+                    fontSize = HermesTextSize.large,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -4748,10 +4493,10 @@ private fun NotionWorkspaceTreeView(
                     ) {
                         Text(
                             text = "Recents",
-                            fontSize = HermesTextSize.small,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                            fontSize = HermesTextSize.large,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(bottom = 8.dp)
                         )
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -4804,12 +4549,12 @@ private fun NotionWorkspaceTreeView(
                                         ) {
                                             Text(
                                                 text = recentItem.title.ifBlank { "Untitled" },
-                                                fontSize = HermesTextSize.caption,
+                                                fontSize = HermesTextSize.small,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = TextPrimary,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
-                                                lineHeight = 14.sp
+                                                lineHeight = 15.sp
                                             )
                                         }
 
@@ -4850,7 +4595,7 @@ private fun NotionWorkspaceTreeView(
                 item(key = "favourites_empty_hint") {
                     Text(
                         text = "No favorite pages. Add pages to favorites from the (•••) menu.",
-                        fontSize = HermesTextSize.small,
+                        fontSize = HermesTextSize.body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 8.dp)
                     )
@@ -4886,7 +4631,7 @@ private fun NotionWorkspaceTreeView(
                 item(key = "private_empty_hint") {
                     Text(
                         text = "No private pages. Tap (+) to create a page.",
-                        fontSize = HermesTextSize.small,
+                        fontSize = HermesTextSize.body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 8.dp)
                     )
@@ -4934,19 +4679,19 @@ private fun NotionTreeSectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = HermesTextSize.body,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            fontSize = HermesTextSize.large,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
         )
         IconButton(
             onClick = onAdd,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(36.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = "Add page to $title",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -5008,9 +4753,9 @@ private fun NotionTreeItemHierarchy(
                 .fillMaxWidth()
                 .padding(start = (level * 18).dp)
                 .padding(vertical = 1.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable { onEdit(item) }
-                .padding(horizontal = 2.dp, vertical = 4.dp),
+                .heightIn(min = 46.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Expand / Collapse Chevron (Vârful din stânga paginii)
@@ -5045,8 +4790,8 @@ private fun NotionTreeItemHierarchy(
             // Notion Page Icon (Vector Icon or Emoji)
             NotionPageIconDisplay(
                 iconString = item.iconEmoji,
-                size = 20.dp,
-                iconSize = 16.dp
+                size = 24.dp,
+                iconSize = 20.dp
             )
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -5054,7 +4799,7 @@ private fun NotionTreeItemHierarchy(
             // Page Title
             Text(
                 text = item.title.ifBlank { "Untitled" },
-                fontSize = HermesTextSize.body,
+                fontSize = HermesTextSize.large,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -5072,7 +4817,7 @@ private fun NotionTreeItemHierarchy(
                         imageVector = Icons.Default.MoreHoriz,
                         contentDescription = "Options",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -5146,7 +4891,7 @@ private fun NotionTreeItemHierarchy(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add sub-page",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -5196,24 +4941,11 @@ fun TrashScreen(
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Trash",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (trashSessions.isNotEmpty()) {
-                TextButton(onClick = onEmptyTrash) {
-                    Text("Empty trash", color = MaterialTheme.colorScheme.error)
-                }
+        if (trashSessions.isNotEmpty()) {
+            TextButton(onClick = onEmptyTrash, modifier = Modifier.align(Alignment.End)) {
+                Text("Empty trash", color = MaterialTheme.colorScheme.error)
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
         if (trashSessions.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -5230,7 +4962,7 @@ fun TrashScreen(
                     Text(
                         text = "Trash is empty",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = HermesTextSize.body
+                        fontSize = HermesTextSize.large
                     )
                 }
             }

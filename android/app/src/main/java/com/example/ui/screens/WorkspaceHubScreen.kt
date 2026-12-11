@@ -67,7 +67,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.Close
 import com.example.ui.components.AppleGlassBackButton
-import com.example.ui.components.ChatBottomBar
+import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.ui.brain.WithAppLook
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
+import com.mobilefork.hermesagent.ui.chat.ChatComposer
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellSearchField
+import com.mobilefork.hermesagent.ui.shell.shellPageSlide
 import com.example.ui.components.avatar.AvatarProfile
 import com.example.ui.components.avatar.StandaloneWorkspaceTopHeaderAvatar
 import androidx.compose.material.icons.filled.CheckCircle
@@ -280,9 +288,8 @@ fun WorkspaceOverviewContent(
     onCreateTask: () -> Unit,
     onRunTaskAutonomously: (task: WorkspaceTaskEntity, workspace: WorkspaceProfile) -> Unit,
     onSendMessage: (String) -> Unit,
-    onOpenVoice: () -> Unit = {},
-    onOpenAttachments: () -> Unit = {},
-    onOpenModelSkills: () -> Unit = {},
+    /** Opens this project's chat, where files, dictation and Live are, with what was typed so far. */
+    onContinueInChat: (draft: String) -> Unit,
     onSelectSession: (String) -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -293,7 +300,7 @@ fun WorkspaceOverviewContent(
     // With the floating tab bar the box sits exactly where the chat page puts its own (the shell's
     // clearance for the bar and the keyboard); without it, just above the system bar.
     val dockRestingOffset: Dp = if (enableFloatingDock) {
-        com.mobilefork.hermesagent.ui.shell.ShellBottomClearance - PROJECT_COMPOSER_LOWER_BY + PROJECT_COMPOSER_GAP
+        com.mobilefork.hermesagent.ui.shell.ShellBottomClearance - CHAT_COMPOSER_LOWER_BY
     } else {
         navBarsBottomDp + 8.dp
     }
@@ -797,26 +804,27 @@ fun WorkspaceOverviewContent(
                         // The same placement as the chat page: above the tab bar, riding with the keyboard.
                         // The page's root already pads the navigation bar, so the variant that adds it back
                         // is used: the plain one sat lower than the chat page by the bar's height.
-                        Modifier
-                            .shellAboveBarAndKeyboardInsideSystemBars(lowerBy = PROJECT_COMPOSER_LOWER_BY)
-                            .padding(bottom = PROJECT_COMPOSER_GAP)
+                        Modifier.shellAboveBarAndKeyboardInsideSystemBars(lowerBy = CHAT_COMPOSER_LOWER_BY)
                     } else {
                         Modifier.padding(bottom = animatedInputOffset)
                     },
                 )
         ) {
-            ChatBottomBar(
-                inputText = chatInputText,
-                onInputTextChange = { chatInputText = it },
-                onSendMessage = { prompt ->
-                    chatInputText = ""
-                    onSendMessage(prompt)
-                },
-                placeholderText = "Type to ask...",
-                onOpenAttachments = onOpenAttachments,
-                onOpenModelSkills = onOpenModelSkills,
-                onOpenVoice = onOpenVoice
-            )
+            WithAppLook {
+                ChatComposer(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin).padding(bottom = 4.dp),
+                    input = chatInputText,
+                    onInputChange = { chatInputText = it },
+                    onOpenContext = { onContinueInChat(chatInputText) },
+                    onMic = { onContinueInChat(chatInputText) },
+                    onLive = { onContinueInChat(chatInputText) },
+                    onSend = {
+                        val prompt = chatInputText
+                        chatInputText = ""
+                        onSendMessage(prompt)
+                    },
+                )
+            }
         }
     }
 }
@@ -837,9 +845,7 @@ fun WorkspaceHubScreen(
     onSaveWorkspace: (WorkspaceProfile) -> Unit,
     onDeleteWorkspace: (String) -> Unit,
     onStartChatInWorkspace: (workspaceId: String, initialPrompt: String?) -> Unit,
-    onStartVoiceInWorkspace: (workspaceId: String) -> Unit = {},
-    onOpenAttachments: () -> Unit = {},
-    onOpenModelSkills: () -> Unit = {},
+    onContinueInChat: (workspaceId: String, draft: String) -> Unit = { _, _ -> },
     onSelectSession: (String) -> Unit = {},
     onCreateTask: (workspaceId: String, title: String, instructions: String, role: String) -> Unit = { _, _, _, _ -> },
     onUpdateTaskStatus: (taskId: Long, status: WorkspaceTaskStatus, summary: String, workspaceId: String) -> Unit = { _, _, _, _ -> },
@@ -1089,49 +1095,31 @@ fun WorkspaceHubScreen(
                 .navigationBarsPadding()
         ) {
             // Top Navigation Bar
-            if (viewMode == WorkspaceViewMode.LIST && isSearchExpanded) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search projects...", color = TextMuted, fontSize = 13.5.sp) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = EmeraldAccent, modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            IconButton(
+            if (viewMode == WorkspaceViewMode.LIST) {
+                WithAppLook {
+                    Column(modifier = Modifier.padding(horizontal = ShellPageMargin).padding(top = 8.dp, bottom = 8.dp)) {
+                        ShellPageTitle(title = "Projects") {
+                            ShellRoundButton(
+                                iconRes = if (isSearchExpanded) R.drawable.ic_action_close else R.drawable.ic_ui_search,
+                                contentDescription = if (isSearchExpanded) "Close search" else "Search projects",
                                 onClick = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        searchQuery = ""
-                                    } else {
-                                        isSearchExpanded = false
-                                    }
+                                    isSearchExpanded = !isSearchExpanded
+                                    searchQuery = ""
                                 },
-                                modifier = Modifier.size(28.dp).testTag("close_workspace_search_button")
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted, modifier = Modifier.size(18.dp))
-                            }
-                        },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedBorderColor = EmeraldAccent,
-                            unfocusedBorderColor = CardBorderColor,
-                            focusedContainerColor = CardBackground,
-                            unfocusedContainerColor = CardBackground
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("workspace_search_input")
-                    )
+                                testTag = "open_workspace_search_button",
+                            )
+                        }
+                        if (isSearchExpanded) {
+                            ShellSearchField(
+                                query = searchQuery,
+                                onQuery = { searchQuery = it },
+                                placeholder = "Search projects...",
+                                testTag = "workspace_search_input",
+                                modifier = Modifier.padding(top = 8.dp),
+                                autoFocus = true,
+                            )
+                        }
+                    }
                 }
             } else {
                 if (viewMode == WorkspaceViewMode.OVERVIEW) {
@@ -1187,27 +1175,17 @@ fun WorkspaceHubScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            if (viewMode != WorkspaceViewMode.LIST) {
-                                AppleGlassBackButton(
-                                    onClick = {
-                                        when (viewMode) {
-                                            WorkspaceViewMode.INSTRUCTIONS,
-                                            WorkspaceViewMode.FILES,
-                                            WorkspaceViewMode.TOOLS,
-                                            WorkspaceViewMode.TASKS -> viewMode = WorkspaceViewMode.OVERVIEW
-                                            WorkspaceViewMode.CREATE -> viewMode = WorkspaceViewMode.LIST
-                                            else -> onBack()
-                                        }
-                                    },
-                                    testTag = "btn_back_workspace_top"
-                                )
-                            }
+                            AppleGlassBackButton(
+                                onClick = {
+                                    viewMode = if (viewMode == WorkspaceViewMode.CREATE) WorkspaceViewMode.LIST else WorkspaceViewMode.OVERVIEW
+                                },
+                                testTag = "btn_back_workspace_top"
+                            )
 
                             Column(
                                 modifier = Modifier.padding(vertical = 2.dp)
                             ) {
                                 val titleText = when (viewMode) {
-                                    WorkspaceViewMode.LIST -> "Projects"
                                     WorkspaceViewMode.INSTRUCTIONS -> "Instructions"
                                     WorkspaceViewMode.FILES -> "Files and memory"
                                     WorkspaceViewMode.TOOLS -> "Tools"
@@ -1228,13 +1206,6 @@ fun WorkspaceHubScreen(
                                     )
                                 }
                                 when (viewMode) {
-                                    WorkspaceViewMode.LIST -> {
-                                        Text(
-                                            text = "Your agents and projects",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                            color = TextMuted
-                                        )
-                                    }
                                     WorkspaceViewMode.INSTRUCTIONS -> {
                                         Text(
                                             text = "How the agent works",
@@ -1274,27 +1245,18 @@ fun WorkspaceHubScreen(
                                 }
                             }
                         }
-
-                        if (viewMode == WorkspaceViewMode.LIST) {
-                            IconButton(
-                                onClick = { isSearchExpanded = true },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .testTag("open_workspace_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = "Search projects",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
                     }
                 }
             }
 
-            when (viewMode) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = viewMode,
+                modifier = Modifier.fillMaxSize(),
+                // The list holds the projects and a project holds its pages: deeper is forward.
+                transitionSpec = { shellPageSlide(forward = projectPageDepth(targetState) > projectPageDepth(initialState)) },
+                label = "projectPage",
+            ) { shownMode ->
+            when (shownMode) {
                 WorkspaceViewMode.LIST -> {
                     // ==================== LIST VIEW ====================
                     Box(
@@ -1477,12 +1439,10 @@ fun WorkspaceHubScreen(
                                 onSelectWorkspace(currentWs.id)
                                 onStartChatInWorkspace(currentWs.id, prompt)
                             },
-                            onOpenVoice = {
+                            onContinueInChat = { draft ->
                                 onSelectWorkspace(currentWs.id)
-                                onStartVoiceInWorkspace(currentWs.id)
+                                onContinueInChat(currentWs.id, draft)
                             },
-                            onOpenAttachments = onOpenAttachments,
-                            onOpenModelSkills = onOpenModelSkills,
                             onSelectSession = { sessId ->
                                 onSelectWorkspace(currentWs.id)
                                 onSelectSession(sessId)
@@ -1664,6 +1624,7 @@ fun WorkspaceHubScreen(
                         }
                     )
                 }
+            }
             }
         }
     }
@@ -1920,9 +1881,8 @@ fun PremiumWorkspaceAvatar(
     }
 }
 
-/**
- * The project page's message box sits where the chat page's does: these two match its placement. The
- * chat page adds 4 dp under its box; the shared bar already has 4 dp of its own, so no gap is added here.
- */
-private val PROJECT_COMPOSER_LOWER_BY = 14.dp
-private val PROJECT_COMPOSER_GAP = 0.dp
+private fun projectPageDepth(mode: WorkspaceViewMode): Int = when (mode) {
+    WorkspaceViewMode.LIST -> 0
+    WorkspaceViewMode.OVERVIEW -> 1
+    else -> 2
+}

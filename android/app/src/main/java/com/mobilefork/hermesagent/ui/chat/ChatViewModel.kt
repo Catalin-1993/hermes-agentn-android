@@ -1,6 +1,7 @@
 package com.mobilefork.hermesagent.ui.chat
 
 import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
+import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import java.util.concurrent.atomic.AtomicReference
@@ -575,7 +576,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun clearGoalQuietly() {
         if (!goalRegistered) return
         goalRegistered = false
-        val sessionId = conversationStore.currentSessionId()
+        val sessionId = conversationStore.currentConversation().agentSessionId
         viewModelScope.launch(Dispatchers.IO) { runCatching { goalClientOrNull()?.clear(sessionId) } }
     }
 
@@ -585,7 +586,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val client = goalClientOrNull()
         if (client != null) {
             try {
-                val sessionId = conversationStore.currentSessionId()
+                val sessionId = conversationStore.currentConversation().agentSessionId
                 if (!goalRegistered) {
                     client.set(sessionId, goalText, GOAL_MAX_TURNS)
                     goalRegistered = true
@@ -1245,6 +1246,95 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPinned(sessionId: String, pinned: Boolean) {
+        conversationStore.setPinned(sessionId, pinned)
+        refreshHistoryMetadata()
+    }
+
+    /**
+     * Continues a conversation in a new one, from [lastMessageId] or, with null, from its end. The one it
+     * comes from stays as it is. False for a group, which keeps one lasting conversation.
+     */
+    fun branchConversation(sessionId: String, lastMessageId: String?, title: String): Boolean {
+        initializationGuard.invalidate()
+        stopActiveSend(status = "")
+        val branch = conversationStore.branchConversation(sessionId, lastMessageId, title) ?: return false
+        _uiState.value = buildState(branch.sessionId, branch.messages.toUiMessages())
+        return true
+    }
+
+    /** The person corrects a reply; the agent goes on from the corrected words. */
+    fun editReply(messageId: String, newText: String) {
+        val snapshot = _uiState.value
+        val text = newText.trim()
+        if (snapshot.isSending || text.isEmpty()) return
+        val message = snapshot.messages.firstOrNull { it.id == messageId && it.role == "assistant" } ?: return
+        if (message.content == text) return
+        conversationStore.updateMessageContent(snapshot.activeConversationId, messageId, text)
+        conversationStore.startNewTranscript(snapshot.activeConversationId)
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { if (it.id == messageId) it.copy(content = text) else it },
+                conversationSummaries = loadSummaries(),
+            )
+        }
+    }
+
+    /**
+     * Asks the question of a reply again. The last reply is replaced; an older one is answered anew in a
+     * branch called [branchTitle], so nothing said after it is lost.
+     */
+    fun regenerateReply(messageId: String, branchTitle: String) {
+        val snapshot = _uiState.value
+        if (snapshot.isSending) return
+        val replyIndex = snapshot.messages.indexOfFirst { it.id == messageId && it.role == "assistant" }
+        val questionIndex = snapshot.messages.take(replyIndex.coerceAtLeast(0)).indexOfLast { it.role == "user" }
+        if (questionIndex < 0) return
+        val question = snapshot.messages[questionIndex]
+        val isLastTurn = snapshot.messages.drop(replyIndex).none { it.role == "user" }
+        if (!isLastTurn && !branchConversation(snapshot.activeConversationId, question.id, branchTitle)) return
+        val sessionId = conversationStore.currentSessionId()
+        // In a branch the question has a new id; it is the last message there.
+        val questionId = if (isLastTurn) question.id else _uiState.value.messages.last().id
+        val before = conversationStore.truncateFrom(sessionId, questionId) ?: return
+        conversationStore.startNewTranscript(sessionId)
+        _uiState.update { it.copy(messages = conversationStore.currentConversationMessages().toUiMessages()) }
+        sendPreparedMessage(text = question.content, attachments = question.attachments)
+        if (!_uiState.value.isSending) {
+            // Nothing was sent (no consent yet, no connection settings): the old answer comes back.
+            conversationStore.restore(before)
+            _uiState.update { it.copy(messages = before.messages.toUiMessages()) }
+        }
+    }
+
+    /** Keeps a reply as a page of the Library. [onSaved] gets whether it worked. */
+    fun saveReplyToLibrary(messageId: String, onSaved: (Boolean) -> Unit) {
+        val state = _uiState.value
+        val reply = state.messages.firstOrNull { it.id == messageId } ?: return
+        val arguments = JSONObject()
+            .put("action", "create")
+            .put("title", state.activeConversationTitle)
+            .put("content", textWithoutRichBlocks(reply.content).ifBlank { reply.content })
+        viewModelScope.launch {
+            val saved = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { !JSONObject(com.mobilefork.hermesagent.ui.brain.BrainAgentBridge.libraryJson(arguments.toString())).has("error") }.getOrDefault(false)
+            }
+            onSaved(saved)
+        }
+    }
+
+    /** The conversation as text to share: who said what, without the steps in between. */
+    fun conversationText(sessionId: String, youLabel: String): String {
+        val conversation = conversationStore.loadConversation(sessionId) ?: return ""
+        val people = participantsFor(sessionId)
+        return conversation.messages
+            .filter { (it.role == "user" || it.role == "assistant") && it.content.isNotBlank() }
+            .joinToString("\n\n") { message ->
+                val speaker = if (message.role == "user") youLabel else (people.agentsById[message.senderId] ?: people.agent).name
+                "$speaker: ${textWithoutRichBlocks(message.content).ifBlank { "▦" }}"
+            }
+    }
+
     fun openConversation(sessionId: String) {
         initializationGuard.invalidate()
         stopActiveSend(status = "Stopped by user")
@@ -1390,6 +1480,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(error = error.message.orEmpty()) }
             return
         }
+        // The agent keeps its own transcript, and one that says "I have no such tool" keeps saying it. Such
+        // a conversation continues in a new transcript, with the claim corrected.
+        if (conversation?.transcriptId?.isBlank() == true && snapshot.messages.any { it.role == "assistant" && WrongAccessClaims.denies(it.content) }) {
+            conversationStore.startNewTranscript(sessionId)
+        }
+        val transcript = conversationStore.loadConversation(sessionId)
+        val agentSessionId = transcript?.agentSessionId ?: sessionId
+        val transcriptIsNew = transcript?.transcriptIsNew == true
         val priorConversationMessages = buildPriorChatRequestMessages(snapshot.messages)
         val now = System.currentTimeMillis()
         val userMessage = ChatUiMessage(UUID.randomUUID().toString(), "user", text, now, attachments)
@@ -1975,6 +2073,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 deviceToolsAllowed = deviceToolsAllowed,
                 isMain = agent.isMain,
                 text = text,
+                recent = NativeBrainTools.recentOf(priorConversationMessages),
             )
             if (endpoint.nativeToolCalling || appToolsRoute) {
                 val nativeOperation = NativeToolChatSender.prepareSend(
@@ -2114,12 +2213,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     userText = text,
                     userContentParts = userContentParts,
                     customSystemPrompt = customSystemPrompt,
-                    priorMessages = priorConversationMessages,
+                    priorMessages = if (transcriptIsNew) buildPriorChatRequestMessages(snapshot.messages, whole = true) else priorConversationMessages,
                     memoryContext = memoryContext,
                     cacheResendEnabled = cacheResendEnabled,
+                    wholeHistory = transcriptIsNew,
                 ),
                 stream = true,
-                sessionId = sessionId,
+                sessionId = agentSessionId,
                 maxTokens = apiMaxTokens,
                 topP = apiTopP,
                 temperature = apiTemperature,
@@ -2225,6 +2325,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         true
                     }
                     if (completed && hasAssistantContent) {
+                        conversationStore.markTranscriptKnown(sessionId)
                         retainConversationMemory(sessionId, text, assistantContent)
                     }
                 }
@@ -2664,7 +2765,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadSummaries(): List<ChatConversationSummary> {
-        return conversationStore.listConversationSummaries().map { summary ->
+        // Newest first, after the ones the person pinned.
+        return conversationStore.listConversationSummaries().sortedByDescending { it.pinned }.map { summary ->
             ChatConversationSummary(
                 id = summary.sessionId,
                 title = summary.title,
@@ -2677,6 +2779,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 memberIds = summary.agentIds,
                 groupAvatarPath = summary.groupAvatarPath,
                 needsUser = summary.needsUser,
+                pinned = summary.pinned,
             )
         }
     }
@@ -3070,6 +3173,8 @@ internal fun buildChatRequestMessages(
     priorMessages: List<ChatMessage> = emptyList(),
     memoryContext: String = "",
     cacheResendEnabled: Boolean = false,
+    /** The agent has no transcript of its own yet, so all of it goes along, not only the latest turns. */
+    wholeHistory: Boolean = false,
 ): List<ChatMessage> {
     val userMessage = ChatMessage(role = "user", content = userText, contentParts = userContentParts)
     val persona = NativeToolContextCompressor.compactCustomSystemPrompt(
@@ -3077,7 +3182,9 @@ internal fun buildChatRequestMessages(
     )
     val relevantMemory = NativeToolContextCompressor.compactPromotedMemoryContext(memoryContext)
     val requestMessages = mutableListOf<ChatMessage>()
-    val compactedPriorMessages = if (cacheResendEnabled) {
+    val compactedPriorMessages = if (wholeHistory) {
+        priorMessages
+    } else if (cacheResendEnabled) {
         NativeToolContextCompressor.cacheFriendlyPriorChatRequestMessages(priorMessages)
     } else {
         NativeToolContextCompressor.compactPriorChatRequestMessages(priorMessages)
@@ -3104,43 +3211,50 @@ internal fun buildChatRequestMessages(
     return requestMessages
 }
 
-internal fun buildPriorChatRequestMessages(messages: List<ChatUiMessage>): List<ChatMessage> {
-    return NativeToolContextCompressor.compactPriorChatRequestMessages(
-        messages.mapNotNull { message ->
-            if (message.role != "user" && message.role != "assistant") {
-                return@mapNotNull null
+internal fun buildPriorChatRequestMessages(messages: List<ChatUiMessage>, whole: Boolean = false): List<ChatMessage> {
+    val prior = messages.mapNotNull { message ->
+        if (message.role != "user" && message.role != "assistant") {
+            return@mapNotNull null
+        }
+        val content = buildString {
+            // A past "I have no access to the Library" is not sent back: the model would copy it.
+            val text = message.content.trim().let { if (message.role == "assistant") WrongAccessClaims.forModel(it) else it }
+            if (text.isNotBlank()) {
+                append(text)
             }
-            val content = buildString {
-                // A past "I have no access to the Library" is not sent back: the model would copy it.
-                val text = message.content.trim().let { if (message.role == "assistant") WrongAccessClaims.forModel(it) else it }
-                if (text.isNotBlank()) {
-                    append(text)
-                }
-                val attachmentLabels = message.attachments.map { attachment ->
-                    attachment.displayName
-                        .ifBlank { attachment.mimeType }
-                        .ifBlank { "attachment" }
-                }
-                if (attachmentLabels.isNotEmpty()) {
-                    if (isNotEmpty()) append('\n')
-                    append(
-                        attachmentLabels.joinToString("\n") { label ->
-                            "[prior turn attachment omitted: $label]"
-                        },
-                    )
-                }
-            }.trim()
-            if (content.isBlank()) {
-                null
-            } else {
-                ChatMessage(
-                    role = message.role,
-                    content = content,
+            val attachmentLabels = message.attachments.map { attachment ->
+                attachment.displayName
+                    .ifBlank { attachment.mimeType }
+                    .ifBlank { "attachment" }
+            }
+            if (attachmentLabels.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append(
+                    attachmentLabels.joinToString("\n") { label ->
+                        "[prior turn attachment omitted: $label]"
+                    },
                 )
             }
-        },
-    )
+        }.trim()
+        if (content.isBlank()) {
+            null
+        } else {
+            ChatMessage(
+                role = message.role,
+                content = content,
+            )
+        }
+    }
+    return if (whole) {
+        NativeToolContextCompressor.compactPriorChatRequestMessages(prior, WHOLE_HISTORY_MESSAGES, WHOLE_HISTORY_MESSAGE_CHARS)
+    } else {
+        NativeToolContextCompressor.compactPriorChatRequestMessages(prior)
+    }
 }
+
+/** What the agent is given once of a conversation it has no transcript of: generous, but not without end. */
+private const val WHOLE_HISTORY_MESSAGES = 80
+private const val WHOLE_HISTORY_MESSAGE_CHARS = 12_000
 
 internal fun directNativeDiagnosticArgumentsForPrompt(text: String): JSONObject? {
     val prompt = text.trim()
@@ -3268,6 +3382,7 @@ internal fun pinnedAgentAppToolsRoute(
     deviceToolsAllowed: Boolean,
     isMain: Boolean,
     text: String,
+    recent: String = "",
     playEdition: Boolean = com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION,
 ): Boolean =
     !playEdition &&
@@ -3276,7 +3391,7 @@ internal fun pinnedAgentAppToolsRoute(
         directProvider &&
         !nativeToolCalling &&
         chatCompletions &&
-        NativeBrainTools.requestedFor(text).isNotEmpty()
+        NativeBrainTools.requestedFor(text, recent).isNotEmpty()
 
 
 /** The clean-up of refusal memories runs once per app start, not on every message. */

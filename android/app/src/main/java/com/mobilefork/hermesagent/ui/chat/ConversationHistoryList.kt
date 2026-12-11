@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import com.mobilefork.hermesagent.ui.theme.IconButton
@@ -49,6 +49,7 @@ import com.mobilefork.hermesagent.ui.calls.CallsUi
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.ShellTabContent
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
@@ -61,9 +62,7 @@ internal fun ConversationHistoryList(
     summaries: List<ChatConversationSummary>,
     onOpenConversation: (String) -> Unit,
     onStartNew: () -> Unit,
-    onRename: (String, String) -> Unit,
-    onRegenerateTitle: (String) -> Unit,
-    onDelete: (String) -> Unit,
+    actions: ConversationActions,
     modifier: Modifier = Modifier,
     bottomClearance: Dp = 0.dp,
     agents: List<AgentProfile> = emptyList(),
@@ -79,12 +78,8 @@ internal fun ConversationHistoryList(
     val callWords = LocalCallStrings.current
     // 0 calls, 1 recent, 2 agents, 3 groups; null keeps every section on one page.
     var tab by rememberSaveable { mutableIntStateOf(1) }
-    val section: Int? = if (calls != null) tab else null
     val glass = LocalHermesGlassTokens.current
     var menuId by rememberSaveable { mutableStateOf<String?>(null) }
-    var renameId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var titleDraft by rememberSaveable { mutableStateOf("") }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -134,11 +129,11 @@ internal fun ConversationHistoryList(
                 testTagPrefix = "HermesConversationsTab",
             )
         }
-        if (calls != null && tab == 0) {
+        ShellTabContent(selectedIndex = tab, modifier = Modifier.fillMaxSize()) { shownTab ->
+        val section: Int? = if (calls != null) shownTab else null
+        if (calls != null && shownTab == 0) {
             CallsPage(agents = agents, calls = calls, bottomClearance = bottomClearance, modifier = Modifier.fillMaxSize())
-            return@Column
-        }
-        LazyColumn(
+        } else LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomClearance),
         ) {
@@ -244,50 +239,21 @@ internal fun ConversationHistoryList(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                            DropdownMenu(expanded = menuId == summary.id, onDismissRequest = { menuId = null }) {
-                                DropdownMenuItem(
-                                    text = { Text(shell.rename) },
-                                    onClick = { menuId = null; renameId = summary.id; titleDraft = summary.title },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(shell.regenerateTitle) },
-                                    onClick = { menuId = null; onRegenerateTitle(summary.id) },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(shell.delete) },
-                                    onClick = { menuId = null; deleteId = summary.id },
-                                )
-                            }
+                            ConversationMenu(
+                                id = summary.id,
+                                title = if (summary.isDefaultTitle) shell.newChat else summary.title,
+                                pinned = summary.pinned,
+                                isGroup = false,
+                                expanded = menuId == summary.id,
+                                onDismiss = { menuId = null },
+                                actions = actions,
+                            )
                         }
                     }
                 }
         }
+        }
     }
-    if (renameId != null) AlertDialog(
-        onDismissRequest = { renameId = null },
-        title = { Text(shell.rename) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = titleDraft, onValueChange = { titleDraft = it.take(192) },
-                    singleLine = true, label = { Text(shell.titleField) },
-                    modifier = Modifier.testTag("HermesHistoryTitleInput"))
-                Text(shell.localOnlyNote)
-            }
-        },
-        confirmButton = { TextButton(enabled = titleDraft.isNotBlank(), onClick = {
-            renameId?.let { onRename(it, titleDraft) }; renameId = null
-        }) { Text(shell.save) } },
-        dismissButton = { TextButton(onClick = { renameId = null }) { Text(shell.cancel) } },
-    )
-    if (deleteId != null) AlertDialog(
-        onDismissRequest = { deleteId = null },
-        title = { Text(shell.delete) },
-        text = { Text(shell.deleteConfirm) },
-        confirmButton = { TextButton(onClick = { deleteId?.let(onDelete); deleteId = null }) {
-            Text(shell.delete)
-        } },
-        dismissButton = { TextButton(onClick = { deleteId = null }) { Text(shell.cancel) } },
-    )
 }
 
 @Composable

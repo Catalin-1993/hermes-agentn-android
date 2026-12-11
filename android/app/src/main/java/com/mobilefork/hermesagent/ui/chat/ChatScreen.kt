@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.greetingFor
 import com.mobilefork.hermesagent.ui.chat.LibraryPick
@@ -120,7 +121,7 @@ import androidx.compose.foundation.verticalScroll
 import com.mobilefork.hermesagent.ui.theme.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import com.mobilefork.hermesagent.ui.theme.IconButton
@@ -189,7 +190,6 @@ import java.io.File
 internal const val CHAT_BOTTOM_ANCHOR_KEY = "HermesChatBottomAnchor"
 private const val CHAT_FOLLOW_RATE = 0.22f
 private const val CHAT_FOLLOW_SETTLE_FRAMES = 45
-private const val CHAT_REVEAL_RATE = 0.09f
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -268,6 +268,9 @@ fun ChatScreen(
             focusManager.clearFocus(force = true)
         }
     }
+    val conversationWords = LocalConversationStrings.current
+    var editingReplyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourcesOfId by rememberSaveable { mutableStateOf<String?>(null) }
     // Follows a reply only until the reader scrolls back through it themselves.
     var followReply by rememberSaveable { mutableStateOf(true) }
     // User drag/fling on the transcript must dismiss the IME so scrolling near the composer
@@ -700,6 +703,59 @@ fun ChatScreen(
         }
     }
 
+    fun actionsFor(message: ChatUiMessage): MessageActions {
+        val isUser = message.role == "user"
+        val isReply = !isUser && message.content.isNotBlank()
+        val single = !participants.isGroup
+        val play = com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION
+        // While an answer is being written the conversation is not taken apart under it.
+        val idle = !uiState.isSending
+        val branchTitle = conversationWords.branchTitle(uiState.activeConversationTitle)
+        return MessageActions(
+            copy = { copyMessage(message) },
+            edit = when {
+                isUser -> { { viewModel.stageMessageEdit(message.id) } }
+                isReply && idle -> { { editingReplyId = message.id } }
+                else -> null
+            },
+            regenerate = if (isReply && idle && single) { { followReply = true; viewModel.regenerateReply(message.id, branchTitle) } } else null,
+            resend = if (isUser) { { viewModel.resendMessage(message.id) } } else null,
+            branch = if (idle && single && message.content.isNotBlank()) {
+                { viewModel.branchConversation(uiState.activeConversationId, message.id, branchTitle) }
+            } else null,
+            sources = if (isReply) { { sourcesOfId = message.id } } else null,
+            speak = if (isReply) { { speak(textWithoutRichBlocks(message.content)) } } else null,
+            saveToLibrary = if (isReply && !play) {
+                {
+                    viewModel.saveReplyToLibrary(message.id) { saved ->
+                        if (saved) android.widget.Toast.makeText(context, conversationWords.savedToLibrary, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else null,
+            share = if (message.content.isNotBlank()) { { shareText(context, messageClipboardText(message, strings.attachmentFallback())) } } else null,
+            // The person reacts to the agent's replies; the agent reacts to the person's messages.
+            react = if (isReply) { { emoji -> viewModel.reactTo(message.id, emoji) } } else null,
+        )
+    }
+
+    editingReplyId?.let { id ->
+        val reply = uiState.messages.firstOrNull { it.id == id }
+        if (reply == null) editingReplyId = null else EditReplySheet(
+            text = reply.content,
+            onDismiss = { editingReplyId = null },
+            onSave = { text ->
+                editingReplyId = null
+                viewModel.editReply(id, text)
+            },
+        )
+    }
+    sourcesOfId?.let { id ->
+        ReplySourcesSheet(
+            sources = remember(id, uiState.messages) { replySources(uiState.messages, id, conversationWords) },
+            onDismiss = { sourcesOfId = null },
+        )
+    }
+
     fun handleSend() {
         val input = uiState.input.trim()
         if (input.isEmpty() && uiState.attachments.isEmpty()) return
@@ -836,12 +892,8 @@ fun ChatScreen(
                                                     participants.agentsById[id] ?: AgentProfile(id = id, name = shell.agentRemoved)
                                                 },
                                             keywordHighlightingEnabled = keywordHighlightingEnabled,
-                                            onSpeak = { speak(textWithoutRichBlocks(message.content)) },
                                             onSendPrompt = viewModel::sendQuickPrompt,
-                                            onCopy = { copyMessage(message) },
-                                            onEdit = { viewModel.stageMessageEdit(message.id) },
-                                            onResend = { viewModel.resendMessage(message.id) },
-                                            onReact = { emoji -> viewModel.reactTo(message.id, emoji) },
+                                            actions = actionsFor(message),
                                         )
                                     }
                                 }
@@ -1286,7 +1338,7 @@ private val CHAT_COMPOSER_FALLBACK_CLEARANCE = 160.dp
  * How far the message box sits below the tab bar's clearance. The bar has no backing any more, only
  * its buttons, so the box comes down to rest a few dp above the selected button's circle.
  */
-private val CHAT_COMPOSER_LOWER_BY = 22.dp
+internal val CHAT_COMPOSER_LOWER_BY = 22.dp
 private const val CHAT_FADE_STOPS = 48
 private const val CHAT_FADE_TOP_BELOW_HEADER_DP = 40f
 private const val CHAT_FADE_TOP_ABOVE_HEADER_DP = 18f
@@ -1324,14 +1376,13 @@ private fun ChatBubble(
     message: ChatUiMessage,
     groupSender: AgentProfile? = null,
     keywordHighlightingEnabled: Boolean,
-    onSpeak: () -> Unit,
     onSendPrompt: (String) -> Unit,
-    onCopy: () -> Unit,
-    onEdit: () -> Unit,
-    onResend: () -> Unit,
-    onReact: (String) -> Unit,
+    actions: MessageActions,
 ) {
     val isUser = message.role == "user"
+    // A reply that was empty when it first showed is being written now, so its words come in one after
+    // another; one from history is simply there.
+    val arriving = remember(message.id) { !isUser && message.content.isBlank() }
     val segments = remember(message.content, isUser) {
         if (isUser) listOf(RichSegment.Text(message.content)) else parseRichSegments(message.content)
     }
@@ -1421,6 +1472,7 @@ private fun ChatBubble(
                                         assistantText = message.role == "assistant",
                                         color = contentColor,
                                         keywordHighlightingEnabled = keywordHighlightingEnabled,
+                                        arriving = arriving,
                                     )
                                 }
                                 if (index == lastTextIndex) {
@@ -1438,12 +1490,7 @@ private fun ChatBubble(
                     message = message,
                     expanded = actionsOpen,
                     onDismiss = { actionsOpen = false },
-                    onCopy = onCopy,
-                    onEdit = if (isUser) onEdit else null,
-                    onResend = if (isUser) onResend else null,
-                    onSpeak = if (!isUser && message.content.isNotBlank()) onSpeak else null,
-                    // The person reacts to the agent's replies; the agent reacts to the person's messages.
-                    onReact = if (!isUser && message.content.isNotBlank()) onReact else null,
+                    actions = actions,
                     offset = with(menuDensity) {
                         val y = (touchInWindow.y - anchorInWindow.y).coerceIn(0f, anchorHeightPx.toFloat())
                         androidx.compose.ui.unit.DpOffset(
@@ -1483,23 +1530,38 @@ private fun ReactionChip(emoji: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** What can be done with one message. A null action is not offered for it. */
+private class MessageActions(
+    val copy: () -> Unit,
+    val edit: (() -> Unit)? = null,
+    val regenerate: (() -> Unit)? = null,
+    val resend: (() -> Unit)? = null,
+    val branch: (() -> Unit)? = null,
+    val sources: (() -> Unit)? = null,
+    val speak: (() -> Unit)? = null,
+    val saveToLibrary: (() -> Unit)? = null,
+    val share: (() -> Unit)? = null,
+    val react: ((String) -> Unit)? = null,
+)
+
 @Composable
 private fun ChatMessageActionMenu(
     message: ChatUiMessage,
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onCopy: () -> Unit,
-    onEdit: (() -> Unit)? = null,
-    onResend: (() -> Unit)? = null,
-    onSpeak: (() -> Unit)? = null,
-    onReact: ((String) -> Unit)? = null,
+    actions: MessageActions,
     offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset.Zero,
 ) {
     val shell = LocalShellStrings.current
+    val words = LocalConversationStrings.current
     var reportOpen by remember(message.id) { mutableStateOf(false) }
     if (reportOpen) AiContentReportDialog(message.content) { reportOpen = false }
+    fun choose(action: () -> Unit): () -> Unit = {
+        onDismiss()
+        action()
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, offset = offset) {
-        if (onReact != null) {
+        actions.react?.let { react ->
             // One row of emoji above the actions; choosing the one already chosen takes it back.
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag("HermesReactionRow"),
@@ -1512,10 +1574,7 @@ private fun ChatMessageActionMenu(
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(if (chosen) LocalHermesGlassTokens.current.accentContainer else Color.Transparent)
-                            .clickable {
-                                onDismiss()
-                                onReact(emoji)
-                            }
+                            .clickable(onClick = choose { react(emoji) })
                             .semantics { contentDescription = emoji }
                             .testTag("HermesReaction-$emoji"),
                         contentAlignment = Alignment.Center,
@@ -1523,46 +1582,17 @@ private fun ChatMessageActionMenu(
                 }
             }
         }
-        DropdownMenuItem(
-            text = { Text(shell.copyMessage) },
-            onClick = {
-                onDismiss()
-                onCopy()
-            },
-        )
-        if (onEdit != null) {
-            DropdownMenuItem(
-                text = { Text(shell.editMessage) },
-                onClick = {
-                    onDismiss()
-                    onEdit()
-                },
-            )
-        }
-        if (onResend != null) {
-            DropdownMenuItem(
-                text = { Text(shell.resendMessage) },
-                onClick = {
-                    onDismiss()
-                    onResend()
-                },
-            )
-        }
-        if (onSpeak != null) {
-            DropdownMenuItem(
-                text = { Text(shell.speakReply) },
-                onClick = {
-                    onDismiss()
-                    onSpeak()
-                },
-            )
-        }
+        MenuRow(shell.copyMessage, R.drawable.ic_agent_copy, "MessageCopy", onClick = choose(actions.copy))
+        actions.edit?.let { MenuRow(words.edit, R.drawable.ic_ui_edit, "MessageEdit", onClick = choose(it)) }
+        actions.regenerate?.let { MenuRow(words.regenerate, R.drawable.ic_action_refresh, "MessageRegenerate", onClick = choose(it)) }
+        actions.resend?.let { MenuRow(shell.resendMessage, R.drawable.ic_action_refresh, "MessageResend", onClick = choose(it)) }
+        actions.branch?.let { MenuRow(words.branch, R.drawable.ic_menu_branch, "MessageBranch", onClick = choose(it)) }
+        actions.sources?.let { MenuRow(words.sources, R.drawable.ic_set_globe, "MessageSources", onClick = choose(it)) }
+        actions.speak?.let { MenuRow(shell.speakReply, R.drawable.ic_action_speaker, "MessageSpeak", onClick = choose(it)) }
+        actions.saveToLibrary?.let { MenuRow(words.saveToLibrary, R.drawable.ic_tab_library, "MessageSaveToLibrary", onClick = choose(it)) }
+        actions.share?.let { MenuRow(words.share, R.drawable.ic_agent_share, "MessageShare", onClick = choose(it)) }
         if (message.role != "user" && message.content.isNotBlank()) {
-            DropdownMenuItem(
-                text = { Text(shell.reportContent) },
-                modifier = Modifier.testTag("AiReportAction"),
-                onClick = { onDismiss(); reportOpen = true },
-            )
+            MenuRow(shell.reportContent, R.drawable.ic_menu_flag, "AiReportAction", onClick = choose { reportOpen = true })
         }
     }
 }
@@ -1636,6 +1666,7 @@ private fun HighlightedMessageText(
     color: androidx.compose.ui.graphics.Color,
     keywordHighlightingEnabled: Boolean,
     assistantText: Boolean = false,
+    arriving: Boolean = false,
 ) {
     val strings = LocalHermesStrings.current
     // A reply's headings, lists and bold are drawn; what the person typed is shown as typed.
@@ -1647,12 +1678,12 @@ private fun HighlightedMessageText(
         }
     }
     val displayText = styled.text
-    val revealedText = rememberRevealedText(displayText)
+    val shown = rememberRevealedChars(displayText.length, arriving)
     // While text is arriving, skipping keyword highlights keeps each frame cheap; they land when it settles.
-    if (!keywordHighlightingEnabled || text.isBlank() || revealedText.length < displayText.length) {
+    if (!keywordHighlightingEnabled || text.isBlank() || shown < displayText.length + REVEAL_SOFT_CHARS) {
         SelectionContainer {
             Text(
-                text = styled.subSequence(0, revealedText.length),
+                text = softlyRevealed(styled, shown, color),
                 color = color,
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -1693,30 +1724,6 @@ internal fun withCompletedMention(input: String, name: String): String {
     val match = TRAILING_MENTION.find(input) ?: return input
     val at = input.lastIndexOf('@', input.lastIndex)
     return if (at < match.range.first) input else input.substring(0, at) + "@" + name + " "
-}
-
-/**
- * Tokens arrive in uneven bursts; the screen shows them as a steady flow. Text already there
- * when this first composes (history, a scrolled-back message) appears whole. Only growth is
- * revealed, a little every frame, faster the further behind the screen has fallen.
- */
-@Composable
-private fun rememberRevealedText(target: String): String {
-    var shownLength by remember { mutableIntStateOf(target.length) }
-    LaunchedEffect(target) {
-        if (shownLength > target.length) shownLength = target.length
-        while (shownLength < target.length) {
-            withFrameNanos { }
-            shownLength = chatNextRevealLength(shownLength, target.length)
-        }
-    }
-    return if (shownLength >= target.length) target else target.substring(0, shownLength)
-}
-
-internal fun chatNextRevealLength(shown: Int, target: Int): Int {
-    val backlog = target - shown
-    if (backlog <= 0) return target
-    return (shown + maxOf(1, ceil(backlog * CHAT_REVEAL_RATE).toInt())).coerceAtMost(target)
 }
 
 /** Tail needed for the anchor to reach the top of the clear area, or null while the anchor is off screen. */
@@ -2293,18 +2300,19 @@ private fun hasToolActivity(content: String): Boolean {
         "sensor_snapshot" in lower
 }
 
+/** The app's message box, the same on the chat page, in a project and in the library. */
 @Composable
-private fun ChatComposer(
+internal fun ChatComposer(
     modifier: Modifier = Modifier,
     input: String,
-    attachments: List<ChatAttachment>,
-    statusText: String,
-    isSending: Boolean,
-    isListening: Boolean,
+    attachments: List<ChatAttachment> = emptyList(),
+    statusText: String = "",
+    isSending: Boolean = false,
+    isListening: Boolean = false,
     onInputChange: (String) -> Unit,
-    contextOpen: Boolean,
+    contextOpen: Boolean = false,
     onOpenContext: () -> Unit,
-    onRemoveAttachment: (String) -> Unit,
+    onRemoveAttachment: (String) -> Unit = {},
     onMic: () -> Unit,
     voice: VoiceBarUi? = null,
     voiceLevel: () -> Float = { 0f },
@@ -2313,7 +2321,7 @@ private fun ChatComposer(
     onVoiceSend: () -> Unit = {},
     onLive: () -> Unit = {},
     onSend: () -> Unit,
-    onStop: () -> Unit,
+    onStop: () -> Unit = {},
     mentionCandidates: List<AgentProfile> = emptyList(),
     optionBadges: List<String> = emptyList(),
 ) {

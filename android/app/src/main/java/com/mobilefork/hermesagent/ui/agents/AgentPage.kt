@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +64,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellTabContent
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -129,11 +130,13 @@ internal fun AgentPage(
             }
             AgentPageBar(selected = tab, onSelect = onTabChange, modifier = Modifier.padding(horizontal = ShellPageMargin, vertical = 10.dp))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
+                ShellTabContent(selectedIndex = tab.ordinal, modifier = Modifier.fillMaxSize()) { shownTab ->
+                when (AgentPageTab.entries[shownTab]) {
                     AgentPageTab.Approvals -> AgentApprovalsTab()
                     AgentPageTab.Browser -> AgentBrowserTab(agent = agent, onTakeControl = onTakeBrowserControl)
                     AgentPageTab.Automations -> AgentAutomationsTab()
                     AgentPageTab.Setup -> AgentSetupTab(agent = agent, viewModel = viewModel, onOpenModels = onOpenModels)
+                }
                 }
             }
         }
