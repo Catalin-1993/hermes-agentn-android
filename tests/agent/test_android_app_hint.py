@@ -48,3 +48,11 @@ def test_the_android_hint_lets_the_agent_react_with_an_emoji(monkeypatch):
     monkeypatch.setenv("HERMES_ANDROID_BOOTSTRAP", "1")
     hint = _platform_hint(_agent("api_server"))
     assert "[react:" in hint and "rarely" in hint
+
+
+def test_the_android_hint_offers_native_components_and_only_real_pictures(monkeypatch):
+    monkeypatch.setenv("HERMES_ANDROID_BOOTSTRAP", "1")
+    hint = _platform_hint(_agent("api_server"))
+    # The app draws ```ui blocks with its own components; a picture address must come from a tool or
+    # the person, because an invented one shows a broken frame.
+    assert "```ui" in hint and "never invented" in hint

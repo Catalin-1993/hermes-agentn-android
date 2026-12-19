@@ -64,8 +64,11 @@ internal fun RichBlockCard(
     val chart = remember(block.code, block.language, block.closed) {
         if (block.closed && block.language == RichLanguage.Chart) parseChartSpec(block.code) else null
     }
-    val cannotDraw = renderFailed || chart is ChartParse.Refused
-    val drawsInFrame = block.closed && block.language != RichLanguage.Chart
+    val ui = remember(block.code, block.language, block.closed) {
+        if (block.closed && block.language == RichLanguage.Ui) parseUiSpec(block.code) else null
+    }
+    val cannotDraw = renderFailed || chart is ChartParse.Refused || ui is UiParse.Refused
+    val drawsInFrame = block.closed && block.language != RichLanguage.Chart && block.language != RichLanguage.Ui
 
     Surface(
         modifier = modifier
@@ -77,7 +80,12 @@ internal fun RichBlockCard(
         shape = RichCardShape,
     ) {
         Column(
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp),
+            // A ```ui block is a small page of its own, so it gets a little more room to breathe.
+            modifier = if (block.language == RichLanguage.Ui) {
+                Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp)
+            } else {
+                Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
+            },
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when {
@@ -93,6 +101,7 @@ internal fun RichBlockCard(
                     RichCodeView(block.code)
                 }
                 chart is ChartParse.Ok -> RichChart(chart.spec)
+                ui is UiParse.Ok -> RichUi(ui.document, onSendPrompt = onSendPrompt)
                 drawsInFrame -> RichWidgetFrame(
                     language = block.language,
                     code = block.code,

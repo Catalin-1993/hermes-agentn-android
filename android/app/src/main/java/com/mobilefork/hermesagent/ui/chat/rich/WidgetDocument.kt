@@ -10,6 +10,8 @@ internal data class WidgetTheme(
     val card: String,
     val well: String,
     val wellBorder: String,
+    val success: String = "#34C759",
+    val danger: String = "#FF453A",
 )
 
 /** Where a widget's libraries may come from. Same list as the desktop app; everything else is refused. */
@@ -63,8 +65,53 @@ internal object WidgetDocument {
             "html,body{margin:0;padding:0;background:transparent;color:var(--foreground);" +
             "font-family:system-ui,-apple-system,Roboto,sans-serif;font-size:14px;line-height:1.4;" +
             "overflow-wrap:anywhere}" +
-            "img,svg,canvas,video{max-width:100%}</style>"
+            "img,svg,canvas,video{max-width:100%}" +
+            ":root{--success:${theme.success};--danger:${theme.danger};--warning:#FF9F0A}" +
+            WIDGET_BASE_CSS + "</style>"
     }
+
+    /**
+     * Quiet defaults for what a widget is built from, so a calculator or a small page looks finished
+     * without styling every control. Low specificity: a widget's own CSS, written after, always wins.
+     */
+    private val WIDGET_BASE_CSS = listOf(
+        ":where(h1,h2,h3,h4){margin:0 0 .45em;line-height:1.25;font-weight:600;letter-spacing:-.01em}",
+        ":where(h1){font-size:22px}:where(h2){font-size:18px}:where(h3){font-size:16px}:where(h4){font-size:14px}",
+        ":where(p){margin:0 0 .6em}:where(small){color:var(--muted-foreground)}",
+        ":where(a){color:var(--accent);text-decoration:none}",
+        ":where(hr){border:0;border-top:1px solid var(--border);margin:14px 0}",
+        ":where(button,.btn){font:inherit;font-size:14px;font-weight:600;color:var(--foreground);" +
+            "background:var(--well);border:1px solid var(--well-border);border-radius:999px;padding:10px 16px;" +
+            "cursor:pointer;transition:transform .12s ease,background-color .12s ease;-webkit-tap-highlight-color:transparent}",
+        ":where(button:active,.btn:active){transform:scale(.97)}",
+        ":where(button:disabled){opacity:.45}",
+        ":where(.btn-primary,button.primary){background:var(--foreground);color:var(--card);border-color:transparent}",
+        ":where(input:not([type]),input[type=text],input[type=number],input[type=email],input[type=search],input[type=date]," +
+            "select,textarea){font:inherit;color:var(--foreground);background:var(--well);border:1px solid var(--well-border);" +
+            "border-radius:12px;padding:10px 12px;width:100%;outline:none}",
+        ":where(input,select,textarea):focus{border-color:var(--accent)}",
+        ":where(label){display:block;font-size:13px;color:var(--muted-foreground);margin:0 0 6px}",
+        ":where(input[type=range]){-webkit-appearance:none;appearance:none;width:100%;height:6px;" +
+            "border-radius:999px;background:var(--well-border);outline:none;margin:14px 0;border:0;padding:0}",
+        "input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;" +
+            "background:var(--card);border:2px solid var(--foreground);box-shadow:0 2px 8px rgba(0,0,0,.28)}",
+        ":where(input[type=checkbox],input[type=radio]){accent-color:var(--foreground);width:20px;height:20px}",
+        ":where(progress){width:100%;height:8px;accent-color:var(--accent)}",
+        ":where(table){width:100%;border-collapse:collapse;font-size:13px}",
+        ":where(th){text-align:left;font-weight:600;color:var(--muted-foreground);padding:8px 6px;border-bottom:1px solid var(--border)}",
+        ":where(td){padding:9px 6px;border-bottom:1px solid var(--well-border)}",
+        ":where(tr:last-child td){border-bottom:0}",
+        ":where(.card){background:var(--well);border:1px solid var(--well-border);border-radius:18px;padding:14px}",
+        ":where(.grid){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}",
+        ":where(.row){display:flex;align-items:center;gap:10px}",
+        ":where(.stack){display:flex;flex-direction:column;gap:10px}",
+        ":where(.spread){display:flex;align-items:center;justify-content:space-between;gap:10px}",
+        ":where(.chip){display:inline-block;padding:5px 12px;border-radius:999px;background:var(--well);" +
+            "border:1px solid var(--well-border);font-size:13px}",
+        ":where(.muted){color:var(--muted-foreground)}:where(.label){font-size:12px;color:var(--muted-foreground)}",
+        ":where(.big){font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1}",
+        ":where(.good){color:var(--success)}:where(.bad){color:var(--danger)}",
+    ).joinToString("")
 
     /** Runs after the markup: tells the app its height and gives the widget its one voice. */
     private val chrome = """
@@ -102,10 +149,14 @@ internal object WidgetDocument {
     /** Asks the bridge to fall back to the source when the library cannot load or the source is wrong. */
     fun forMermaid(code: String, theme: WidgetTheme, allowedHosts: Set<String>): String {
         val source = code.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        val config = """{startOnLoad:false,securityLevel:'strict',theme:'base',themeVariables:{
+        val config = """{startOnLoad:false,securityLevel:'strict',theme:'base',
+            flowchart:{curve:'basis',padding:14,nodeSpacing:34,rankSpacing:42,useMaxWidth:true},
+            sequence:{useMaxWidth:true,mirrorActors:false},themeVariables:{
             primaryColor:'${theme.well}',primaryBorderColor:'${theme.accent}',primaryTextColor:'${theme.foreground}',
             secondaryColor:'${theme.card}',tertiaryColor:'${theme.card}',lineColor:'${theme.mutedForeground}',
             textColor:'${theme.foreground}',mainBkg:'${theme.well}',nodeBorder:'${theme.accent}',
+            clusterBkg:'${theme.card}',clusterBorder:'${theme.wellBorder}',edgeLabelBackground:'${theme.card}',
+            actorBkg:'${theme.well}',actorBorder:'${theme.accent}',noteBkgColor:'${theme.well}',noteBorderColor:'${theme.wellBorder}',
             fontFamily:'system-ui,Roboto,sans-serif',fontSize:'14px'}}"""
             .replace("\n", "")
             .replace(Regex("\\s{2,}"), "")
@@ -114,7 +165,9 @@ internal object WidgetDocument {
             "<script>window.mermaid&&(mermaid.initialize($config)," +
             "mermaid.run({nodes:[document.getElementById('d')]}).catch(function(){$failed}))</script>"
         return prelude(theme, allowedHosts) +
-            "<style>#d{display:flex;justify-content:center}#d svg{height:auto}</style>" +
+            "<style>#d{display:flex;justify-content:center;padding:4px 0}#d svg{height:auto;max-width:100%}" +
+            "#d .node rect,#d .node polygon,#d .actor{rx:10px;ry:10px;stroke-width:1.2px}" +
+            "#d .edgePath path,#d .flowchart-link{stroke-width:1.4px}#d .label{font-weight:500}</style>" +
             "<div id=\"d\">$source</div>" + script + chrome
     }
 

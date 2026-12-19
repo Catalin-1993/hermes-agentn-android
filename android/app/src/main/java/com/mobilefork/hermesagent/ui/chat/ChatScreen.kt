@@ -13,8 +13,11 @@ import androidx.compose.ui.layout.positionInRoot
 import com.mobilefork.hermesagent.ui.theme.HermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.backdropColorAt
 import com.mobilefork.hermesagent.ui.chat.rich.RichBlockCard
+import com.mobilefork.hermesagent.ui.chat.rich.RichImageGroup
+import com.mobilefork.hermesagent.ui.chat.rich.RichTableCard
 import com.mobilefork.hermesagent.ui.chat.rich.RichSegment
 import com.mobilefork.hermesagent.ui.chat.rich.parseRichSegments
+import com.mobilefork.hermesagent.ui.chat.rich.speakableReplyText
 import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
 import kotlin.math.pow
 import android.text.format.DateUtils
@@ -724,7 +727,7 @@ fun ChatScreen(
                 { viewModel.branchConversation(uiState.activeConversationId, message.id, branchTitle) }
             } else null,
             sources = if (isReply) { { sourcesOfId = message.id } } else null,
-            speak = if (isReply) { { speak(textWithoutRichBlocks(message.content)) } } else null,
+            speak = if (isReply) { { speak(speakableReplyText(message.content)) } } else null,
             saveToLibrary = if (isReply && !play) {
                 {
                     viewModel.saveReplyToLibrary(message.id) { saved ->
@@ -1438,6 +1441,14 @@ private fun ChatBubble(
                             block = segment,
                             onSendPrompt = onSendPrompt,
                             onOpenActions = { actionsOpen = true },
+                            modifier = Modifier.widthIn(max = bubbleMaxWidth),
+                        )
+                        is RichSegment.Images -> RichImageGroup(
+                            images = segment.images,
+                            modifier = Modifier.widthIn(max = bubbleMaxWidth),
+                        )
+                        is RichSegment.Table -> RichTableCard(
+                            table = segment,
                             modifier = Modifier.widthIn(max = bubbleMaxWidth),
                         )
                         is RichSegment.Text -> Surface(

@@ -78,6 +78,8 @@ internal fun rememberWidgetTheme(): WidgetTheme {
             card = glass.bubbleAgent.toCssHex(),
             well = scheme.onSurface.copy(alpha = 0.05f).compositeOver(glass.bubbleAgent).toCssHex(),
             wellBorder = scheme.onSurface.copy(alpha = 0.09f).compositeOver(glass.bubbleAgent).toCssHex(),
+            success = glass.success.toCssHex(),
+            danger = scheme.error.toCssHex(),
         )
     }
 }
