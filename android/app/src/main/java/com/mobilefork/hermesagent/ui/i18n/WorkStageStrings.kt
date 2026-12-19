@@ -3,14 +3,11 @@ package com.mobilefork.hermesagent.ui.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * Words of the live work card under the agent's picture: the names of the newer steps (the app's own
- * Library and Calendar, the plan) and the card's header. Kept apart from [ShellStrings] and its extras,
- * which are at the JVM's limit of constructor parameters.
+ * Names of the newer work steps (the app's own Library and Calendar, the plan), as the work line and
+ * the steps sheet show them. Kept apart from [ShellStrings] and its extras, which are at the JVM's
+ * limit of constructor parameters.
  */
 data class WorkStageStrings(
-    val working: String = "Working",
-    val done: String = "Done",
-    val earlierSteps: (Int) -> String = { n -> if (n == 1) "1 earlier step" else "$n earlier steps" },
     val libraryRead: String = "Reading the Library",
     val libraryCreate: String = "Creating a page in the Library",
     val libraryUpdate: String = "Updating a Library page",
@@ -31,9 +28,6 @@ data class WorkStageStrings(
 private val englishWorkStages = WorkStageStrings()
 
 private val romanianWorkStages = WorkStageStrings(
-    working = "Lucrează",
-    done = "Gata",
-    earlierSteps = { n -> if (n == 1) "1 pas anterior" else "$n pași anteriori" },
     libraryRead = "Citește Librăria",
     libraryCreate = "Creează o pagină în Librărie",
     libraryUpdate = "Actualizează o pagină din Librărie",
@@ -52,9 +46,6 @@ private val romanianWorkStages = WorkStageStrings(
 )
 
 private val germanWorkStages = WorkStageStrings(
-    working = "Arbeitet",
-    done = "Fertig",
-    earlierSteps = { n -> if (n == 1) "1 früherer Schritt" else "$n frühere Schritte" },
     libraryRead = "Liest die Bibliothek",
     libraryCreate = "Erstellt eine Seite in der Bibliothek",
     libraryUpdate = "Aktualisiert eine Bibliotheksseite",

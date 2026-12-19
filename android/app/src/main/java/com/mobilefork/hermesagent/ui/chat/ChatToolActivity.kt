@@ -34,7 +34,8 @@ internal fun appendOwnedToolActivity(
 
 internal fun HermesToolActivity.toTimelineEvent(): NativeAgentEvent = NativeAgentEvent(
     type = if (phase == HermesToolPhase.RUNNING) AgentEventType.ToolCall else AgentEventType.ToolResult,
-    title = tool,
+    // A failed call keeps that in its title, so the steps list can show it however the result reads.
+    title = if (phase == HermesToolPhase.FAILED) tool + FAILED_STEP_SUFFIX else tool,
     content = detail,
 )
 

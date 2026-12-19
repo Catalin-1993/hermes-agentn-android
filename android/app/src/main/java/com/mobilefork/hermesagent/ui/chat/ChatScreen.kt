@@ -254,6 +254,30 @@ fun ChatScreen(
     val workSteps = remember(uiState.messages, participants.isGroup) {
         if (participants.isGroup) emptyList() else workStepsOfLastTurn(uiState.messages)
     }
+    // Each reply's steps, for the work line on it; the reply being written is the live one.
+    val workStepsByReply = remember(uiState.messages, participants.isGroup) {
+        if (participants.isGroup) emptyMap() else workStepsByReply(uiState.messages)
+    }
+    val liveReplyId = remember(uiState.messages, uiState.isSending, participants.isGroup) {
+        if (!uiState.isSending || participants.isGroup) {
+            null
+        } else {
+            val turnStart = uiState.messages.indexOfLast { it.role == "user" } + 1
+            uiState.messages.drop(turnStart).lastOrNull { it.eventType == AgentEventType.FinalAnswer }?.id
+        }
+    }
+    var stepsSheetReplyId by rememberSaveable(uiState.activeConversationId) { mutableStateOf<String?>(null) }
+    stepsSheetReplyId?.let { replyId ->
+        val steps = workStepsByReply[replyId]
+        if (!steps.isNullOrEmpty()) {
+            WorkStepsSheet(
+                steps = steps,
+                live = replyId == liveReplyId,
+                elapsed = formatGenerationElapsed(generationElapsedSeconds),
+                onDismiss = { stepsSheetReplyId = null },
+            )
+        }
+    }
     // What the agent is doing, for the avatar: waiting, thinking, using a tool, or writing the reply.
     val presence = remember(uiState.isSending, uiState.messages, workSteps) {
         presenceOf(
@@ -897,6 +921,14 @@ fun ChatScreen(
                                             keywordHighlightingEnabled = keywordHighlightingEnabled,
                                             onSendPrompt = viewModel::sendQuickPrompt,
                                             actions = actionsFor(message),
+                                            workTrail = message.takeIf { it.role != "user" }?.let { reply ->
+                                                val steps = workStepsByReply[reply.id].orEmpty()
+                                                val live = reply.id == liveReplyId
+                                                if (steps.isEmpty() && !live) null else WorkTrail(reply.id, steps, live) {
+                                                    dismissKeyboard()
+                                                    stepsSheetReplyId = reply.id
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -969,10 +1001,7 @@ fun ChatScreen(
                     }
                     ChatWorkIndicator(
                         isSending = uiState.isSending,
-                        elapsed = formatGenerationElapsed(generationElapsedSeconds),
-                        steps = workSteps,
                         speaker = activeSpeaker,
-                        turnKey = lastUserMessageId.orEmpty(),
                     )
                 }
                 ChatComposer(
@@ -1381,6 +1410,8 @@ private fun ChatBubble(
     keywordHighlightingEnabled: Boolean,
     onSendPrompt: (String) -> Unit,
     actions: MessageActions,
+    /** The steps that led to this reply, for its work line; null when there were none. */
+    workTrail: WorkTrail? = null,
 ) {
     val isUser = message.role == "user"
     // A reply that was empty when it first showed is being written now, so its words come in one after
@@ -1435,6 +1466,10 @@ private fun ChatBubble(
                 },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (workTrail != null && message.content.isNotBlank()) {
+                    // Once the reply has words, the work that led to it sits above them as one quiet line.
+                    WorkTrailLine(trail = workTrail, modifier = Modifier.padding(start = 10.dp))
+                }
                 segments.forEachIndexed { index, segment ->
                     when (segment) {
                         is RichSegment.Block -> RichBlockCard(
@@ -1475,8 +1510,13 @@ private fun ChatBubble(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 if (segment.text.isBlank() && !isUser) {
-                                    // The reply has not started: three dots wave, as when someone is typing.
-                                    TypingDots(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp))
+                                    // The reply has not started: three dots wave, as when someone is typing,
+                                    // followed by the step the agent is on.
+                                    if (workTrail != null) {
+                                        WorkTrailLine(trail = workTrail)
+                                    } else {
+                                        TypingDots(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp))
+                                    }
                                 } else {
                                     HighlightedMessageText(
                                         text = segment.text.ifBlank { "…" },
