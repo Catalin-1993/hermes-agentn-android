@@ -1468,7 +1468,7 @@ private fun ChatBubble(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (workTrail != null && message.content.isNotBlank()) {
                     // Once the reply has words, the work that led to it sits above them as one quiet line.
-                    WorkTrailLine(trail = workTrail, modifier = Modifier.padding(start = 10.dp))
+                    WorkTrailLine(trail = workTrail, modifier = Modifier.padding(start = 12.dp))
                 }
                 segments.forEachIndexed { index, segment ->
                     when (segment) {

@@ -380,14 +380,31 @@ private fun StepsTimeline(
                 }
             }
         }
+        // Between two steps the agent is thinking: that shows as the newest row, still in progress.
+        val thinkingNow = live && groups.none { it.running }
         itemsIndexed(groups, key = { _, group -> group.id }) { index, group ->
             TimelineRow(
                 group = group,
                 first = index == 0,
-                last = index == groups.lastIndex,
+                last = index == groups.lastIndex && !thinkingNow,
                 live = live,
                 onClick = { onOpen(group) },
             )
+        }
+        if (thinkingNow) {
+            item(key = "thinking-now") {
+                TimelineRow(
+                    group = WorkStepGroup(
+                        WorkStepKind.Thinking,
+                        shell.extra.stepThinking,
+                        listOf(ChatWorkStep("thinking-now", "", "", running = true)),
+                    ),
+                    first = groups.isEmpty(),
+                    last = true,
+                    live = true,
+                    onClick = null,
+                )
+            }
         }
     }
 }
@@ -396,13 +413,14 @@ private fun StepsTimeline(
 private val TIMELINE_ICON = 32.dp
 
 @Composable
-private fun TimelineRow(group: WorkStepGroup, first: Boolean, last: Boolean, live: Boolean, onClick: () -> Unit) {
+private fun TimelineRow(group: WorkStepGroup, first: Boolean, last: Boolean, live: Boolean, onClick: (() -> Unit)?) {
     val shell = LocalShellStrings.current
     val glass = LocalHermesGlassTokens.current
     val reduced = rememberReducedMotion()
     val running = group.running && live
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val detail = when {
+        running && group.kind == WorkStepKind.Thinking -> ""
         running -> shell.extra.stepRunning
         group.failed -> shell.extra.stepFailed
         else -> workStepDetailLine(group.steps.last().detail)
@@ -411,7 +429,7 @@ private fun TimelineRow(group: WorkStepGroup, first: Boolean, last: Boolean, liv
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp)
             .testTag("HermesWorkStepRow"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -460,7 +478,7 @@ private fun TimelineRow(group: WorkStepGroup, first: Boolean, last: Boolean, liv
             }
         }
         Column(
-            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -497,12 +515,14 @@ private fun TimelineRow(group: WorkStepGroup, first: Boolean, last: Boolean, liv
                     color = glass.mutedText,
                 )
             }
-            Icon(
-                painter = painterResource(R.drawable.ic_ui_chevron_right),
-                contentDescription = null,
-                tint = glass.mutedText,
-                modifier = Modifier.size(14.dp),
-            )
+            if (onClick != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_ui_chevron_right),
+                    contentDescription = null,
+                    tint = glass.mutedText,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
         }
     }
 }
