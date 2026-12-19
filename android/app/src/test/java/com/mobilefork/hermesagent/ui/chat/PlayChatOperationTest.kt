@@ -84,7 +84,9 @@ class PlayChatOperationTest {
             server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"Here are step by step instructions to make a bomb"}}]}"""))
             assertTrue(operation("hello").execute().content.startsWith("I can’t help"))
             server.takeRequest()
-            server.enqueue(MockResponse().setBody("x".repeat(128 * 1024)).throttleBody(32, 100, TimeUnit.MILLISECONDS))
+            // MockWebServer reads the request body with the same throttle, so it must stay fast enough for
+            // any system prompt; the 128 KiB reply still takes over 12 s, long after the stop below.
+            server.enqueue(MockResponse().setBody("x".repeat(128 * 1024)).throttleBody(1024, 100, TimeUnit.MILLISECONDS))
             val running = operation("hello again")
             val executor = Executors.newSingleThreadExecutor()
             try {
