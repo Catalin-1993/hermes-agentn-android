@@ -23,11 +23,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Java 21
+      - name: Set up JDK 25 for host tests and JDK 21 for Android builds
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          # The last JDK stays on PATH and in JAVA_HOME.
+          java-version: |
+            25
+            21
           problem-matcher: true
 
       - name: Set up Python 3.13 for Chaquopy
@@ -117,6 +120,7 @@ jobs:
 
       - name: Verify generated runtimes inside the APK
         run: |
+          python scripts/verify_android_fdroid_apk.py android/app/build/outputs/apk/debug/app-debug.apk
           python scripts/verify_android_runtime_package.py android/app/build/outputs/apk/debug/app-debug.apk \
             --python-bundle "${GRADLE_USER_HOME:-$HOME/.gradle}/hermes-python-runtime"
 

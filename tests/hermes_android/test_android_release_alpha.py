@@ -63,6 +63,42 @@ def test_android_release_identity_matches_fdroid_metadata_and_rejects_a_wrong_ta
         identity_module.validate_release_identity(REPO_ROOT, f"v{major}.{minor}.{patch + 1}")
 
 
+@pytest.mark.parametrize(
+    ("version", "code", "profile"),
+    [
+        ("0.13.163", 146390, "headed-avd-perfetto"),
+        ("0.13.164", 146490, "full-fdroid-corrective-no-device"),
+        ("0.13.164-rc1", 146431, "headed-avd-perfetto"),
+        ("0.13.165", 146590, "headed-avd-perfetto"),
+    ],
+)
+def test_android_release_validation_profile_is_bound_to_exact_version(tmp_path, version, code, profile):
+    fdroid = tmp_path / "fdroid"
+    fdroid.mkdir()
+    (fdroid / "com.mobilefork.hermesagent.version").write_text(
+        f"versionName={version}\nversionCode={code}\n",
+        encoding="utf-8",
+    )
+    metadata = fdroid / "com.mobilefork.hermesagent.yml.template"
+    metadata.write_text(f"CurrentVersion: {version}\nCurrentVersionCode: {code}\n", encoding="utf-8")
+    argv = [
+        sys.executable, str(REPO_ROOT / "scripts/check_android_release_identity.py"),
+        "--repo-root", str(tmp_path), "--tag", f"v{version}", "--include-validation-profile",
+    ]
+    result = subprocess.run(argv, capture_output=True, text=True, check=True)
+    assert result.stdout.splitlines() == [
+        f"versionName={version}",
+        f"versionCode={code}",
+        f"validationProfile={profile}",
+    ]
+
+    metadata.write_text(f"CurrentVersion: {version}\nCurrentVersionCode: {code + 1}\n", encoding="utf-8")
+    rejected = subprocess.run(argv, capture_output=True, text=True)
+    assert rejected.returncode != 0
+    assert "Android versionCode mismatch" in rejected.stderr
+    assert "validationProfile" not in rejected.stdout
+
+
 def _assert_external_actions_are_commit_pinned(workflow: str) -> None:
     action_refs = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", workflow, flags=re.MULTILINE)
     assert action_refs
@@ -194,6 +230,36 @@ def test_android_push_workflow_uses_node24_ready_action_versions():
     assert 'python -m venv .venv' in workflow
     assert 'bash scripts/run_tests.sh' in workflow
     assert 'python -m pytest' not in workflow
+
+
+def test_unit_workflows_install_the_test_jdk_without_switching_the_build_jdk():
+    workflows = REPO_ROOT / ".github/workflows"
+    gradle = (REPO_ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+    (test_jdk,) = re.findall(r"JavaLanguageVersion\.of\((\d+)\)", gradle)
+    props = (REPO_ROOT / "android/gradle.properties").read_text(encoding="utf-8")
+    (homes,) = re.findall(r"^org\.gradle\.java\.installations\.fromEnv=(.+)$", props, re.M)
+    assert f"JAVA_HOME_{test_jdk}_X64" in homes.split(",")
+
+    def installed_jdks(name):
+        config = yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
+        (setup,) = [
+            step for job in config["jobs"].values() for step in job["steps"]
+            if step.get("uses", "").startswith("actions/setup-java@")
+        ]
+        return setup["with"]["java-version"].split()
+
+    # The signed candidate task is packaging-only. Host tests need the same
+    # default JDK plus a separate runtime capable of loading the AAR.
+    (build_jdk,) = installed_jdks("android-device-candidate.yml")
+    unit_workflows = {
+        path.name for path in workflows.glob("android*.yml")
+        if ":app:testDebugUnitTest" in path.read_text(encoding="utf-8")
+    }
+    assert {"android.yml", "android-release.yml"} <= unit_workflows
+    for workflow in unit_workflows:
+        versions = installed_jdks(workflow)
+        assert test_jdk in versions[:-1], workflow
+        assert versions[-1] == build_jdk, workflow
 
 
 def test_android_push_workflow_compiles_android_test_sources():

@@ -302,6 +302,25 @@ Normal and F-Droid builds use the exact `liteRtLmStableVersion` declared in
 `app/build.gradle.kts`. The live CI guard compares that pin with Google Maven
 and rejects stale or dynamic release dependencies.
 
+Hermes hands local model files to LiteRT-LM. It does not request assets from
+the Play Store. LiteRT-LM 0.20.1 also brings in the Apache-2.0 LiteRT API
+2.4.1, which includes an optional `AiPackModelProvider` and depends on
+[Play AI Delivery](https://dl.google.com/dl/android/maven2/com/google/android/play/ai-delivery/0.1.1-alpha01/ai-delivery-0.1.1-alpha01.pom).
+The app excludes that Play dependency and removes only the unused adapter and
+its nested classes from the API AAR during the build. The original Maven cache,
+local APIs, native libraries and notices are preserved.
+
+When updating LiteRT, review that transform and the resolved Full runtime graph.
+Removing a dependency alone can leave Play references in DEX. CI checks type
+descriptors in every application DEX before upload, before signing and on the
+final universal APK. This targeted regression check is **not** a substitute
+for running F-Droid's current scanner against the distributed binary:
+
+```sh
+python scripts/verify_android_fdroid_apk.py "$apk"
+fdroid scanner --verbose --exit-code --refresh "$apk"
+```
+
 Google does not currently publish an Android nightly Maven coordinate. To test
 a newly published exact preview version without changing the release default:
 
@@ -318,6 +337,15 @@ To test an Android AAR built locally from LiteRT-LM `main`:
 
 The version override must be one exact version. `latest.release`, `+`, and
 other moving dependency selectors are rejected for the release contract.
+
+## Host test JVM
+
+The LiteRT-LM 0.20.1 AAR includes Java 25 class files (major version 69).
+Use JDK 21 for Gradle and Android builds. For `:app:testDebugUnitTest`, also
+install JDK 25 in a Gradle-detectable location, or set `JAVA_HOME_25_X64`
+(`JAVA_HOME_25_ARM64` on ARM64) to its directory. Only the host test process
+uses that toolchain. Android bytecode still targets Java 17; an APK-only
+build, including the F-Droid recipe, does not need the test JDK.
 
 ## Building on Windows
 
