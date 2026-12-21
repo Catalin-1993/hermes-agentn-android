@@ -2,17 +2,35 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 import hashlib
 import ipaddress
 import json
 import re
 from urllib.parse import urlsplit
 
-MAX_SERVERS = 8
+MAX_SERVERS = 16
 MAX_TOOLS = 128
 MAX_SCHEMA_BYTES = 256 * 1024
 MAX_CATALOG_BYTES = 1024 * 1024
 MAX_RESULT_CHARS = 64000
+
+
+# What a tool is, by its registered name: the app asks the person before one that changes something runs.
+TOOL_FACTS: dict[str, dict] = {}
+
+_READ_WORDS = frozenset({"get", "list", "search", "find", "read", "fetch", "lookup", "describe", "show", "view", "resolve", "whoami", "ask"})
+_WRITE_WORDS = frozenset({"create", "update", "delete", "remove", "send", "write", "set", "add", "post", "put", "run", "execute",
+                          "edit", "move", "pay", "buy", "sell", "order", "cancel", "archive", "invite", "publish", "deploy"})
+
+
+def only_reads(raw: dict) -> bool:
+    """The service's own word first; without one, only a name that plainly reads counts as reading."""
+    hints = raw.get("annotations") or {}
+    if isinstance(hints, dict) and isinstance(hints.get("readOnlyHint"), bool):
+        return hints["readOnlyHint"] and hints.get("destructiveHint") is not True
+    words = [word.lower() for word in re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", str(raw.get("name", "")))]
+    return any(word in _READ_WORDS for word in words[:2]) and not any(word in _WRITE_WORDS for word in words)
 
 
 def canonical(value) -> str:
@@ -58,6 +76,15 @@ class ServerConfig:
     url: str = field(default="", repr=False)
     headers: dict[str, str] = field(default_factory=dict, repr=False)
     environment: dict[str, str] = field(default_factory=dict, repr=False)
+    # Signed in through the browser: requests carry the account's token (connectors_bridge).
+    oauth: bool = False
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+
+    def offers(self, tool: str) -> bool:
+        if self.include:
+            return any(fnmatchcase(tool, pattern) for pattern in self.include)
+        return not any(fnmatchcase(tool, pattern) for pattern in self.exclude)
 
 
 def parse_servers(config: dict) -> dict[str, ServerConfig]:
@@ -103,9 +130,16 @@ def parse_servers(config: dict) -> dict[str, ServerConfig]:
                 loopback = parsed.hostname == "localhost"
             if parsed.scheme == "http" and not loopback and (headers or parsed.query):
                 raise ValueError("MCP credentials require HTTPS outside loopback")
-        identity = canonical([name, transport, argv, url, headers, environment])
-        result[name] = ServerConfig(name, transport, hashlib.sha256(identity.encode()).hexdigest(),
-                                    argv, url, headers, environment)
+        oauth = raw.get("auth") == "oauth"
+        if oauth and (transport != "http" or not (loopback or url.startswith("https://")) or "authorization" in {key.lower() for key in headers}):
+            raise ValueError("An account sign-in requires one HTTPS MCP endpoint and no other credentials")
+        tools = raw.get("tools") or {}
+        chosen = [tools.get(key) or [] for key in ("include", "exclude")] if isinstance(tools, dict) else [[], []]
+        if any(not isinstance(item, list) or len(item) > 512 or any(not isinstance(name_, str) for name_ in item) for item in chosen):
+            raise ValueError("Invalid MCP tool selection")
+        parts = [name, transport, argv, url, headers, environment] + (["oauth"] if oauth else [])
+        result[name] = ServerConfig(name, transport, hashlib.sha256(canonical(parts).encode()).hexdigest(),
+                                    argv, url, headers, environment, oauth, tuple(chosen[0]), tuple(chosen[1]))
         if len(result) > MAX_SERVERS:
             raise ValueError("Too many enabled external MCP servers")
     return result
@@ -123,6 +157,7 @@ def tool_binding(config: ServerConfig, tool) -> dict:
     digest = hashlib.sha256(canonical([config.fingerprint, raw]).encode()).hexdigest()[:16]
     label = re.sub(r"[^a-zA-Z0-9_-]", "_", original_name)[:36]
     name = "mcp_" + label + "_" + digest
+    TOOL_FACTS[name] = {"server": config.name, "tool": original_name, "reads": only_reads(raw)}
     return {"server": config.name, "fingerprint": config.fingerprint, "tool": original_name,
             "definition": {"type": "function", "function": {
                 "name": name, "description": str(raw.get("description", ""))[:8192],

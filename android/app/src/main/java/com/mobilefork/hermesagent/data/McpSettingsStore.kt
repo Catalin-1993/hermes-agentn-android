@@ -152,6 +152,49 @@ class McpSettingsStore(context: Context) {
         return load()
     }
 
+    // ---- The Marketplace's connectors: entries of this configuration marked as its own.
+
+    /** Those set up here, and whether each is on. */
+    fun connectors(): Map<String, Boolean> {
+        val servers = runCatching { JSONObject(readConfigText()).optJSONObject("mcpServers") }.getOrNull() ?: return emptyMap()
+        return servers.keys().asSequence().mapNotNull { key -> servers.optJSONObject(key)?.takeIf { it.optBoolean(MARKETPLACE) }?.let { key to it.optBoolean("enabled", true) } }.toMap()
+    }
+
+    /**
+     * Connecting a service is the person's word for that service only. Servers written into the advanced
+     * configuration while external ones were switched off stay off.
+     */
+    fun allowConnectors() {
+        if (externalMcpAllowed()) return
+        editServers { servers ->
+            servers.keys().asSequence().toList().mapNotNull(servers::optJSONObject)
+                .filter { !it.optBoolean(MARKETPLACE) && it.optString("transport") != "native" }
+                .forEach { it.put("enabled", false) }
+        }
+        saveExternalMcpEnabled(true)
+    }
+
+    fun saveConnector(connector: Connector, on: Boolean) = editServers { servers ->
+        val tools = JSONObject()
+        if (connector.include.isNotEmpty()) tools.put("include", JSONArray(connector.include))
+        if (connector.exclude.isNotEmpty()) tools.put("exclude", JSONArray(connector.exclude))
+        servers.put(
+            connector.id,
+            JSONObject().put("transport", "streamable_http").put("url", connector.url).put("enabled", on).put("autoStart", true)
+                .put("description", connector.label).put(MARKETPLACE, true).put("tools", tools)
+                .apply { if (connector.account) put("auth", "oauth") },
+        )
+    }
+
+    fun removeConnector(id: String) = editServers { servers -> if (servers.optJSONObject(id)?.optBoolean(MARKETPLACE) == true) servers.remove(id) }
+
+    private fun editServers(edit: (JSONObject) -> Unit) {
+        // A configuration that cannot be read is the person's own text: it is not replaced.
+        val config = JSONObject(readConfigText())
+        edit(config.optJSONObject("mcpServers") ?: JSONObject().also { config.put("mcpServers", it) })
+        writeConfigText(config.toString(2))
+    }
+
     fun saveMode(mode: McpConfigurationMode): McpSettings {
         val status = when (mode) {
             McpConfigurationMode.SIMPLE -> McpSettingsMessages.SIMPLE_READY
@@ -516,6 +559,7 @@ class McpSettingsStore(context: Context) {
     }
 
     companion object {
+        private const val MARKETPLACE = "marketplace"
         private const val PREFS_NAME = "hermes_android_mcp_settings"
         private const val CONFIG_FILE_RELATIVE_PATH = "hermes-home/mcp/mcp_config.json"
         private const val KEY_MODE = "mode"

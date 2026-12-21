@@ -117,6 +117,18 @@
                     android:host="auth"
                     android:pathPrefix="/callback" />
             </intent-filter>
+            <!-- Only brings the app back from the browser; the sign-in's answer never travels this way. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="hermesagent"
+                    android:host="connectors"
+                    android:path="/done" />
+            </intent-filter>
         </activity>
 
         <activity

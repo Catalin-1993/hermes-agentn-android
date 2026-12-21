@@ -15,6 +15,8 @@ data class CapabilitySkill(
     val state: SkillState,
     /** Set for an official Hermes skill not installed yet. */
     val identifier: String = "",
+    /** Set for one installed from the community: the name it is removed by. */
+    val installedAs: String = "",
 )
 
 data class CapabilityPlugin(val key: String, val name: String, val description: String, val enabled: Boolean)
@@ -77,6 +79,7 @@ object CapabilitiesBridge {
                         else -> SkillState.Active
                     },
                     identifier = it.optString("identifier"),
+                    installedAs = it.optString("installed_as"),
                 )
             },
             plugins = json.optJSONArray("plugins").objects().map {

@@ -133,11 +133,30 @@ _CHANGE_RULES: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
 }
 
 
+_DESTRUCTIVE_WORDS = re.compile(r"delete|remove|archive|cancel|revoke|refund|purge|drop", re.IGNORECASE)
+
+
+def _connector(tool_name: str, args: dict[str, Any]) -> dict[str, Any] | None:
+    """A connected service: anything but reading touches the person's real account."""
+    from hermes_android.mcp_config import TOOL_FACTS
+
+    facts = TOOL_FACTS.get(tool_name)
+    if facts is None or facts["reads"]:
+        return None
+    from hermes_android.connectors_bridge import label_for
+
+    service = label_for(facts["server"])
+    action = re.sub(r"[_\-.]+", " ", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", facts["tool"])).strip().lower()
+    action = re.sub(rf"^{re.escape(facts['server'].lower())}\s+", "", action)
+    return {"kind": "delete" if _DESTRUCTIVE_WORDS.search(facts["tool"]) else "update", "title": f"{service}: {action}",
+            "target": service, "editable": [key for key, value in args.items() if isinstance(value, str)]}
+
+
 def proposal_for(tool_name: str, args: dict[str, Any] | None) -> dict[str, Any] | None:
     """What the card shows for a call that changes something, or ``None`` for one that only reads."""
     rule = _CHANGE_RULES.get(tool_name)
     arguments = dict(args or {})
-    proposal = rule(arguments) if rule else None
+    proposal = rule(arguments) if rule else _connector(tool_name, arguments)
     if proposal is None:
         return None
     shown = {key: value for key, value in arguments.items() if value not in (None, "", [], {})}

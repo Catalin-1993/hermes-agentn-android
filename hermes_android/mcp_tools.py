@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 
-from hermes_android.mcp_config import MAX_CATALOG_BYTES, MAX_RESULT_CHARS, canonical, validate_schema
+from hermes_android.mcp_config import MAX_CATALOG_BYTES, MAX_RESULT_CHARS, TOOL_FACTS, canonical, validate_schema
 
 _CONSTRUCTOR_TOOLS = ContextVar("android_owned_mcp_constructor_tools", default=None)
 
@@ -47,6 +47,8 @@ class AndroidMcpTools:
                 else:
                     # A v156/existing transcript had no external MCP prefix.
                     # Enabling MCP must not rewrite that conversation's prefix.
+                    if not has_history:
+                        await self.supervisor.revive(pause=60.0)
                     bindings = [] if has_history else copy.deepcopy(list(self.supervisor.catalog.values()))
                     payload = canonical({"schema": "android-mcp-session-tools-v1", "tools": bindings})
                     if len(payload.encode()) > MAX_CATALOG_BYTES:
@@ -70,6 +72,8 @@ class AndroidMcpTools:
         from tools.registry import registry
 
         name = binding["definition"]["function"]["name"]
+        # Kept from an earlier run of the app: until the service says otherwise, it asks first.
+        TOOL_FACTS.setdefault(name, {"server": binding["server"], "tool": binding["tool"], "reads": False})
         if name in self.registrations:
             if registry.get_entry(name) is not self.registrations[name]:
                 raise RuntimeError("Android MCP tool registration changed ownership")

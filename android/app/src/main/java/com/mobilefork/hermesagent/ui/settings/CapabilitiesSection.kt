@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mobilefork.hermesagent.data.CapabilitiesBridge
+import com.mobilefork.hermesagent.data.MarketBridge
 import com.mobilefork.hermesagent.data.CapabilitiesSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,6 +56,13 @@ class CapabilitiesViewModel(application: Application) : AndroidViewModel(applica
             val snapshot = withContext(Dispatchers.IO) { action(getApplication()) }
             apply(snapshot, busyKey = "")
         }
+    }
+
+    /** Read elsewhere: after a skill from the community was installed. */
+    fun show(snapshot: CapabilitiesSnapshot) = apply(snapshot, busyKey = "")
+
+    fun removeSkill(name: String) = change(name) { app ->
+        MarketBridge.removeSkill(app, name).getOrElse { CapabilitiesSnapshot(ok = false, error = it.message.orEmpty()) }
     }
 
     private fun apply(snapshot: CapabilitiesSnapshot, busyKey: String) {

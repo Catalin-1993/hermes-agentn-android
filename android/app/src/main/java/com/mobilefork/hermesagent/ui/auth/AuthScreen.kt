@@ -680,27 +680,31 @@ internal fun MarketAppIcon(
             }
         }
         if (connected) {
-            // Connected services carry a small check, like an installed app.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 5.dp, y = (-5).dp)
-                    .size(20.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(2.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_ui_check),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(11.dp),
-                )
-            }
+            MarketAppIconCheck(Modifier.align(Alignment.TopEnd))
         }
+    }
+}
+
+/** Connected services carry a small check, like an installed app. */
+@Composable
+internal fun MarketAppIconCheck(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .offset(x = 5.dp, y = (-5).dp)
+            .size(20.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(2.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ui_check),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(11.dp),
+        )
     }
 }
 

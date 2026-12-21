@@ -1,7 +1,9 @@
 """App-consent gate and attachment to the existing Android API-server owner."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from pathlib import Path
 
 
@@ -36,8 +38,19 @@ async def initialize_owned_mcp(adapter, hermes_home):
 
     supervisor = McpSupervisor(hermes_home)
     adapter._android_mcp = AndroidMcpTools(supervisor)
-    if external_mcp_allowed():
-        await supervisor.reload(read_mcp_configuration(hermes_home, auto_start_only=True), enabled=True)
+    if not external_mcp_allowed():
+        return
+
+    async def connect():
+        try:
+            await supervisor.reload(read_mcp_configuration(hermes_home, auto_start_only=True), enabled=True)
+        except Exception as error:  # noqa: BLE001
+            logging.getLogger(__name__).warning("Connectors were not started: %s", type(error).__name__)
+
+    # The chat never waits for, or fails with, somebody else's server. A new conversation does wait
+    # for its tools: the snapshot takes the same lock.
+    adapter._android_mcp_start = asyncio.create_task(connect(), name="android-mcp-start")
+    await asyncio.sleep(0)
 
 
 async def reload_owned_mcp(adapter, hermes_home):

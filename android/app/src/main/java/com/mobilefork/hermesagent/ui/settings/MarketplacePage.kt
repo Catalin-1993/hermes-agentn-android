@@ -84,11 +84,14 @@ import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AvatarPreset
+import com.mobilefork.hermesagent.data.FoundSkill
+import com.mobilefork.hermesagent.data.MarketBridge
 import com.mobilefork.hermesagent.data.SkillState
 import com.mobilefork.hermesagent.ui.agents.AgentsViewModel
 import com.mobilefork.hermesagent.ui.auth.ConnectorAppsGrid
 import com.mobilefork.hermesagent.ui.auth.MarketAppEntry
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.i18n.MarketWords
 import com.mobilefork.hermesagent.ui.shell.AppSection
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
@@ -102,7 +105,7 @@ import com.mobilefork.hermesagent.ui.theme.hermesGlass
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
 /** What the Marketplace shows: everything, or one shelf at full length ("See all" and the filter). */
-internal enum class MarketShelf { All, Agents, Apps, Skills, Plugins, Tools }
+internal enum class MarketShelf { All, Agents, Apps, Connectors, Skills, Plugins, Tools }
 
 /**
  * The Marketplace: where the agent gets new abilities. Ready-made agents to add, the apps (connectors)
@@ -116,13 +119,20 @@ internal fun MarketplacePage(
     advanced: @Composable () -> Unit = {},
     capabilities: CapabilitiesViewModel = viewModel(),
     agentsModel: AgentsViewModel = viewModel(),
+    marketModel: MarketViewModel = viewModel(),
 ) {
     val shell = LocalShellStrings.current
     val extra = shell.extra
     val glass = LocalHermesGlassTokens.current
     val state by capabilities.uiState.collectAsState()
     val agents by agentsModel.agents.collectAsState()
-    LaunchedEffect(Unit) { capabilities.refresh() }
+    val market by marketModel.state.collectAsState()
+    LaunchedEffect(Unit) {
+        capabilities.refresh()
+        marketModel.refresh()
+    }
+    var openConnector by rememberSaveable { mutableStateOf<String?>(null) }
+    var openFound by remember { mutableStateOf<FoundSkill?>(null) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var shelfName by rememberSaveable { mutableStateOf(MarketShelf.All.name) }
@@ -134,6 +144,9 @@ internal fun MarketplacePage(
 
     val lang = extra.mkLanguage
     val needle = query.trim()
+    val words = remember(lang) { MarketWords(lang) }
+    LaunchedEffect(needle) { marketModel.search(needle) }
+    val connectorItems = remember(market.connectors, needle) { market.connectors.inMarketOrder(needle) }
     val snapshot = state.snapshot
     val installedNames = remember(agents) { agents.map { it.name.trim().lowercase() }.toSet() }
 
@@ -147,7 +160,7 @@ internal fun MarketplacePage(
             .filter { needle.isEmpty() || it.name.contains(needle, true) || it.description.contains(needle, true) || it.category.contains(needle, true) }
             // What can be added comes first; what is already here follows.
             .sortedWith(compareBy({ it.state != SkillState.Available }, { it.name.lowercase() }))
-            .map { MarketItem.Skill(it.name, it.identifier, it.description, it.category, it.state) }
+            .map { MarketItem.Skill(it.name, it.identifier, it.description, it.category, it.state, it.installedAs) }
     }
     val pluginItems = remember(snapshot.plugins, needle) {
         snapshot.plugins
@@ -225,6 +238,22 @@ internal fun MarketplacePage(
                     )
                 }
             }
+            if (shows(MarketShelf.Connectors) && connectorItems.isNotEmpty()) {
+                item(key = "connectors") {
+                    MarketSectionHeader(
+                        title = words.connectors,
+                        seeAll = if (limit && connectorItems.size > 8) extra.mkSeeAll else null,
+                        onSeeAll = { shelfName = MarketShelf.Connectors.name },
+                        first = shelf == MarketShelf.Connectors,
+                    )
+                    ConnectorsGrid(if (limit) connectorItems.take(8) else connectorItems) { openConnector = it.id }
+                }
+            }
+            if (shelf == MarketShelf.Connectors && market.connectors.isEmpty()) {
+                item(key = "connectors-waiting") {
+                    Text(words.problem(MarketBridge.NOT_READY), Modifier.padding(top = 16.dp, start = 4.dp), style = MaterialTheme.typography.bodyLarge, color = glass.mutedText)
+                }
+            }
             if (state.error.isNotBlank() && !capabilitiesPending) {
                 item(key = "error") {
                     Text(
@@ -281,8 +310,44 @@ internal fun MarketplacePage(
                     }
                 }
             }
+            if (shows(MarketShelf.Skills) && MarketBridge.available) {
+                if (needle.length < 2) {
+                    if (shelf == MarketShelf.Skills) {
+                        item(key = "community-hint") {
+                            Text(words.communityHint, Modifier.padding(top = 16.dp, start = 4.dp), style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
+                        }
+                    }
+                } else if (market.searching || market.found.isNotEmpty() || market.searchProblem.isNotBlank()) {
+                    item(key = "community") {
+                        MarketSectionHeader(
+                            title = words.community,
+                            seeAll = if (limit && market.found.size > 4) extra.mkSeeAll else null,
+                            onSeeAll = { shelfName = MarketShelf.Skills.name },
+                        )
+                        ShellGroupCard(modifier = Modifier.testTag("HermesMarketCommunity")) {
+                            if (market.found.isEmpty()) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (market.searching) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text(
+                                        if (market.searching) extra.capLoading else words.problem(market.searchProblem),
+                                        style = MaterialTheme.typography.bodyMedium, color = glass.mutedText,
+                                    )
+                                }
+                            }
+                            (if (limit) market.found.take(4) else market.found).forEachIndexed { index, skill ->
+                                if (index > 0) ShellRowDivider(startInset = MarketRowDividerInset)
+                                FoundSkillRow(skill, words, extra.mkInstalled) { openFound = skill }
+                            }
+                        }
+                    }
+                }
+            }
             val nothing = needle.isNotEmpty() && agentItems.isEmpty() && skillItems.isEmpty() &&
-                pluginItems.isEmpty() && toolItems.isEmpty() && !capabilitiesPending
+                pluginItems.isEmpty() && toolItems.isEmpty() && !capabilitiesPending &&
+                connectorItems.isEmpty() && market.found.isEmpty() && !market.searching && market.searchProblem.isBlank()
             if (nothing) {
                 item(key = "nothing") {
                     Text(
@@ -338,13 +403,22 @@ internal fun MarketplacePage(
             onDismiss = { showFilter = false },
         )
     }
+    market.connectors.firstOrNull { it.id == openConnector }?.let { connector ->
+        ConnectorSheet(connector, market, marketModel, words, extra.mkEnabled) { openConnector = null }
+    }
+    openFound?.let { skill ->
+        FoundSkillSheet(market.found.firstOrNull { it.id == skill.id } ?: skill, market, marketModel, words, extra.mkInstalled, capabilities::show) {
+            openFound = null
+            marketModel.forgetCheck()
+        }
+    }
     openItem?.let { item ->
         // The sheet follows the live lists, so a switch or an install updates it in place.
         val live = when (item) {
             is MarketItem.Agent -> agentItems.firstOrNull { it.agent.key == item.agent.key }
                 ?: item.copy(added = item.agent.name.trim().lowercase() in installedNames)
             is MarketItem.Skill -> snapshot.skills.firstOrNull { it.name == item.name }
-                ?.let { MarketItem.Skill(it.name, it.identifier, it.description, it.category, it.state) } ?: item
+                ?.let { MarketItem.Skill(it.name, it.identifier, it.description, it.category, it.state, it.installedAs) } ?: item
             is MarketItem.Toggle -> (if (item.shelf == MarketShelf.Plugins) pluginItems else toolItems)
                 .firstOrNull { it.key == item.key } ?: item
         }
@@ -361,7 +435,7 @@ internal fun MarketplacePage(
 /** One thing in the Marketplace, as its rows, cards and detail sheet show it. */
 internal sealed interface MarketItem {
     data class Agent(val agent: MarketAgent, val added: Boolean) : MarketItem
-    data class Skill(val name: String, val identifier: String, val description: String, val category: String, val state: SkillState) : MarketItem
+    data class Skill(val name: String, val identifier: String, val description: String, val category: String, val state: SkillState, val installedAs: String = "") : MarketItem
     data class Toggle(val shelf: MarketShelf, val key: String, val name: String, val description: String, val enabled: Boolean) : MarketItem
 }
 
@@ -623,7 +697,6 @@ private fun roundedTriangle(a: Offset, b: Offset, c: Offset, radius: Float): Pat
 
 @Composable
 private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: String, toolWord: String, onClick: () -> Unit) {
-    val glass = LocalHermesGlassTokens.current
     val (title, kind, body, look, tag) = when (item) {
         is MarketItem.Skill -> RowParts(
             item.name,
@@ -645,6 +718,12 @@ private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: Strin
         )
         is MarketItem.Agent -> return
     }
+    MarketRow(title, if (body.isBlank()) kind else "$kind — $body", look, tag, onClick)
+}
+
+@Composable
+internal fun MarketRow(title: String, body: String, look: Look, tag: String, onClick: () -> Unit) {
+    val glass = LocalHermesGlassTokens.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -664,7 +743,7 @@ private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: Strin
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (body.isBlank()) kind else "$kind — $body",
+                text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = glass.mutedText,
                 maxLines = 3,
@@ -677,10 +756,10 @@ private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: Strin
 
 private data class RowParts(val title: String, val kind: String, val body: String, val look: Look, val tag: String)
 
-private data class Look(@DrawableRes val icon: Int, val tint: Color)
+internal data class Look(@DrawableRes val icon: Int, val tint: Color)
 
 /** Picks an icon and a tile colour from the words a skill or tool is described by. */
-private fun lookFor(words: String, @DrawableRes fallbackIcon: Int, fallbackTint: Color): Look {
+internal fun lookFor(words: String, @DrawableRes fallbackIcon: Int, fallbackTint: Color): Look {
     val k = words.lowercase()
     fun has(vararg keys: String) = keys.any { it in k }
     return when {
@@ -829,10 +908,11 @@ private fun MarketFilterSheet(selected: MarketShelf, onSelect: (MarketShelf) -> 
         MarketShelf.All to extra.mkAll,
         MarketShelf.Agents to extra.mkAgents,
         MarketShelf.Apps to extra.mkApps,
+        MarketShelf.Connectors to MarketWords(extra.mkLanguage).connectors,
         MarketShelf.Skills to extra.capSkills,
         MarketShelf.Plugins to extra.capPlugins,
         MarketShelf.Tools to extra.capTools,
-    )
+    ).filter { (shelf, _) -> shelf != MarketShelf.Connectors || MarketBridge.available }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -936,6 +1016,12 @@ private fun MarketDetailSheet(
                             capabilities.setSkill(item.name, it)
                         }
                     }
+                    if (item.installedAs.isNotBlank() && busyKey.isEmpty()) {
+                        QuietButton(MarketWords(lang).remove, "HermesSkillRemove-${item.name}", danger = true) {
+                            capabilities.removeSkill(item.installedAs)
+                            onDismiss()
+                        }
+                    }
                     Text(extra.capNextConversation, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
                 }
                 is MarketItem.Toggle -> {
@@ -959,7 +1045,7 @@ private fun MarketDetailSheet(
 }
 
 @Composable
-private fun DetailHeading(look: Look, title: String, subtitle: String) {
+internal fun DetailHeading(look: Look, title: String, subtitle: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         MarketTile(look.icon, look.tint, 60.dp)
         DetailTitle(title, subtitle, Modifier.weight(1f))
@@ -967,7 +1053,7 @@ private fun DetailHeading(look: Look, title: String, subtitle: String) {
 }
 
 @Composable
-private fun DetailTitle(title: String, subtitle: String, modifier: Modifier = Modifier) {
+internal fun DetailTitle(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
@@ -975,7 +1061,7 @@ private fun DetailTitle(title: String, subtitle: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun DetailButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+internal fun DetailButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -987,7 +1073,7 @@ private fun DetailButton(label: String, enabled: Boolean, tag: String, onClick: 
 }
 
 @Composable
-private fun DetailSwitch(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+internal fun DetailSwitch(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
     ShellGroupCard {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1000,7 +1086,7 @@ private fun DetailSwitch(label: String, checked: Boolean, enabled: Boolean, tag:
 }
 
 @Composable
-private fun DetailProgress() {
+internal fun DetailProgress() {
     Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
     }

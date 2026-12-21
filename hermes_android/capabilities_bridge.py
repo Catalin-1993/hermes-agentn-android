@@ -60,6 +60,11 @@ def _skills(home: Path) -> list[dict[str, Any]]:
     )
 
     skills_cfg, _ = _load_skills_config(home)
+    from tools.skills_hub import HubLockFile
+
+    # Installed from the Marketplace, so it can be removed again; by folder, as names may differ.
+    market = {str(item.get("install_path")): item["name"] for item in HubLockFile(home / "skills/.hub/lock.json").list_installed()
+              if item.get("source") != "official"}
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for root, source in ((home / "skills", "installed"), (bundled_skills_dir(), "bundled")):
@@ -75,6 +80,7 @@ def _skills(home: Path) -> list[dict[str, Any]]:
                 "description": description,
                 "category": skill_md.parent.relative_to(root).parts[0] if skill_md.parent != root else "",
                 "source": source,
+                "installed_as": market.get(skill_md.parent.relative_to(root).as_posix(), "") if source == "installed" else "",
                 "state": "active" if _enabled_for_name(name, skills_cfg) else "disabled",
             })
     optional = optional_skills_dir()

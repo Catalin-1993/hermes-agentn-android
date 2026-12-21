@@ -49,6 +49,8 @@ object IslandNotice {
     private const val SETTLE_MS = 700L
 
     private val visible = MutableStateFlow(0)
+    /** The browser is in front for a sign-in whose answer comes back to this app, so Android must not put it to sleep. */
+    val holding = MutableStateFlow(false)
     internal val appOnScreen: Boolean get() = visible.value > 0
     private var watching = false
 
@@ -77,7 +79,7 @@ object IslandNotice {
         watching = true
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             var before = emptySet<String>()
-            combine(Island.cards, visible, Island.enabled) { cards, shown, on -> Triple(cards, shown > 0, on) }.conflate().collect { (cards, shown, on) ->
+            combine(Island.cards, visible, Island.enabled, holding) { cards, shown, on, hold -> Triple(cards, shown > 0, on || hold) }.conflate().collect { (cards, shown, on) ->
                 if (shown || !on) {
                     clear(app)
                     before = cards.filter { !it.live }.map { it.id }.toSet()
@@ -109,7 +111,9 @@ object IslandNotice {
         val manager = manager(context)
         ensureChannels(manager, words)
         val live = cards.filter { it.live }
-        if (live.isEmpty()) {
+        if (live.isEmpty() && holding.value) {
+            IslandService.keepAlive(context)
+        } else if (live.isEmpty()) {
             waved = false
             IslandService.letGo(context)
             manager.cancel(WORK_ID)
@@ -260,7 +264,7 @@ class IslandService : Service() {
         }.isSuccess
         active = started
         // The work ended, or the person came back, in the moment between asking for the service and its start.
-        if (!started || cards.none { it.live } || IslandNotice.appOnScreen) stopSelf()
+        if (!started || (cards.none { it.live } && !IslandNotice.holding.value) || IslandNotice.appOnScreen) stopSelf()
         return START_NOT_STICKY
     }
 

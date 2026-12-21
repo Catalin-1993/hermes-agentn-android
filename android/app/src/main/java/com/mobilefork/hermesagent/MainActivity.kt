@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthCallback(intent: Intent?) {
         val callbackUri = intent?.data ?: return
+        // "Back to Hermes" after a connector's sign-in: it carries nothing.
+        if (callbackUri.host == "connectors") return
         val store = AuthSessionStore(applicationContext)
         val pending = store.loadPendingRequest()
         if (OpenRouterOAuthClient.isOpenRouterCallback(callbackUri, pending)) {

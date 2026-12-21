@@ -26,7 +26,7 @@ data class McpRuntimeStatus(
             if (!json.optBoolean("synced")) return McpRuntimeStatus(McpRuntimePhase.FAILED)
             val servers = json.optJSONArray("servers") ?: return McpRuntimeStatus(McpRuntimePhase.FAILED)
             val count = servers.length()
-            if (count > 8 || json.optInt("server_count", -1) != count) return McpRuntimeStatus(McpRuntimePhase.FAILED)
+            if (count > 16 || json.optInt("server_count", -1) != count) return McpRuntimeStatus(McpRuntimePhase.FAILED)
             val connected = (0 until count).count { servers.optJSONObject(it)?.optBoolean("connected") == true }
             val phase = if (connected == count) McpRuntimePhase.READY else McpRuntimePhase.PARTIAL
             return McpRuntimeStatus(phase, connected, count, json.optInt("tool_count").coerceAtLeast(0))

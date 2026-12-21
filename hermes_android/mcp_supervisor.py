@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import threading
+import time
 
 import anyio
 
@@ -49,7 +50,13 @@ async def sdk_transport(config: ServerConfig, hermes_home: Path):
         return
     from mcp.client.streamable_http import streamable_http_client
 
-    async with httpx2.AsyncClient(**client_options, headers={**config.headers, "Accept-Encoding": "identity"}) as http:
+    account = None
+    if config.oauth:
+        from hermes_android.connectors_bridge import account_auth
+
+        account = account_auth(config.name, config.url, hermes_home)
+    async with httpx2.AsyncClient(**client_options, auth=account,
+                                  headers={**config.headers, "Accept-Encoding": "identity"}) as http:
         async with streamable_http_client(config.url, http_client=http, terminate_on_close=True) as streams:
             yield streams
 
@@ -78,6 +85,12 @@ class OwnedConnection:
         self.error = ""
         self.cleanup_verified = True
         self.failure_exception = None
+        self.started_at = time.monotonic()
+
+    @property
+    def lost(self):
+        """Over, and cleanly: a hosted service can simply be reached again."""
+        return (self.config.transport != "stdio" and self.task is not None and self.task.done() and self.cleanup_verified)
 
     async def start(self):
         if self.task is not None:
@@ -117,8 +130,14 @@ class OwnedConnection:
             # Each concrete transport shields its own bounded cleanup. A new
             # cancel scope here would sit above its still-entered task-group
             # scope and violate AnyIO's strict context-stack ordering.
-            await stack.aclose()
-            self.cleanup_verified = True
+            try:
+                await stack.aclose()
+                self.cleanup_verified = True
+            finally:
+                # Stopping interrupts the farewell a hosted service gets, which surfaces here. Its
+                # connections are closed by then all the same; only a local program could live on.
+                if self.config.transport != "stdio":
+                    self.cleanup_verified = True
 
     async def call(self, tool, arguments):
         if self.stopping or self.task is None or self.task.done():
@@ -151,7 +170,7 @@ class OwnedConnection:
                         cursor, seen = None, set()
                         while True:
                             page = await client.list_tools(cursor=cursor)
-                            self.bindings.extend(tool_binding(self.config, tool) for tool in page.tools)
+                            self.bindings.extend(tool_binding(self.config, tool) for tool in page.tools if self.config.offers(tool.name))
                             if len(self.bindings) > MAX_TOOLS or len(canonical(self.bindings).encode()) > MAX_CATALOG_BYTES:
                                 raise ValueError("MCP server tool catalog exceeds the limit")
                             cursor = page.next_cursor
@@ -189,6 +208,14 @@ class OwnedConnection:
             for request in pending:
                 if not request.result.done():
                     request.result.set_exception(RuntimeError("MCP request stopped: " + (self.error or "cancelled")))
+
+
+def _problem(connection) -> str:
+    if connection.error == "too_many_tools" or not connection.failure_exception:
+        return connection.error
+    from hermes_android.connectors_bridge import account_problem, problem_of
+
+    return (account_problem(connection.config.name) if connection.config.oauth else "") or problem_of(connection.failure_exception)
 
 
 class McpSupervisor:
@@ -236,17 +263,36 @@ class McpSupervisor:
                 self.connections[name] = OwnedConnection(value, self.hermes_home,
                     transport_factory=self.transport_factory, **self.connection_limits)
             results = await asyncio.gather(*(item.start() for item in self.connections.values()), return_exceptions=True)
-            for connection, result in zip(self.connections.values(), results):
-                if isinstance(result, BaseException):
-                    continue
-                for binding in result:
-                    self.catalog[binding["definition"]["function"]["name"]] = binding
-            if len(self.catalog) > MAX_TOOLS or len(canonical(self.catalog).encode()) > MAX_CATALOG_BYTES:
-                self.enabled = False
-                self.catalog = {}
-                await self._stop_connections()
-                raise ValueError("Combined MCP tool catalog exceeds the Android limit")
+            for connection, result in zip(list(self.connections.values()), results):
+                if not isinstance(result, BaseException):
+                    await self._admit(connection)
             return self.status()
+
+    async def _admit(self, connection):
+        """Offer this server's tools, unless together with the others they are too many for a model."""
+        name = connection.config.name
+        others = {key: value for key, value in self.catalog.items() if value["server"] != name}
+        merged = {**others, **{item["definition"]["function"]["name"]: item for item in connection.bindings}}
+        if len(merged) > MAX_TOOLS or len(canonical(merged).encode()) > MAX_CATALOG_BYTES:
+            self.catalog = others
+            await connection.stop()
+            connection.error = "too_many_tools"
+            return
+        self.catalog = merged
+
+    async def revive(self, names=None, *, pause=0.0):
+        """Reach lost services again (the phone changed network, or slept). The caller holds ``_mutation``."""
+        if self.failure or not self.enabled:
+            return
+        lost = [item for name, item in self.connections.items() if (names is None or name in names) and item.lost
+                and item.error != "too_many_tools" and time.monotonic() - item.started_at >= pause]
+        fresh = [OwnedConnection(item.config, self.hermes_home, transport_factory=self.transport_factory, **self.connection_limits)
+                 for item in lost]
+        self.connections.update({item.config.name: item for item in fresh})
+        results = await asyncio.gather(*(item.start() for item in fresh), return_exceptions=True)
+        for connection, result in zip(fresh, results):
+            if not isinstance(result, BaseException):
+                await self._admit(connection)
 
     def status(self):
         return {"enabled": self.enabled, "requires_app_restart": bool(self.failure),
@@ -254,7 +300,8 @@ class McpSupervisor:
                 "servers": [{"name": name, "connected": (
                     not item.stopping and item.ready.done() and not item.ready.cancelled()
                     and item.ready.exception() is None and item.task is not None and not item.task.done()
-                ), "error": item.error}
+                ), "error": item.error, "tools": sum(1 for value in self.catalog.values() if value["server"] == name),
+                    "problem": _problem(item)}
                             for name, item in self.connections.items()]}
 
     async def shutdown(self):
@@ -272,6 +319,11 @@ class McpSupervisor:
             raise RuntimeError("This conversation's MCP tool changed or was revoked; start a new chat after reload")
         if not isinstance(arguments, dict) or len(canonical(arguments).encode()) > MAX_CATALOG_BYTES:
             raise ValueError("Invalid or oversized MCP arguments")
+        if self.connections[binding["server"]].lost:
+            async with self._mutation:
+                await self.revive({binding["server"]})
+            if self.catalog.get(name) != binding:
+                raise RuntimeError("The service cannot be reached, or changed this tool")
         connection = self.connections[binding["server"]]
         try:
             return await connection.call(binding["tool"], arguments)
