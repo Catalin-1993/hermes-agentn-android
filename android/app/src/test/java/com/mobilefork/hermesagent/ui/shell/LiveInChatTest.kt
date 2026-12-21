@@ -63,6 +63,9 @@ class LiveInChatTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var view: View
 
+    /** Another test's news would keep the agent on the island instead of the chat. */
+    @org.junit.Before fun quietIsland() = com.mobilefork.hermesagent.island.Island.reset()
+
     private fun settle(times: Int = 8) = repeat(times) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle() }
 
     private fun openChat(dark: Boolean = false) {
