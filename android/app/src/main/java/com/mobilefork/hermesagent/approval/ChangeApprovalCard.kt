@@ -51,11 +51,15 @@ import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
  * waits on the approvals page instead, and so does every one while that page is open ([hidden]).
  */
 @Composable
-fun ChangeApprovalHost(hidden: Boolean = false) {
+fun ChangeApprovalHost(
+    hidden: Boolean = false,
+    /** While the island asks: only the changes the person wants to see in full. */
+    onlyThese: Set<String>? = null,
+) {
     val waiting by ChangeApprovalCenter.pending.collectAsState()
     val postponed by ChangeApprovalCenter.postponed.collectAsState()
     if (hidden) return
-    val pending = waiting.filterNot { it.id in postponed }
+    val pending = waiting.filterNot { it.id in postponed || (onlyThese != null && it.id !in onlyThese) }
     val change = pending.firstOrNull() ?: return
     key(change.id) {
         ChangeApprovalDialog(change = change, waitingAfter = pending.size - 1)

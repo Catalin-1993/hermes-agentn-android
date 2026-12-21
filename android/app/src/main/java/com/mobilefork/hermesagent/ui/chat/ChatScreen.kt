@@ -35,6 +35,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1187,6 +1190,15 @@ private fun ChatTopBar(
     )
     val speakingLive = liveState?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking
     val onPicture = if (speakingLive) live::interrupt else onOpenProfile
+    // One picture at a time: while the island around the camera has something to say, the agent is there.
+    val islandOn by com.mobilefork.hermesagent.island.Island.enabled.collectAsState()
+    val islandCards by com.mobilefork.hermesagent.island.Island.cards.collectAsState()
+    val onIsland = onOpenMenu != null && islandOn && islandCards.isNotEmpty() && liveState == null
+    DisposableEffect(liveState != null) {
+        com.mobilefork.hermesagent.island.Island.talkingLive.value = liveState != null
+        onDispose { com.mobilefork.hermesagent.island.Island.talkingLive.value = false }
+    }
+    val pictureSize = if (compact) 36.dp else if (participants.isGroup) 44.dp else 56.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1217,7 +1229,7 @@ private fun ChatTopBar(
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(16.dp))
                 .then(
-                    if (onPicture != null) {
+                    if (onPicture != null && (!onIsland || participants.isGroup)) {
                         Modifier
                             .clickable(
                                 onClickLabel = if (speakingLive) LocalCallStrings.current.liveInterrupt else shell.agentProfile,
@@ -1233,7 +1245,11 @@ private fun ChatTopBar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (participants.isGroup) {
-                if (!compact) GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = 44.dp * growth)
+                if (!compact) {
+                    PictureUnlessOnIsland(onIsland, pictureSize) {
+                        GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = pictureSize * growth)
+                    }
+                }
                 Text(
                     text = participants.groupName,
                     modifier = Modifier.semantics { heading() },
@@ -1246,11 +1262,12 @@ private fun ChatTopBar(
             } else {
                 // One agent: only its living picture, no name line, so the page below starts higher.
                 val waiting by com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending.collectAsState()
-                Box {
+                PictureUnlessOnIsland(onIsland, pictureSize) {
+                    Box {
                     AnimatedAgentAvatar(
                         agent = agent,
                         presence = presence,
-                        size = (if (compact) 36.dp else 56.dp) * growth,
+                        size = pictureSize * growth,
                         modifier = Modifier
                             .graphicsLayer {
                                 // A little larger with every word, the person's or its own.
@@ -1280,6 +1297,7 @@ private fun ChatTopBar(
                                 .testTag("HermesChatApprovalDot"),
                         )
                     }
+                    }
                 }
             }
             if (participants.isGroup && !compact) {
@@ -1300,6 +1318,24 @@ private fun ChatTopBar(
                 testTag = "HermesChatPageActions",
             )
         }
+    }
+}
+
+/**
+ * The chat's picture, which goes up into the island while that shows the agent, and comes back down after.
+ * Its place stays, so nothing around it moves.
+ */
+@Composable
+private fun PictureUnlessOnIsland(onIsland: Boolean, size: androidx.compose.ui.unit.Dp, picture: @Composable () -> Unit) {
+    Box(Modifier.defaultMinSize(minWidth = size, minHeight = size), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(
+            visible = !onIsland,
+            enter = slideInVertically(spring(0.74f, Spring.StiffnessMediumLow)) { -it } +
+                scaleIn(spring(0.74f, Spring.StiffnessMediumLow), initialScale = 0.5f) + fadeIn(tween(200, delayMillis = 60)),
+            exit = slideOutVertically(tween(240, easing = com.mobilefork.hermesagent.ui.theme.HermesEasing)) { -it } +
+                scaleOut(tween(240, easing = com.mobilefork.hermesagent.ui.theme.HermesEasing), targetScale = 0.5f) + fadeOut(tween(160)),
+            label = "chatPicture",
+        ) { picture() }
     }
 }
 

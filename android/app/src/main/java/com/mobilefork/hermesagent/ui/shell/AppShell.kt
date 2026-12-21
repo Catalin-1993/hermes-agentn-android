@@ -5,6 +5,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
 import com.mobilefork.hermesagent.automations.Automations
+import com.mobilefork.hermesagent.island.Island
+import com.mobilefork.hermesagent.island.IslandTarget
 import com.mobilefork.hermesagent.ui.automations.AutomationTarget
 import com.mobilefork.hermesagent.ui.automations.AutomationsPage
 import com.mobilefork.hermesagent.ui.brain.BrainDrawer
@@ -468,6 +470,27 @@ fun AppShellScreen(
     }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val activityContext = LocalContext.current
+    fun openIslandTarget(target: IslandTarget) {
+        when (target) {
+            is IslandTarget.Chat -> {
+                automationTarget = null
+                agentPageId = null
+                if (brainChat.uiState.value.activeConversationId != target.conversationId) brainChat.openConversation(target.conversationId)
+                navigateToSection(AppSection.Hermes)
+            }
+            is IslandTarget.Automation -> automationTarget =
+                if (target.routine) AutomationTarget.routine(target.ownerId) else AutomationTarget.workflow(target.ownerId)
+            IslandTarget.Approval -> Unit
+        }
+    }
+    LaunchedEffect(Unit) { com.mobilefork.hermesagent.island.IslandNotice.start(context) }
+    val askedChat by Island.openRequests.collectAsState()
+    LaunchedEffect(askedChat) {
+        val id = askedChat ?: return@LaunchedEffect
+        Island.openRequests.value = null
+        Island.dismiss("chat-$id")
+        openIslandTarget(IslandTarget.Chat(id))
+    }
     val conversationActions = ConversationActions(
         onRename = brainChat::renameConversation,
         onRegenerateTitle = brainChat::regenerateConversationTitle,
@@ -496,6 +519,12 @@ fun AppShellScreen(
         ),
     ) {
         CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords, LocalConversationStrings provides conversationWords) {
+            val island = remember { CameraIslandState() }
+            val islandOn by Island.enabled.collectAsState()
+            val approvalsOpen = agentPageId != null && agentPageTab == AgentPageTab.Approvals
+            // Changes the person wants to read or edit in full, on the large card instead of the island.
+            var changesInFull by remember { mutableStateOf(emptySet<String>()) }
+            Box(Modifier.fillMaxSize().foldsIsland(island)) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
@@ -910,8 +939,28 @@ fun AppShellScreen(
             }
             }
 
-            // The agent's changes wait here for Accept, Edit or Reject, whichever screen is open.
-            com.mobilefork.hermesagent.approval.ChangeApprovalHost(hidden = agentPageId != null && agentPageTab == AgentPageTab.Approvals)
+            if (islandOn && !onboardingOpen) {
+                CameraIslandHost(
+                    state = island,
+                    chat = brainChat,
+                    languageTag = shellSettings.languageTag,
+                    chatOnScreen = currentSection == AppSection.Hermes && brainPageName == null && agentPageId == null &&
+                        automationTarget == null && !teachBrowserOpen,
+                    automationOnScreen = automationTarget,
+                    agentOnScreen = callingAgentId != null || agentPageId != null,
+                    mayAsk = !approvalsOpen,
+                    onOpen = ::openIslandTarget,
+                    onChangesInFull = { change -> changesInFull = change(changesInFull) },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+            }
+
+            // The agent's changes wait on the island; in full, or without it, on the large card for Accept, Edit or Reject.
+            com.mobilefork.hermesagent.approval.ChangeApprovalHost(
+                hidden = approvalsOpen,
+                onlyThese = changesInFull.takeIf { islandOn && !onboardingOpen },
+            )
 
             if (dockEditorOpen) {
                 val dockProjects by brainData.workspaces.collectAsState()

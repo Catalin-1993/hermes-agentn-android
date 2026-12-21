@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellStrings
 import com.mobilefork.hermesagent.ui.i18n.UiLanguage
@@ -1681,6 +1682,8 @@ private fun AppearanceCard(
             )
         }
 
+        IslandSetting()
+
         SettingsDisclosure(
             sectionId = "Appearance-advanced",
             title = shell.appearanceAdvanced,
@@ -2332,5 +2335,35 @@ private fun TextSizeSample(scale: Float) {
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+    }
+}
+
+/** Turns the island around the camera on or off, and asks for what its sign in the status bar needs. */
+@Composable
+internal fun IslandSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val on by Island.enabled.collectAsState()
+    val language = LocalShellStrings.current
+    val words = remember(language) { Island.words(context) }
+    val ask = com.mobilefork.hermesagent.ui.automations.rememberNotificationAsk()
+    ShellGroupCard(modifier = Modifier.padding(top = 8.dp)) {
+        ShellListRow(
+            title = words.settingsTitle,
+            subtitle = words.settingsNote,
+            trailing = {
+                Switch(
+                    checked = on,
+                    onCheckedChange = {
+                        Island.setEnabled(context, it)
+                        if (it) ask()
+                    },
+                    modifier = Modifier.semantics { contentDescription = words.settingsTitle }.testTag("HermesIslandSwitch"),
+                )
+            },
+        )
+        if (on && !com.mobilefork.hermesagent.island.IslandNotice.allowed(context)) {
+            ShellRowDivider(startInset = 16.dp)
+            ShellListRow(title = words.allowNotifications, titleStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary), onClick = ask)
+        }
     }
 }

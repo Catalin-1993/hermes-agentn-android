@@ -15,6 +15,8 @@ import com.mobilefork.hermesagent.data.AuthSessionStore
 import com.mobilefork.hermesagent.data.DeviceCapabilityStore
 import com.mobilefork.hermesagent.backend.HermesRuntimeService
 import com.mobilefork.hermesagent.device.DeviceStateWriter
+import com.mobilefork.hermesagent.island.Island
+import com.mobilefork.hermesagent.island.IslandNotice
 import com.mobilefork.hermesagent.device.HermesCrashLogStore
 import com.mobilefork.hermesagent.device.HermesLauncherShortcutBridge
 import com.mobilefork.hermesagent.ui.boot.BootScreen
@@ -72,8 +74,12 @@ class MainActivity : ComponentActivity() {
         handleAutomationIntent(intent)
     }
 
-    /** A notification of a routine or a workflow opens it. */
+    /** A notification of a routine, a workflow or a chat opens it. */
     private fun handleAutomationIntent(intent: Intent?) {
+        if (intent?.action == IslandNotice.ACTION_OPEN_CHAT) {
+            Island.openRequests.value = intent.getStringExtra(IslandNotice.EXTRA_CONVERSATION)?.takeIf { it.isNotBlank() }
+            return
+        }
         if (intent?.action != Automations.ACTION_OPEN) return
         val owner = intent.getStringExtra(Automations.EXTRA_OWNER)?.takeIf { it.isNotBlank() } ?: return
         Automations.openRequests.value = owner to intent.getBooleanExtra(Automations.EXTRA_ROUTINE, false)

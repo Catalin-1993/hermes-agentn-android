@@ -67,6 +67,8 @@ class AutomationsPageTest {
 
     @Before
     fun answerWithoutAModel() {
+        // News of another test's runs would open over the page.
+        com.mobilefork.hermesagent.island.Island.reset()
         Automations.workerFor = { _, _ ->
             object : AutomationWorker {
                 override suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String) = "Azi ai două întâlniri și plouă după-amiază."
@@ -79,6 +81,7 @@ class AutomationsPageTest {
 
     @After
     fun restoreTheModel() {
+        com.mobilefork.hermesagent.island.Island.reset()
         Automations.workerFor = { context, words -> AppAutomationWorker(context, words) }
     }
 

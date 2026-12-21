@@ -47,6 +47,7 @@ class HermesApplication : Application() {
         Os.setenv("HERMES_ANDROID_BOOTSTRAP", "1", true)
         Os.setenv("HERMES_HOME", File(filesDir, "hermes-home").absolutePath, true)
         instance = this
+        com.mobilefork.hermesagent.island.IslandNotice.watch(this)
     }
 
     companion object {

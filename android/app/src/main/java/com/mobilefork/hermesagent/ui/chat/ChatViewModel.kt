@@ -3,6 +3,8 @@ package com.mobilefork.hermesagent.ui.chat
 import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
 import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
 import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.island.ChatTurnNews
+import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import java.util.concurrent.atomic.AtomicReference
 import com.mobilefork.hermesagent.data.AgentStore
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
@@ -105,6 +108,12 @@ private val DIRECT_OPENAI_COMPATIBLE_PROVIDERS = setOf(
 )
 internal val RESPONSES_API_PROVIDERS = setOf("openai", "codex")
 private const val STREAM_PERSIST_INTERVAL_MS = 400L
+
+/** How often the island hears of a turn in progress. */
+private const val ISLAND_PACE_MS = 300L
+
+/** How long the judge may take before a turn counts as the last one. */
+private const val GOAL_GAP_MS = 20_000L
 private const val AGENT_SENDER_KIND = "agent"
 
 /**
@@ -602,6 +611,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        followForIsland()
         viewModelScope.launch {
             _uiState.map { it.isSending }.distinctUntilChanged().drop(1).collect { sending ->
                 if (!sending) applyAgentReaction()
@@ -624,6 +634,63 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Set when a turn ends because the person ended it: the island has nothing to report then. */
+    @Volatile
+    private var endedOnPurpose = false
+
+    /** Tells the island around the camera what this chat is doing, and how each turn ends. */
+    private fun followForIsland() {
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.Default) {
+            com.mobilefork.hermesagent.island.IslandNotice.start(app)
+            var turn: ChatTurnNews? = null
+            _uiState.collect { state ->
+                val now = turn
+                if (state.isSending) {
+                    if (now == null || now.conversationId != state.activeConversationId) endedOnPurpose = false
+                    turn = islandNews(state, now?.takeIf { it.conversationId == state.activeConversationId }).also(Island::chatWorks)
+                    kotlinx.coroutines.delay(ISLAND_PACE_MS)
+                } else if (now != null) {
+                    // Working until done, the next turn starts by itself in a moment: that is not an ending.
+                    val goesOn = _options.value.workUntilDone && !goalStopped && state.error.isBlank() &&
+                        kotlinx.coroutines.withTimeoutOrNull(GOAL_GAP_MS) { _uiState.first { it.isSending } } != null
+                    if (goesOn) return@collect
+                    turn = null
+                    val left = state.activeConversationId != now.conversationId
+                    if (endedOnPurpose || left) {
+                        Island.chatWorks(null)
+                    } else {
+                        val reply = state.messages.lastOrNull { it.role == "assistant" }?.content.orEmpty()
+                        val said = textWithoutRichBlocks(reply).takeIf { it.isNotBlank() }?.let { shortPromptPreview(it, 180) }.orEmpty()
+                        Island.chatEnded(app, now, failed = state.error.isNotBlank(), detail = state.error.take(200).ifBlank { said })
+                    }
+                }
+            }
+        }
+    }
+
+    private fun islandNews(state: ChatUiState, before: ChatTurnNews?): ChatTurnNews {
+        val language = AppSettingsStore(getApplication()).load().languageTag
+        val steps = workStepsOfLastTurn(state.messages)
+        val turn = state.messages.drop(state.messages.indexOfLast { it.role == "user" } + 1)
+        val running = steps.lastOrNull { it.running }
+        val writing = running == null && turn.lastOrNull { it.role == "assistant" }?.content?.isNotBlank() == true
+        val named = state.activeConversationTitle.takeIf { title ->
+            title.isNotBlank() && state.conversationSummaries.firstOrNull { it.id == state.activeConversationId }?.isDefaultTitle != true
+        }
+        return ChatTurnNews(
+            conversationId = state.activeConversationId,
+            title = named ?: state.messages.lastOrNull { it.role == "user" }?.content?.let { shortPromptPreview(it, 60) }
+                ?: agentForConversation(state.activeConversationId).name,
+            agentId = state.activeSpeakerId.ifBlank { before?.agentId ?: agentForConversation(state.activeConversationId).id },
+            line = if (writing) com.mobilefork.hermesagent.ui.i18n.IslandWords(language).writing
+            else liveWorkLabel(steps, shellStringsFor(language), com.mobilefork.hermesagent.ui.i18n.workStageStringsFor(language)),
+            startedAtMs = before?.startedAtMs ?: System.currentTimeMillis(),
+            task = running?.let { workStepKind(it).task() } ?: com.mobilefork.hermesagent.ui.agents.AgentTask.General,
+            writing = writing,
+        )
     }
 
     private fun receiveAutomationResults(automations: com.mobilefork.hermesagent.automations.AutomationStore) {
@@ -816,6 +883,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        Island.chatWorks(null)
         val groupRun = activeGroupRun.getAndSet(null)
         groupRun?.cancelled = true
         // A cancelled coroutine does not interrupt a blocking OkHttp Call.execute(). Retire
@@ -839,6 +907,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun stopActiveSend(status: String): Boolean {
         goalStopped = true
+        endedOnPurpose = true
         clearGoalQuietly()
         val terminalMessage = currentStrings().stoppedReplyMessage()
         // A group between two turns has no active request, yet it must still end here.

@@ -81,6 +81,8 @@ class AutomationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A run may ask the person something while no page of the app is open.
+        com.mobilefork.hermesagent.island.IslandNotice.start(this)
         val words = Automations.words(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

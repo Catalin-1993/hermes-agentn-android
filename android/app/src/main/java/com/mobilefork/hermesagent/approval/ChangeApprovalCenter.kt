@@ -65,6 +65,11 @@ object ChangeApprovalCenter {
         _postponed.value = _postponed.value + id
     }
 
+    /** Shows a change that was put off on the card again. */
+    fun bringBack(id: String) {
+        _postponed.value = _postponed.value - id
+    }
+
     /** Blocks the calling (agent) thread until the person answers; returns the decision as JSON. */
     fun request(proposalJson: String, timeoutMs: Long = TIMEOUT_MS): String {
         val change = parse(proposalJson) ?: return rejection("The change could not be read.").toString()
