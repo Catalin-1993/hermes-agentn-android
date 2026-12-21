@@ -63,8 +63,17 @@ class LiveInChatTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var view: View
 
-    /** Another test's news would keep the agent on the island instead of the chat. */
-    @org.junit.Before fun quietIsland() = com.mobilefork.hermesagent.island.Island.reset()
+    private val models = ViewModelStore()
+
+    /** This is about the chat's own picture: news of a turn left over from another test would take it to the island. */
+    @org.junit.Before fun withoutTheIsland() =
+        com.mobilefork.hermesagent.island.Island.setEnabled(RuntimeEnvironment.getApplication(), false)
+
+    @org.junit.After fun endTheTurns() {
+        compose.runOnUiThread { models.clear() }
+        com.mobilefork.hermesagent.island.Island.setEnabled(RuntimeEnvironment.getApplication(), true)
+        com.mobilefork.hermesagent.island.Island.reset()
+    }
 
     private fun settle(times: Int = 8) = repeat(times) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle() }
 
@@ -86,7 +95,7 @@ class LiveInChatTest {
         RemoteProcessingConsentStore(app).accept(requireNotNull(RemoteProcessingTarget.fromSettings(settings)))
         // The shared factory keeps the first test's application for the whole run, and with it other settings.
         val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
-            override val viewModelStore = ViewModelStore()
+            override val viewModelStore = models
             override val defaultViewModelProviderFactory = ViewModelProvider.AndroidViewModelFactory(app)
             override val defaultViewModelCreationExtras = MutableCreationExtras().apply {
                 set(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY, app)

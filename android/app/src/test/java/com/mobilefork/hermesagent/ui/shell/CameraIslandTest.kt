@@ -58,6 +58,7 @@ import kotlin.concurrent.thread
 class CameraIslandTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var view: View
+    private val models = ViewModelStore()
     private val app get() = RuntimeEnvironment.getApplication() as Application
 
     @Before fun before() {
@@ -66,6 +67,7 @@ class CameraIslandTest {
     }
 
     @After fun after() {
+        compose.runOnUiThread { models.clear() }
         ChangeApprovalCenter.pending.value.forEach { ChangeApprovalCenter.reject(it.id) }
         Island.reset()
         cameraSpotForTest = null
@@ -84,7 +86,7 @@ class CameraIslandTest {
             else it.copy(themeBackgroundHex = "#FFFFFF", themeSurfaceHex = "#FFFFFF", themeSurfaceVariantHex = "#EBEBED")).copy(languageTag = "ro")
         }
         val owner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
-            override val viewModelStore = ViewModelStore()
+            override val viewModelStore = models
             override val defaultViewModelProviderFactory = ViewModelProvider.AndroidViewModelFactory(app)
             override val defaultViewModelCreationExtras = MutableCreationExtras().apply { set(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY, app) }
         }
