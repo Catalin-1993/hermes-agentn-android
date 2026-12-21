@@ -1,11 +1,7 @@
 package com.mobilefork.hermesagent.data
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import androidx.core.content.ContextCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,24 +39,18 @@ class AvatarChoiceTest {
     }
 
     @Test
-    fun everyCharacterDrawsAtChatSize() {
-        val context = RuntimeEnvironment.getApplication()
-        AvatarPreset.entries.forEach { preset ->
-            val drawable = assertNotNull(preset.id, ContextCompat.getDrawable(context, preset.drawable)).let {
-                ContextCompat.getDrawable(context, preset.drawable)!!
-            }
-            val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-            drawable.setBounds(0, 0, 96, 96)
-            drawable.draw(Canvas(bitmap))
+    fun anAgentThatWoreAnOldCharacterStillHasOne() {
+        listOf("bit", "miri", "lumi", "nova", "sage", "pip", "bolt", "teddy").forEach { old ->
+            assertTrue(old, avatarChoiceOf(AVATAR_PRESET_PREFIX + old) is AvatarChoice.Preset)
         }
     }
 
     @Test
     fun theMainAgentKeepsItsChosenLook() {
         val store = AgentStore(RuntimeEnvironment.getApplication())
-        store.saveMainAvatar(AvatarPreset.Nova.storedValue)
-        assertEquals(AvatarPreset.Nova.storedValue, store.main().avatarPath)
-        assertEquals(AvatarPreset.Nova.storedValue, store.get(AgentProfile.MAIN_ID).avatarPath)
+        store.saveMainAvatar(AvatarPreset.Nox.storedValue)
+        assertEquals(AvatarPreset.Nox.storedValue, store.main().avatarPath)
+        assertEquals(AvatarPreset.Nox.storedValue, store.get(AgentProfile.MAIN_ID).avatarPath)
         assertTrue(store.list().first().isMain)
     }
 }

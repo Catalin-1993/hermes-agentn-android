@@ -1,6 +1,20 @@
 package com.mobilefork.hermesagent.ui.theme
 
-import androidx.compose.foundation.background
+import kotlin.math.hypot
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,9 +36,10 @@ data class HermesGlassTokens(
     val highlight: Color,
     val accentGlow: Color,
     val secondaryGlow: Color,
-    val backdropTop: Color,
-    val backdropMiddle: Color,
-    val backdropBottom: Color,
+    /** The canvas: lit from the top left corner, itself over most of the page, deepest at the bottom right. */
+    val canvasLit: Color,
+    val canvas: Color,
+    val canvasDeep: Color,
     val tabBar: Color,
     val tabSelected: Color,
     val bubbleAgent: Color,
@@ -47,21 +62,21 @@ val LocalHermesGlassTokens = staticCompositionLocalOf {
     HermesGlassTokens(
         panel = Color(0xFFFFFFFF),
         elevatedPanel = Color(0xFFF5F5F6),
-        border = Color(0xFFEBEBED),
+        border = Color(0xFFE3E5EA),
         highlight = Color(0x57FFFFFF),
-        accentGlow = Color(0x2E0066D6),
-        secondaryGlow = Color(0x1F0A9B3C),
-        backdropTop = Color(0xFFEBF3FC),
-        backdropMiddle = Color(0xFFFFFFFF),
-        backdropBottom = Color(0xFFF2FAF5),
+        accentGlow = Color(0x2E1D64D8),
+        secondaryGlow = Color(0x1F12804A),
+        canvasLit = Color(0xFFFEFEFE),
+        canvas = Color(0xFFF5F6F8),
+        canvasDeep = Color(0xFFEAECF0),
         tabBar = Color(0xFFFFFFFF),
-        tabSelected = Color(0xFFEBEBED),
-        bubbleAgent = Color(0xFFEBEBED),
-        bubbleUser = Color(0xFFCFE5FB),
-        accentContainer = Color(0xFFCCE0F7),
-        success = Color(0xFF0A9B3C),
-        successContainer = Color(0xFFCEEBD8),
-        mutedText = Color(0xFF6B6F76),
+        tabSelected = Color(0xFFECEEF2),
+        bubbleAgent = Color(0xFFECEEF2),
+        bubbleUser = Color(0xFFD4E0F8),
+        accentContainer = Color(0xFFD2E0F7),
+        success = Color(0xFF12804A),
+        successContainer = Color(0xFFD0E6DB),
+        mutedText = Color(0xFF62656B),
         softShadow = Color(0x1F16324F),
         glassFillTop = Color(0xDBFFFFFF),
         glassFillBottom = Color(0xA8FFFFFF),
@@ -80,17 +95,19 @@ internal fun hermesGlassTokens(
     onSurface: Color,
     lightCanvas: Boolean,
 ): HermesGlassTokens {
+    // White cards need a canvas a shade under white to lift off.
+    val paper = if (lightCanvas && background.luminance() > 0.97f) lerp(background, Color(0xFF8A94A6), 0.07f) else background
     return HermesGlassTokens(
         panel = surface.copy(alpha = if (lightCanvas) 0.82f else 0.76f),
         elevatedPanel = surfaceVariant.copy(alpha = if (lightCanvas) 0.92f else 0.88f),
-        border = lerp(surfaceVariant, onSurface, if (lightCanvas) 0.04f else 0.50f).copy(alpha = 0.92f),
+        border = lerp(surfaceVariant, onSurface, if (lightCanvas) 0.04f else 0.14f).copy(alpha = 0.92f),
         highlight = Color.White.copy(alpha = if (lightCanvas) 0.34f else 0.20f),
         accentGlow = primary.copy(alpha = if (lightCanvas) 0.18f else 0.24f),
         secondaryGlow = secondary.copy(alpha = if (lightCanvas) 0.12f else 0.18f),
-        // A near-neutral canvas: the accent is a breath at the top, not a wash over the page.
-        backdropTop = lerp(lerp(background, Color(0xFF8A94A6), if (lightCanvas) 0.07f else 0f), primary, if (lightCanvas) 0.035f else 0.10f),
-        backdropMiddle = background,
-        backdropBottom = lerp(lerp(background, Color(0xFF8A94A6), if (lightCanvas) 0.09f else 0f), secondary, if (lightCanvas) 0.015f else 0.05f),
+        // One light, from the top left corner, and nothing else: neutral, with a breath of the accent in it.
+        canvasLit = if (lightCanvas) lerp(paper, Color.White, 0.90f) else lerp(lerp(background, Color.White, 0.085f), primary, 0.05f),
+        canvas = paper,
+        canvasDeep = if (lightCanvas) lerp(paper, Color(0xFF8A94A6), 0.10f) else lerp(background, Color.Black, 0.35f),
         tabBar = surface,
         tabSelected = surfaceVariant,
         bubbleAgent = surfaceVariant,
@@ -98,33 +115,49 @@ internal fun hermesGlassTokens(
         accentContainer = lerp(surface, primary, if (lightCanvas) 0.20f else 0.28f),
         success = secondary,
         successContainer = lerp(surface, secondary, if (lightCanvas) 0.20f else 0.28f),
-        mutedText = lerp(onSurface, surface, if (lightCanvas) 0.42f else 0.32f),
+        mutedText = lerp(onSurface, surface, if (lightCanvas) 0.34f else 0.32f),
         // A soft, low, cool shadow: surfaces lift off the canvas without a grey halo around them.
         softShadow = if (lightCanvas) lerp(Color.Black, primary, 0.20f).copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.34f),
         // Light panels read as near-solid paper; dark ones keep a little of the canvas through them.
         glassFillTop = surface.copy(alpha = if (lightCanvas) 0.96f else 0.66f),
         glassFillBottom = surface.copy(alpha = if (lightCanvas) 0.88f else 0.54f),
-        glassRimTop = Color.White.copy(alpha = if (lightCanvas) 0.95f else 0.14f),
+        glassRimTop = Color.White.copy(alpha = if (lightCanvas) 0.95f else 0.10f),
         glassRimBottom = onSurface.copy(alpha = if (lightCanvas) 0.06f else 0.08f),
         lightCanvas = lightCanvas,
     )
 }
 
-/** The one canvas under every page: pages draw on it and never paint their own background. */
-private const val BACKDROP_MIDDLE_STOP = 0.44f
+/** How the light falls off from its corner: no edge anywhere, so it never reads as a spot. */
+private const val LIGHT_STEPS = 10
 
-// A tinted light canvas stays tinted all the way down, so white cards lift off it.
-private fun HermesGlassTokens.backdropCenter(): Color =
-    if (lightCanvas) lerp(backdropTop, backdropBottom, 0.5f) else backdropMiddle
+/**
+ * The canvas colour at a distance from the lit corner: 0 in it, 1 in the corner opposite. The light is
+ * spent by the middle of the page; from there on it only deepens.
+ */
+fun HermesGlassTokens.canvasAt(distance: Float): Color {
+    val at = distance.coerceIn(0f, 1f)
+    val lit = (1f - at / 0.62f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    val deep = ((at - 0.45f) / 0.55f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    return lerp(lerp(canvas, canvasLit, lit), canvasDeep, deep)
+}
 
-/** The canvas colour at a height, from 0 at the top of the window to 1 at the bottom. */
-fun HermesGlassTokens.backdropColorAt(fraction: Float): Color {
-    val at = fraction.coerceIn(0f, 1f)
-    return if (at <= BACKDROP_MIDDLE_STOP) {
-        lerp(backdropTop, backdropCenter(), at / BACKDROP_MIDDLE_STOP)
-    } else {
-        lerp(backdropCenter(), backdropBottom, (at - BACKDROP_MIDDLE_STOP) / (1f - BACKDROP_MIDDLE_STOP))
-    }
+/** The canvas colour at a height of the window, half way across it, for pages that paint one flat colour. */
+fun HermesGlassTokens.backdropColorAt(fraction: Float): Color = canvasAt(0.2f + 0.8f * fraction.coerceIn(0f, 1f))
+
+/**
+ * The canvas of a whole window, opaque, as a shader for something whose own top left corner lies at
+ * [origin] in it. Whatever paints itself with this disappears into the page.
+ */
+internal fun HermesGlassTokens.canvasShader(window: Size, origin: Offset = Offset.Zero): android.graphics.Shader {
+    val reach = hypot(window.width, window.height).coerceAtLeast(1f)
+    return android.graphics.RadialGradient(
+        -origin.x,
+        -origin.y,
+        reach,
+        IntArray(LIGHT_STEPS + 1) { canvasAt(it / LIGHT_STEPS.toFloat()).toArgb() },
+        FloatArray(LIGHT_STEPS + 1) { it / LIGHT_STEPS.toFloat() },
+        android.graphics.Shader.TileMode.CLAMP,
+    )
 }
 
 @Composable
@@ -133,23 +166,49 @@ fun HermesBackdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val tokens = LocalHermesGlassTokens.current
-    val backdrop = remember(tokens) {
-        Brush.verticalGradient(
-            0.0f to tokens.backdropTop,
-            BACKDROP_MIDDLE_STOP to tokens.backdropCenter(),
-            1.0f to tokens.backdropBottom,
-        )
-    }
-    val glow = remember(tokens) { Brush.radialGradient(
-        0.0f to tokens.accentGlow, 0.56f to Color.Transparent, radius = 920f,
-    ) }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backdrop)
-            .then(if (tokens.lightCanvas) Modifier else Modifier.background(glow)),
+            .drawWithCache {
+                val light = ShaderBrush(tokens.canvasShader(size))
+                onDrawBehind { drawRect(light) }
+            },
         content = content,
     )
+}
+
+/**
+ * Covers what lies here with the page's own canvas, as opaque at each height as [alphas] says (height from
+ * 0 to 1, then how opaque). The colours are those the page has at that very spot, so a fading text goes
+ * and the light behind it stays as it was.
+ */
+@Composable
+internal fun Modifier.canvasVeil(over: Boolean = false, alphas: CacheDrawScope.() -> List<Pair<Float, Float>>): Modifier {
+    val tokens = LocalHermesGlassTokens.current
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    var window by remember { mutableStateOf(Size.Zero) }
+    return this
+        .onGloballyPositioned {
+            origin = it.positionInRoot()
+            window = it.findRootCoordinates().size.toSize()
+        }
+        .drawWithCache {
+            val stops = alphas()
+            val mask = android.graphics.LinearGradient(
+                0f, 0f, 0f, size.height.coerceAtLeast(1f),
+                IntArray(stops.size) { Color.Black.copy(alpha = stops[it].second.coerceIn(0f, 1f)).toArgb() },
+                FloatArray(stops.size) { stops[it].first },
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            val canvas = tokens.canvasShader(if (window.isEmpty()) size else window, origin)
+            // One paint that is both: the canvas, let through by the mask. No layer to go wrong.
+            val veil = ShaderBrush(android.graphics.ComposeShader(canvas, mask, android.graphics.PorterDuff.Mode.DST_IN))
+            onDrawWithContent {
+                if (over) drawContent()
+                drawRect(veil)
+                if (!over) drawContent()
+            }
+        }
 }
 
 /** Transparent top-level surface color; panels use Material surface-container roles. */
@@ -172,13 +231,13 @@ val hermesAvatarPalette = listOf(
  * glyph on light and dark canvases alike. They mark where a row leads; they are never used as an accent.
  */
 object HermesTileColors {
-    val blue = Color(0xFF2F7CF6)
-    val orange = Color(0xFFEE8530)
-    val pink = Color(0xFFE0507F)
-    val amber = Color(0xFFE2A21A)
-    val slate = Color(0xFF627083)
-    val teal = Color(0xFF169F9C)
-    val green = Color(0xFF2E9E5B)
-    val violet = Color(0xFF7D63E0)
-    val red = Color(0xFFE0524A)
+    val blue = Color(0xFF3B7DED)
+    val orange = Color(0xFFE08433)
+    val pink = Color(0xFFDB5C86)
+    val amber = Color(0xFFC98F1E)
+    val slate = Color(0xFF66728A)
+    val teal = Color(0xFF1B9396)
+    val green = Color(0xFF2F965C)
+    val violet = Color(0xFF7F6AE0)
+    val red = Color(0xFFDE5B52)
 }

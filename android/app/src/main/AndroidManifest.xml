@@ -238,6 +238,29 @@
         </receiver>
 
         <receiver
+            android:name=".automations.AutomationReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.mobilefork.hermesagent.AUTOMATIONS_DUE" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".automations.AutomationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".automations.AutomationJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
             android:name=".device.HermesAutomationReceiver"
             android:enabled="true"
             android:exported="false">

@@ -167,6 +167,7 @@ fun TerminalScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val strings = LocalHermesStrings.current
+    com.mobilefork.hermesagent.ui.shell.ShellFloatingBox()
     Surface(
         modifier = modifier.fillMaxSize(),
         color = Color.Transparent,

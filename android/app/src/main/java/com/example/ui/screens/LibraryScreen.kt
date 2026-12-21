@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -226,20 +227,26 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.brain.WithAppLook
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.ui.chat.ChatComposer
 import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.ShellTabContent
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.example.data.model.LibraryItem
 import com.example.data.model.UserProfile
 import com.example.data.model.NotionBlock
@@ -724,27 +731,33 @@ fun LibraryScreen(
         // -----------------------------------------------------------------------------
         // AGENT CHAT BOTTOM SHEET (Positioned at bottom, height adjusted smoothly via drag gesture)
         // -----------------------------------------------------------------------------
+        com.mobilefork.hermesagent.ui.shell.ShellFloatingBox(shown = isChatSheetOpen)
         AnimatedVisibility(
             visible = isChatSheetOpen,
             enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
             exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .imePadding()
-                .navigationBarsPadding()
+                .then(if (isFullScreenChat) Modifier else Modifier.statusBarsPadding())
         ) {
-            val currentSheetHeight = if (isFullScreenChat) maxHeight else chatSheetHeightDp.coerceAtMost(maxHeight)
+            // The app's tab bar floats over this sheet, on a fade into the canvas's bottom colour. The sheet
+            // is that same colour, so the fade does not show on it as bands.
+            val sheetColor = LocalHermesGlassTokens.current.canvasDeep
+            // Height above the tab bar; the room behind the bar comes on top of it.
+            val sheetContentHeight = if (isFullScreenChat) maxHeight else chatSheetHeightDp
+            val systemBars = with(density) {
+                (WindowInsets.statusBars.getTop(this) + WindowInsets.navigationBars.getBottom(this)).toDp()
+            }
+            val minHeight = 140.dp
+            val maxHeightAvailable = (maxHeight - systemBars - ShellBottomClearance).coerceAtLeast(minHeight)
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(currentSheetHeight)
-                    .pointerInput(Unit) {
+                    .pointerInput(maxHeightAvailable) {
                         detectVerticalDragGestures { change, dragAmount ->
                             change.consume()
                             val dragAmountDp = with(density) { dragAmount.toDp() }
-                            val minHeight = 140.dp
-                            val maxHeightAvailable = maxHeight - 10.dp
                             chatSheetHeightDp = (chatSheetHeightDp - dragAmountDp).coerceIn(minHeight, maxHeightAvailable)
                         }
                     },
@@ -752,29 +765,36 @@ fun LibraryScreen(
                     topStart = if (isFullScreenChat) 0.dp else 24.dp,
                     topEnd = if (isFullScreenChat) 0.dp else 24.dp
                 ),
-                color = BackgroundSurface,
+                color = sheetColor,
                 shadowElevation = 16.dp,
                 tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, BorderSubtle)
+                // Only the top edge is drawn: it dissolves before the sides become lines down the screen.
+                border = if (isFullScreenChat) {
+                    null
+                } else {
+                    BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            colors = listOf(BorderSubtle, BorderSubtle.copy(alpha = 0f)),
+                            endY = with(density) { 24.dp.toPx() }
+                        )
+                    )
+                }
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(BackgroundSurface)
+                        .then(if (isFullScreenChat) Modifier.statusBarsPadding() else Modifier)
+                        // The message box stands where it does on the chat page: above the tab bar, riding
+                        // with the keyboard.
+                        .shellAboveBarAndKeyboardInsideSystemBars(lowerBy = CHAT_COMPOSER_LOWER_BY)
+                        .fillMaxWidth()
+                        .height(sheetContentHeight)
+                        .testTag("library_chat_sheet")
                 ) {
                     // Header: Selected Folder / Item Indicator + Fullscreen Toggle + Close
-                    // Top half solid neutral dark, bottom half slightly transparent with smooth vertical gradient
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        BackgroundSurface,
-                                        BackgroundSurface.copy(alpha = 0.65f)
-                                    )
-                                )
-                            )
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -862,8 +882,6 @@ fun LibraryScreen(
                         }
                     }
 
-                    HorizontalDivider(color = BorderSubtle.copy(alpha = 0.5f))
-
                     // Messages Stream (Uses exact same ChatGptMessageItem components)
                     val listState = rememberLazyListState()
                     LaunchedEffect(messages.size) {
@@ -924,12 +942,16 @@ fun LibraryScreen(
                     // Unified Chat Bottom Bar at the Bottom of Chat Sheet
                     WithAppLook {
                         ChatComposer(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin).padding(top = 8.dp, bottom = 4.dp),
                             input = sheetInput,
                             onInputChange = { sheetInput = it },
                             onOpenContext = ::continueInChat,
                             onMic = ::continueInChat,
-                            onLive = ::continueInChat,
+                            onLive = {
+                                // The call itself happens in the chat.
+                                com.mobilefork.hermesagent.ui.chat.ChatLiveRequest.pending.value = true
+                                continueInChat()
+                            },
                             onSend = {
                                 val prompt = sheetInput
                                 sheetInput = ""

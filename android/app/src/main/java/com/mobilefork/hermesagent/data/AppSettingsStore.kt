@@ -106,11 +106,11 @@ data class AppSettings(
         const val DEFAULT_LLAMA_CPP_FLASH_ATTENTION = "default"
         const val MAX_LLAMA_CPP_ADDITIONAL_ARGUMENTS = 64
         const val MAX_LLAMA_CPP_ARGUMENT_CHARS = 256
-        const val DEFAULT_THEME_PRIMARY_HEX = "#0066D6"
-        const val DEFAULT_THEME_SECONDARY_HEX = "#0A9B3C"
-        const val DEFAULT_THEME_BACKGROUND_HEX = "#FFFFFF"
+        const val DEFAULT_THEME_PRIMARY_HEX = "#1D64D8"
+        const val DEFAULT_THEME_SECONDARY_HEX = "#12804A"
+        const val DEFAULT_THEME_BACKGROUND_HEX = "#F5F6F8"
         const val DEFAULT_THEME_SURFACE_HEX = "#FFFFFF"
-        const val DEFAULT_THEME_SURFACE_VARIANT_HEX = "#EBEBED"
+        const val DEFAULT_THEME_SURFACE_VARIANT_HEX = "#ECEEF2"
         // The previous default palette: still offered as a preset, and moved to the
         // current default once for people who never chose a palette themselves.
         const val EMERALD_THEME_PRIMARY_HEX = "#24D6A3"
@@ -534,8 +534,27 @@ class AppSettingsStore private constructor(
         editor.commit()
     }
 
+    /**
+     * The built-in palettes were redrawn. Someone who uses one gets its new version; an accent or any other
+     * colour they picked themselves stays as it is.
+     */
+    private fun migrateToRefinedPalettesOnce() {
+        // An install that still has to leave the very first palette does that first.
+        if (!preferences.getBoolean(KEY_EMERALD_THEME_MIGRATION_COMPLETE, false) || preferences.getBoolean(KEY_REFINED_PALETTES_COMPLETE, false)) return
+        val editor = preferences.edit().putBoolean(KEY_REFINED_PALETTES_COMPLETE, true)
+        val keys = listOf(KEY_THEME_PRIMARY_HEX, KEY_THEME_SECONDARY_HEX, KEY_THEME_BACKGROUND_HEX, KEY_THEME_SURFACE_HEX, KEY_THEME_SURFACE_VARIANT_HEX)
+        val stored = keys.map { preferences.getString(it, null).orEmpty().uppercase() }
+        // The canvas says which palette it is; the accents may be the person's own.
+        val match = REFINED_PALETTES.firstOrNull { (old, _) -> old.subList(2, 5) == stored.subList(2, 5) }
+        match?.let { (old, new) ->
+            keys.forEachIndexed { i, key -> if (stored[i] == old[i]) editor.putString(key, new[i]) }
+        }
+        editor.commit()
+    }
+
     private fun readFromPreferences(): AppSettings {
         migrateEmeraldDefaultToLightThemeOnce()
+        migrateToRefinedPalettesOnce()
         val provider = preferences.getString(KEY_PROVIDER, "openrouter").orEmpty()
         val storedModel = preferences.getString(KEY_MODEL, "").orEmpty()
         val model = if (
@@ -712,6 +731,23 @@ class AppSettingsStore private constructor(
         private const val KEY_UI_FONT_SCALE = "ui_font_scale"
         private const val KEY_SPEECH_OUTPUT_VOICE = "speech_output_voice"
         private const val LEGACY_UNAVAILABLE_OPENROUTER_MODEL = "anthropic/claude-sonnet-4"
+        private const val KEY_REFINED_PALETTES_COMPLETE = "refined_palettes_complete"
+
+        /** Each built-in palette as it was, and as it is now: accent, second accent, canvas, surface, quiet surface. */
+        private val REFINED_PALETTES: List<Pair<List<String>, List<String>>> = listOf(
+            listOf("#0066D6", "#0A9B3C", "#FFFFFF", "#FFFFFF", "#EBEBED") to
+                listOf("#1D64D8", "#12804A", "#F5F6F8", "#FFFFFF", "#ECEEF2"),
+            listOf("#24D6A3", "#F1B84B", "#03090C", "#0A1418", "#111E22") to
+                listOf("#34D399", "#E5B85C", "#0B100E", "#141A18", "#1F2724"),
+            listOf("#8C7BFF", "#C6A15B", "#090B10", "#11141C", "#1B202B") to
+                listOf("#9B8CFF", "#D9B36A", "#0D0C12", "#17161E", "#24222E"),
+            listOf("#D2B35E", "#8C7BFF", "#080808", "#14130F", "#211D14") to
+                listOf("#D9BC74", "#A79BE8", "#0E0D0B", "#181613", "#26231E"),
+            listOf("#9AA4B2", "#72D6C9", "#090A0C", "#13161B", "#20252D") to
+                listOf("#A9B4C4", "#6FCFC2", "#0E0F11", "#17191C", "#24272C"),
+            listOf("#B6A7FF", "#FFD166", "#000000", "#0E0E12", "#24242C") to
+                listOf("#BDB2FF", "#FFD166", "#000000", "#101013", "#2A2A31"),
+        )
         private const val KEY_EMERALD_THEME_MIGRATION_COMPLETE = "emerald_theme_migration_complete"
     }
 }

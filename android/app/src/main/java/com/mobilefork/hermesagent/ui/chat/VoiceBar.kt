@@ -66,7 +66,7 @@ internal fun VoiceBarContent(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(VOICE_BAR_HEIGHT)
+            .height(CHAT_COMPOSER_HEIGHT)
             .padding(horizontal = 6.dp)
             .testTag("HermesVoiceBar"),
         verticalAlignment = Alignment.CenterVertically,
@@ -74,7 +74,7 @@ internal fun VoiceBarContent(
     ) {
         BarButton(R.drawable.ic_action_close, cancelLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceCancel", true, onCancel)
         Column(
-            modifier = Modifier.weight(1f).height(VOICE_BAR_HEIGHT),
+            modifier = Modifier.weight(1f).height(CHAT_COMPOSER_HEIGHT),
             verticalArrangement = Arrangement.Center,
         ) {
             if (typed.isNotEmpty()) {
@@ -100,7 +100,7 @@ internal fun VoiceBarContent(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (typed.isNotEmpty()) 18.dp else 34.dp)
+                    .height(if (typed.isNotEmpty()) 16.dp else 30.dp)
                     .testTag("HermesVoiceWave"),
             )
         }
@@ -109,22 +109,24 @@ internal fun VoiceBarContent(
     }
 }
 
-/** The composer's own height (44 dp buttons and 5 dp above and below), so swapping the bars moves nothing. */
-internal val VOICE_BAR_HEIGHT = 54.dp
-
 @Composable
 private fun BarButton(icon: Int, label: String, container: Color, content: Color, tag: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(42.dp)
+            .size(width = 40.dp, height = 44.dp)
             .clip(CircleShape)
-            .background(container.copy(alpha = if (enabled) container.alpha else container.alpha * 0.4f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = content.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(22.dp))
+        // The circle is as large as the message box's own send button; the touch area around it is larger.
+        Box(
+            modifier = Modifier.size(36.dp).background(container.copy(alpha = if (enabled) container.alpha else container.alpha * 0.4f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = content.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(20.dp))
+        }
     }
 }
 

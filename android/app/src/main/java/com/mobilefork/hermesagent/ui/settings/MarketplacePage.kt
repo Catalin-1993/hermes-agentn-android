@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -75,6 +74,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
+import com.mobilefork.hermesagent.ui.shell.ShellVeil
+import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_HEIGHT
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
@@ -108,7 +113,6 @@ internal enum class MarketShelf { All, Agents, Apps, Skills, Plugins, Tools }
 internal fun MarketplacePage(
     onOpenSection: (AppSection) -> Unit,
     modifier: Modifier = Modifier,
-    bottomSpacing: Dp = 0.dp,
     advanced: @Composable () -> Unit = {},
     capabilities: CapabilitiesViewModel = viewModel(),
     agentsModel: AgentsViewModel = viewModel(),
@@ -163,7 +167,7 @@ internal fun MarketplacePage(
     Box(modifier = modifier.fillMaxSize().testTag("HermesCapabilities")) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("HermesMarketplace"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomSpacing + 104.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = MarketVeilTop + 8.dp),
         ) {
             if (shows(MarketShelf.Agents) && agentItems.isNotEmpty()) {
                 item(key = "agents") {
@@ -303,6 +307,13 @@ internal fun MarketplacePage(
             }
         }
 
+        // Rows dissolve behind the search bar and are gone before the tab bar.
+        ShellFloatingBox()
+        ShellVeil(
+            height = MarketVeilTop,
+            solid = MarketSearchBottom + MarketSearchHeight / 2,
+            modifier = Modifier.align(Alignment.BottomCenter).bleedHorizontally(16.dp),
+        )
         MarketSearchBar(
             query = query,
             onQuery = { query = it },
@@ -311,8 +322,9 @@ internal fun MarketplacePage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .zIndex(1f)
-                .imePadding()
-                .padding(bottom = bottomSpacing + 12.dp),
+                // Where the chat puts its message box, and above the keyboard the same way.
+                .shellAboveBarAndKeyboard(lowerBy = CHAT_COMPOSER_LOWER_BY)
+                .padding(bottom = 4.dp),
         )
     }
 
@@ -353,6 +365,9 @@ internal sealed interface MarketItem {
     data class Toggle(val shelf: MarketShelf, val key: String, val name: String, val description: String, val enabled: Boolean) : MarketItem
 }
 
+private val MarketSearchHeight = CHAT_COMPOSER_HEIGHT
+private val MarketSearchBottom = ShellBottomClearance - CHAT_COMPOSER_LOWER_BY + 4.dp
+private val MarketVeilTop = MarketSearchBottom + MarketSearchHeight + 24.dp
 private val MarketRowDividerInset = 16.dp + 40.dp + 16.dp
 
 /** Lets a row of cards run to the screen's edges while the page keeps its side margins. */
@@ -732,7 +747,7 @@ private fun MarketSearchBar(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(54.dp)
+                .height(MarketSearchHeight)
                 .then(barGlass)
                 .padding(start = 18.dp, end = 6.dp)
                 .testTag("HermesCapabilitiesSearch"),
@@ -783,7 +798,7 @@ private fun MarketSearchBar(
         }
         Box(
             modifier = Modifier
-                .size(54.dp)
+                .size(MarketSearchHeight)
                 .then(barGlass)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onFilter)
@@ -796,7 +811,7 @@ private fun MarketSearchBar(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 12.dp)
+                        .padding(top = 10.dp, end = 10.dp)
                         .size(9.dp)
                         .clip(CircleShape)
                         .background(scheme.primary),
@@ -1028,7 +1043,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Research analyst", "ro" to "Analist de cercetare", "de" to "Rechercheanalyst"),
         persona = "Answer research questions with evidence. Give a source and its date for every factual claim, keep facts apart from interpretation, and say plainly when evidence is thin or conflicting. Close with a two-line summary and the open questions.",
-        avatar = AvatarPreset.Sage,
+        avatar = AvatarPreset.Nox,
         art = AgentArt(Color(0xFFF7A24B), Color(0xFFF0544F), Color(0xFFF25C8E), MascotKind.Pill, Color(0xFF34C9A9)),
     ),
     MarketAgent(
@@ -1042,7 +1057,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Code reviewer", "ro" to "Recenzent de cod", "de" to "Code-Reviewer"),
         persona = "Review code changes for real defects. For each finding give the location, what triggers it, the consequence and the smallest fix, ranked by severity. Skip style preferences unless they hide a bug. If nothing is wrong, say so.",
-        avatar = AvatarPreset.Bit,
+        avatar = AvatarPreset.Volt,
         art = AgentArt(Color(0xFFF6A25E), Color(0xFFC58BF6), Color(0xFFF47AB8), MascotKind.Peak, Color(0xFF2F86F4)),
     ),
     MarketAgent(
@@ -1056,7 +1071,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Editor", "ro" to "Editor", "de" to "Lektor"),
         persona = "Edit the person's writing for clarity and rhythm while keeping their voice. Return the revised text first, then a short list of the main changes and why. Never add facts that were not in the draft.",
-        avatar = AvatarPreset.Lumi,
+        avatar = AvatarPreset.Orbi,
         art = AgentArt(Color(0xFFFF7A7A), Color(0xFFFFB36B), Color(0xFFFFD36E), MascotKind.Round, Color(0xFF7D63E0)),
     ),
     MarketAgent(
@@ -1070,7 +1085,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Planner", "ro" to "Planificator", "de" to "Planer"),
         persona = "Plan the person's day from their tasks and calendar. Estimate durations honestly, protect one block of focused work, leave buffer between meetings, and list what will not fit today. Keep the plan short enough to read at a glance.",
-        avatar = AvatarPreset.Pip,
+        avatar = AvatarPreset.Puf,
         art = AgentArt(Color(0xFF3FD3A0), Color(0xFF3B82F6), Color(0xFF7DD3FC), MascotKind.Squircle, Color(0xFFF5B940)),
     ),
     MarketAgent(
@@ -1084,7 +1099,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Tutor", "ro" to "Tutore", "de" to "Tutor"),
         persona = "Teach the topic step by step, starting from what the person already knows. Use one concrete example per idea, then ask a short question to check understanding before moving on. Correct mistakes kindly and precisely.",
-        avatar = AvatarPreset.Nova,
+        avatar = AvatarPreset.Orbi,
         art = AgentArt(Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFFFBCFE8), MascotKind.Ghost, Color(0xFF22C1C3)),
     ),
     MarketAgent(
@@ -1098,7 +1113,7 @@ internal val marketAgents = listOf(
         ),
         title = mapOf("en" to "Travel planner", "ro" to "Planificator de călătorii", "de" to "Reiseplaner"),
         persona = "Plan trips day by day with realistic timing, travel between places, opening hours to check, and a budget broken down by category. Ask for dates, budget and pace if they are missing, and flag anything that needs booking ahead.",
-        avatar = AvatarPreset.Bolt,
+        avatar = AvatarPreset.Volt,
         art = AgentArt(Color(0xFF38BDF8), Color(0xFF6366F1), Color(0xFFA5B4FC), MascotKind.Pill, Color(0xFFFB923C)),
     ),
 )

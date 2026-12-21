@@ -252,6 +252,27 @@ class ConversationStore(context: Context) {
         return conversation
     }
 
+    /**
+     * A routine's result, written into its own conversation: made on the first result (without switching the chat
+     * to it), and continued by every later one when the routine keeps the same conversation.
+     */
+    @Synchronized
+    fun receiveAutomationResult(sessionId: String, title: String, agentId: String, messages: List<StoredConversationMessage>) {
+        if (readConversations().none { it.sessionId == sessionId }) {
+            val now = System.currentTimeMillis()
+            val conversation = StoredConversation(
+                sessionId = sessionId,
+                title = ConversationTitles.normalize(title).ifBlank { DEFAULT_TITLE },
+                updatedAtEpochMs = now,
+                messages = emptyList(),
+                titleSource = ConversationTitleSource.MANUAL,
+                agentIds = if (agentId == AgentProfile.MAIN_ID) emptyList() else listOf(agentId),
+            )
+            writeConversations((readConversations() + conversation).sortedByDescending { it.updatedAtEpochMs })
+        }
+        upsertMessages(sessionId, messages)
+    }
+
     @Synchronized
     fun upsertMessage(sessionId: String, message: StoredConversationMessage) {
         upsertMessages(sessionId, listOf(message))

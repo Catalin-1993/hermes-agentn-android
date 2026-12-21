@@ -6,17 +6,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,8 +40,17 @@ import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.approval.ChangeApprovalCard
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
+import com.mobilefork.hermesagent.automations.Automations
+import com.mobilefork.hermesagent.automations.starterFlow
 import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.ui.automations.AutomationRow
+import com.mobilefork.hermesagent.ui.automations.AutomationTarget
+import com.mobilefork.hermesagent.ui.automations.PillButton
+import com.mobilefork.hermesagent.ui.automations.rememberAutomationItems
+import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
@@ -115,20 +128,46 @@ private fun AnswerMark(accepted: Boolean) {
     }
 }
 
-/** Routines and workflows have their places; what goes in them is built later. */
+/** This agent's routines and the workflows it works in; each opens on the Automations page, where new ones are made too. */
 @Composable
-internal fun AgentAutomationsTab() {
-    val words = LocalAgentHubStrings.current
+internal fun AgentAutomationsTab(agent: AgentProfile, onOpen: (target: String) -> Unit) {
+    val context = LocalContext.current
+    val languageTag = remember { AppSettingsStore(context).load().languageTag }
+    val words = remember(languageTag) { AutomationWords(languageTag) }
     var part by rememberSaveable { mutableIntStateOf(0) }
-    Column(modifier = Modifier.fillMaxSize()) {
-        ShellSegmentedTabs(
-            options = listOf(words.automationsRoutines, words.automationsWorkflows),
-            selectedIndex = part,
-            onSelect = { part = it },
-            modifier = Modifier.padding(horizontal = ShellPageMargin, vertical = 6.dp),
-            testTagPrefix = "HermesAutomationsTab",
-        )
-        AgentPageEmpty(if (part == 0) words.automationsRoutinesEmpty else words.automationsWorkflowsEmpty, words.automationsSoon)
+    val items = rememberAutomationItems(words).filter { it.routine == (part == 0) && agent.id in it.agentIds }.sortedByDescending { it.recency }
+    fun new() {
+        if (part == 0) onOpen(AutomationTarget.newRoutine(if (agent.isMain) "" else agent.id))
+        else onOpen(AutomationTarget.workflow(Automations.createWorkflow(context, starterFlow(words.newWorkflow, agent = if (agent.isMain) "" else agent.name)).id))
+    }
+    CompositionLocalProvider(LocalAutomationWords provides words) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = ShellPageMargin)) {
+            ShellSegmentedTabs(
+                options = listOf(words.routines, words.workflows),
+                selectedIndex = part,
+                onSelect = { part = it },
+                modifier = Modifier.padding(vertical = 6.dp),
+                testTagPrefix = "HermesAutomationsTab",
+            )
+            Row(modifier = Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(if (part == 0) words.newRoutine else words.newWorkflow, ::new, "HermesAgentNewAutomation", Icons.Outlined.Add, tone = MaterialTheme.colorScheme.primary, filled = true)
+                PillButton(words.openAll, { onOpen(AutomationTarget.HOME) }, "HermesAgentAllAutomations")
+            }
+            if (items.isEmpty()) {
+                AgentPageEmpty(if (part == 0) words.agentRoutinesEmpty else words.agentWorkflowsEmpty, if (part == 0) words.routineHint else words.fullWorkflowHint)
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    item {
+                        ShellGroupCard {
+                            items.forEachIndexed { index, item ->
+                                if (index > 0) ShellRowDivider(startInset = 64.dp)
+                                AutomationRow(item, onOpen = { onOpen(item.key) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -306,6 +306,7 @@ fun WorkspaceOverviewContent(
     }
     // Room the page's content keeps clear at its end: the box and its own height.
     val animatedInputOffset: Dp = maxOf(imeBottomDp, dockRestingOffset)
+    com.mobilefork.hermesagent.ui.shell.ShellFloatingBox(shown = enableFloatingDock)
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -817,7 +818,11 @@ fun WorkspaceOverviewContent(
                     onInputChange = { chatInputText = it },
                     onOpenContext = { onContinueInChat(chatInputText) },
                     onMic = { onContinueInChat(chatInputText) },
-                    onLive = { onContinueInChat(chatInputText) },
+                    onLive = {
+                        // The call itself happens in the chat.
+                        com.mobilefork.hermesagent.ui.chat.ChatLiveRequest.pending.value = true
+                        onContinueInChat(chatInputText)
+                    },
                     onSend = {
                         val prompt = chatInputText
                         chatInputText = ""

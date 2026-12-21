@@ -7,7 +7,7 @@ import com.mobilefork.hermesagent.ui.chat.workStepsOfLastTurn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.mobilefork.hermesagent.ui.chat.chatEdgeVeilStops
-import com.mobilefork.hermesagent.ui.theme.HermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.canvasAt
 import com.mobilefork.hermesagent.ui.theme.hermesGlassTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,8 +157,9 @@ class RichBlocksTest {
         assertEquals(1f, alpha(1000f), 0.0001f)
         assertEquals(0f, alpha(0f), 0.0001f)
         assertEquals(0f, alpha(2400f), 0.0001f)
-        // Faint but readable right under the composer; never rising as it nears the screen's edge.
-        assertTrue(alpha(composerBottom) in 0.1f..0.4f)
+        // Gone under the composer, where the tab bar's buttons float; never rising as it nears the screen's edge.
+        assertEquals(0f, alpha(composerBottom), 0.02f)
+        assertTrue(alpha(composerTop) > 0.5f)
         var previous = 1f
         for (y in 1000..2400 step 10) {
             val value = alpha(y.toFloat())
@@ -178,16 +179,32 @@ class RichBlocksTest {
         val accent = Color(0xFF0066D6)
         val light = hermesGlassTokens(accent, Color(0xFF0A9B3C), Color.White, Color.White, Color(0xFFEBEBED), Color(0xFF111111), lightCanvas = true)
         val dark = hermesGlassTokens(accent, Color(0xFF0A9B3C), Color(0xFF0E0F12), Color(0xFF1C1D21), Color(0xFF2A2B30), Color.White, lightCanvas = false)
-        val stopsOf = { tokens: HermesGlassTokens ->
-            chatEdgeVeilStops(2400f, 300f, 1800f, 1960f, 3f, 80f, 2556f, tokens)
+        // What the fade paints is the page's own canvas, at every distance from its light.
+        for (i in 0..20) {
+            assertTrue("a light theme must never fade to dark", light.canvasAt(i / 20f).luminance() > 0.8f)
+            assertTrue("a dark theme must never fade to light", dark.canvasAt(i / 20f).luminance() < 0.1f)
         }
-        stopsOf(light).forEach { (_, color) -> assertTrue("a light theme must never fade to dark", color.luminance() > 0.8f) }
-        stopsOf(dark).forEach { (_, color) -> assertTrue("a dark theme must never fade to light", color.luminance() < 0.1f) }
         // The veil is clear over the reading area and solid where the text is gone.
-        val stops = stopsOf(light)
-        assertEquals(0f, stops[stops.size / 2].second.alpha, 0.001f)
-        assertEquals(1f, stops.first().second.alpha, 0.001f)
-        assertEquals(1f, stops.last().second.alpha, 0.001f)
+        val stops = chatEdgeVeilStops(2400f, 300f, 1800f, 1960f, 3f)
+        assertEquals(0f, stops[stops.size / 2].second, 0.001f)
+        assertEquals(1f, stops.first().second, 0.001f)
+        assertEquals(1f, stops.last().second, 0.001f)
+    }
+
+    @Test
+    fun theCanvasIsLitFromItsCornerAndOnlyGetsDeeperFromThere() {
+        listOf(
+            hermesGlassTokens(Color(0xFF1D64D8), Color(0xFF12804A), Color(0xFFF5F6F8), Color.White, Color(0xFFECEEF2), Color(0xFF111318), lightCanvas = true),
+            hermesGlassTokens(Color(0xFF5B9BFF), Color(0xFF45BF82), Color(0xFF0C0D10), Color(0xFF16181D), Color(0xFF23262D), Color.White, lightCanvas = false),
+        ).forEach { tokens ->
+            var before = Float.MAX_VALUE
+            for (i in 0..40) {
+                val now = tokens.canvasAt(i / 40f).luminance()
+                assertTrue("at ${i / 40f}", now <= before + 0.0005f)
+                before = now
+            }
+            assertTrue(tokens.canvasAt(0f).luminance() > tokens.canvasAt(1f).luminance())
+        }
     }
 
     private fun chartAlpha(y: Float, header: Float, top: Float, bottom: Float, density: Float) =

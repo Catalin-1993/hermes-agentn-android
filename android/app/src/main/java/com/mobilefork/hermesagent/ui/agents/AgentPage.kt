@@ -90,6 +90,7 @@ internal fun AgentPage(
     onTabChange: (AgentPageTab) -> Unit,
     onTakeBrowserControl: () -> Unit,
     onOpenModels: () -> Unit,
+    onOpenAutomation: (target: String) -> Unit,
     onClose: () -> Unit,
 ) {
     val agents by viewModel.agents.collectAsState()
@@ -134,7 +135,7 @@ internal fun AgentPage(
                 when (AgentPageTab.entries[shownTab]) {
                     AgentPageTab.Approvals -> AgentApprovalsTab()
                     AgentPageTab.Browser -> AgentBrowserTab(agent = agent, onTakeControl = onTakeBrowserControl)
-                    AgentPageTab.Automations -> AgentAutomationsTab()
+                    AgentPageTab.Automations -> AgentAutomationsTab(agent = agent, onOpen = onOpenAutomation)
                     AgentPageTab.Setup -> AgentSetupTab(agent = agent, viewModel = viewModel, onOpenModels = onOpenModels)
                 }
                 }

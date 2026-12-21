@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
@@ -83,6 +84,7 @@ import com.mobilefork.hermesagent.ui.brain.WithAppLook
 import com.mobilefork.hermesagent.ui.chat.ConversationActions
 import com.mobilefork.hermesagent.ui.chat.ConversationMenu
 import com.mobilefork.hermesagent.ui.chat.ConversationTopic
+import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import java.util.Locale
@@ -131,6 +133,7 @@ fun NavDrawerContent(
     onManageWorkspaces: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenCalendar: () -> Unit = {},
+    onOpenAutomations: () -> Unit = {},
     onOpenWorkspaceOverview: ((String) -> Unit)? = null,
     /** By conversation id. */
     conversationDetails: Map<String, DrawerConversation> = emptyMap(),
@@ -298,6 +301,28 @@ fun NavDrawerContent(
                                 fontSize = 16.5.sp,
                                 fontWeight = if (isCalendarActive) FontWeight.SemiBold else FontWeight.Normal
                             ),
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                // Automations: the routines and workflows of every agent
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenAutomations() }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("nav_item_automations"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        DrawerTile(Icons.Outlined.Bolt)
+                        Text(
+                            text = LocalAgentHubStrings.current.tabAutomations,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.5.sp, fontWeight = FontWeight.Normal),
                             color = TextPrimary
                         )
                     }

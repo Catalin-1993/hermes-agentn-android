@@ -4,6 +4,9 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.rememberCoroutineScope
+import com.mobilefork.hermesagent.automations.Automations
+import com.mobilefork.hermesagent.ui.automations.AutomationTarget
+import com.mobilefork.hermesagent.ui.automations.AutomationsPage
 import com.mobilefork.hermesagent.ui.brain.BrainDrawer
 import com.mobilefork.hermesagent.ui.brain.BrainPage
 import com.mobilefork.hermesagent.ui.brain.BrainPageHost
@@ -242,11 +245,10 @@ fun AppShellScreen(
     val brainData: BrainViewModel = viewModel()
     // The agent being called, or null. Not saved: turning the phone ends a call, it never redials.
     var callingAgentId by remember { mutableStateOf<String?>(null) }
-    // The agent in a live conversation, or null. Not saved either.
-    // Saved with the screen, so if the system recreates the app the Live conversation reopens instead of Home.
-    var liveAgentId by rememberSaveable { mutableStateOf<String?>(null) }
     // "Teach me" > show me in the browser: a browser that records a task for the agent to learn.
     var teachBrowserOpen by rememberSaveable { mutableStateOf(false) }
+    // The Automations page over the app: its list, one routine or one workflow; null while it is closed.
+    var automationTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var callsRevision by remember { mutableIntStateOf(0) }
 
     val context = LocalContext.current.applicationContext
@@ -526,6 +528,10 @@ fun AppShellScreen(
                             subpageParent = AppSection.Hermes
                             menuScope.launch { drawerState.close() }
                         },
+                        onOpenAutomations = {
+                            automationTarget = AutomationTarget.HOME
+                            menuScope.launch { drawerState.close() }
+                        },
                         onClose = { menuScope.launch { drawerState.close() } },
                     )
                 },
@@ -634,7 +640,6 @@ fun AppShellScreen(
                                     onApplyModel = ::applyModel,
                                     onOpenSettingsPage = ::openSettingsPage,
                                     onOpenMenu = { menuScope.launch { drawerState.open() } },
-                                    onOpenLive = { agent -> liveAgentId = agent.id },
                                 )
                             }
 
@@ -799,22 +804,8 @@ fun AppShellScreen(
                         }
                     }
                 }
-                // List content dissolves before it reaches the translucent bar.
-                val glass = LocalHermesGlassTokens.current
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .height(ShellBottomClearance)
-                        .background(
-                            Brush.verticalGradient(
-                                0f to glass.backdropBottom.copy(alpha = 0f),
-                                0.45f to glass.backdropBottom.copy(alpha = 0.9f),
-                                1f to glass.backdropBottom,
-                            ),
-                        ),
-                )
+                // A page dissolves just above the bar's buttons, so nothing shows between or under them.
+                ShellBarVeil(Modifier.align(Alignment.BottomCenter))
                 val selectedDock = destination.dockKey(barItems)?.let { DockEntry(it) }
                 ShellTabBar(
                     items = barItems,
@@ -857,7 +848,27 @@ fun AppShellScreen(
                             agentPageId = null
                             openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
                         },
+                        onOpenAutomation = { automationTarget = it },
                         onClose = { agentPageId = null },
+                    )
+                }
+                val askedAutomation by Automations.openRequests.collectAsState()
+                LaunchedEffect(askedAutomation) {
+                    val (id, routine) = askedAutomation ?: return@LaunchedEffect
+                    automationTarget = if (routine) AutomationTarget.routine(id) else AutomationTarget.workflow(id)
+                    Automations.openRequests.value = null
+                }
+                ShellOverlay(Unit.takeIf { automationTarget != null }) {
+                    AutomationsPage(
+                        target = automationTarget ?: AutomationTarget.HOME,
+                        onTarget = { automationTarget = it },
+                        onClose = { automationTarget = null },
+                        onOpenConversation = { id ->
+                            automationTarget = null
+                            agentPageId = null
+                            brainChat.openConversation(id)
+                            navigateToSection(AppSection.Hermes)
+                        },
                     )
                 }
                 val browserControl by remember { AgentBrowser.state.map { it.control }.distinctUntilChanged() }
@@ -885,19 +896,6 @@ fun AppShellScreen(
                             askAgent(prompt)
                         },
                     )
-                }
-                ShellOverlay(liveAgentId) { id ->
-                    val liveAgent = remember(id) { AgentStore(context).list().firstOrNull { it.id == id } }
-                    if (liveAgent == null) {
-                        liveAgentId = null
-                    } else {
-                        com.mobilefork.hermesagent.ui.live.LiveModeHost(
-                            agent = liveAgent,
-                            chat = brainChat,
-                            languageTag = shellSettings.languageTag,
-                            onClose = { liveAgentId = null },
-                        )
-                    }
                 }
                 ShellOverlay(Unit.takeIf { onboardingOpen }) {
                     OnboardingScreen(

@@ -1,5 +1,6 @@
 package com.mobilefork.hermesagent.ui.chat
 
+import com.mobilefork.hermesagent.ui.agents.AgentTask
 import com.mobilefork.hermesagent.ui.i18n.ShellExtraStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellStrings
 import com.mobilefork.hermesagent.ui.i18n.WorkStageStrings
@@ -46,6 +47,17 @@ internal fun workStepKind(step: ChatWorkStep): WorkStepKind {
     if (step.tool.isBlank()) return WorkStepKind.Thinking
     return WORK_STEP_KINDS.firstOrNull { (prefix, _) -> step.tool.startsWith(prefix, ignoreCase = true) }?.second
         ?: WorkStepKind.Tool
+}
+
+/** What a face does while a step of this kind runs. */
+internal fun WorkStepKind.task(): AgentTask = when (this) {
+    WorkStepKind.WebSearch, WorkStepKind.Browse -> AgentTask.Searching
+    WorkStepKind.ReadFile, WorkStepKind.Library, WorkStepKind.Skill -> AgentTask.Reading
+    WorkStepKind.Terminal, WorkStepKind.WriteFile -> AgentTask.Typing
+    WorkStepKind.Phone -> AgentTask.Phone
+    WorkStepKind.Memory -> AgentTask.Recalling
+    WorkStepKind.Plan, WorkStepKind.Schedule, WorkStepKind.Calendar, WorkStepKind.Delegate -> AgentTask.Planning
+    WorkStepKind.Thinking, WorkStepKind.Tool -> AgentTask.General
 }
 
 /** Steps in a row that read the same (three web searches, five commands), shown as one line of the list. */

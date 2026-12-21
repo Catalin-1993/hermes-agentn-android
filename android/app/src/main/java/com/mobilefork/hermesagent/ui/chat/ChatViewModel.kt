@@ -103,7 +103,7 @@ private val DIRECT_OPENAI_COMPATIBLE_PROVIDERS = setOf(
     "fireworks",
     "deepinfra",
 )
-private val RESPONSES_API_PROVIDERS = setOf("openai", "codex")
+internal val RESPONSES_API_PROVIDERS = setOf("openai", "codex")
 private const val STREAM_PERSIST_INTERVAL_MS = 400L
 private const val AGENT_SENDER_KIND = "agent"
 
@@ -626,6 +626,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun receiveAutomationResults(automations: com.mobilefork.hermesagent.automations.AutomationStore) {
+        val waiting = automations.deliveries()
+        if (waiting.isEmpty()) return
+        waiting.forEach { delivery ->
+            conversationStore.receiveAutomationResult(
+                sessionId = delivery.conversationId,
+                title = delivery.title,
+                agentId = delivery.agentId,
+                messages = listOf(
+                    StoredConversationMessage(UUID.randomUUID().toString(), "user", delivery.prompt, delivery.createdAt),
+                    StoredConversationMessage(
+                        UUID.randomUUID().toString(), "assistant", delivery.reply, delivery.createdAt + 1,
+                        senderKind = "agent", senderId = delivery.agentId,
+                    ),
+                ),
+            )
+            automations.removeDelivery(delivery.id)
+        }
+        _uiState.update { it.copy(conversationSummaries = loadSummaries()) }
+    }
+
     /** The person's emoji on a reply of the agent's; choosing the same one again takes it back. */
     fun reactTo(messageId: String, emoji: String) {
         val message = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
@@ -708,6 +729,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 remoteConsent.decline()
                 stopActiveSend(status = "Remote processing consent revoked")
             }
+        }
+        // A routine's results arrive in their conversations; the chat is the one that writes conversations.
+        viewModelScope.launch(Dispatchers.IO) {
+            val automations = com.mobilefork.hermesagent.automations.AutomationStore.get(getApplication())
+            automations.revision.collect { receiveAutomationResults(automations) }
         }
         val initializationGeneration = initializationGuard.capture()
         viewModelScope.launch(Dispatchers.IO) {
@@ -1413,6 +1439,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val text = prompt.trim()
         if (text.isEmpty() || snapshot.isSending) return
         sendPreparedMessage(text = text, attachments = snapshot.attachments)
+        // Sending empties the message box; words being typed there while the person spoke stay.
+        if (snapshot.input.isNotBlank()) _uiState.update { if (it.input.isEmpty()) it.copy(input = snapshot.input) else it }
     }
 
     fun stageMessageEdit(messageId: String) {

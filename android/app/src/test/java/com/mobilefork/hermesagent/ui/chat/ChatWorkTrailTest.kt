@@ -73,4 +73,13 @@ class ChatWorkTrailTest {
             workSummary(steps, shell.extra),
         )
     }
+
+    @Test
+    fun theFaceWorksOnWhatTheStepIs() {
+        fun task(tool: String) = workStepKind(ChatWorkStep("x", tool, "{}", running = true)).task()
+        assertEquals(com.mobilefork.hermesagent.ui.agents.AgentTask.Searching, task("web_search"))
+        assertEquals(com.mobilefork.hermesagent.ui.agents.AgentTask.Typing, task("terminal"))
+        assertEquals(com.mobilefork.hermesagent.ui.agents.AgentTask.Reading, task("read_file"))
+        assertEquals(com.mobilefork.hermesagent.ui.agents.AgentTask.Phone, task("android_system_tool"))
+    }
 }

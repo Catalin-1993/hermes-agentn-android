@@ -18,6 +18,8 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.annotation.ColorInt
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -151,12 +153,17 @@ internal fun View.setHermesSafeDrawingInsetsListener(onInsetsChanged: (Insets) -
 /** A dependency-free gradient matching the Compose HermesBackdrop colour relationships. */
 fun hermesViewBackdropDrawable(palette: HermesViewPalette): GradientDrawable {
     return GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        run {
-            val top = ColorUtils.blendARGB(palette.background, palette.primary, if (palette.lightCanvas) 0.08f else 0.16f)
-            val bottom = ColorUtils.blendARGB(palette.background, palette.secondary, if (palette.lightCanvas) 0.05f else 0.09f)
-            intArrayOf(top, if (palette.lightCanvas) ColorUtils.blendARGB(top, bottom, 0.5f) else palette.background, bottom)
-        },
+        // Lit from the top left corner, like the app's own canvas.
+        GradientDrawable.Orientation.TL_BR,
+        hermesGlassTokens(
+            primary = ComposeColor(palette.primary),
+            secondary = ComposeColor(palette.secondary),
+            background = ComposeColor(palette.background),
+            surface = ComposeColor(palette.surface),
+            surfaceVariant = ComposeColor(palette.surfaceVariant),
+            onSurface = ComposeColor(palette.onSurface),
+            lightCanvas = palette.lightCanvas,
+        ).let { intArrayOf(it.canvasLit.toArgb(), it.canvas.toArgb(), it.canvasDeep.toArgb()) },
     )
 }
 

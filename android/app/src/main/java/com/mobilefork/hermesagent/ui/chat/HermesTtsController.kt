@@ -1,5 +1,10 @@
 package com.mobilefork.hermesagent.ui.chat
 
+import com.mobilefork.hermesagent.voice.followRecording
+import com.mobilefork.hermesagent.voice.VoiceMouth
+import com.mobilefork.hermesagent.voice.SpokenLine
+import android.speech.tts.UtteranceProgressListener
+import android.os.SystemClock
 import android.content.Context
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
@@ -34,10 +39,15 @@ class VoiceSettings(context: Context) {
 
     val usesElevenLabs: Boolean get() = provider == ELEVENLABS && elevenLabsKey.isNotBlank()
 
-    /** The person chose the phone's own recognizer when offered the download: do not ask again. */
-    var skipLocalModelPrompt: Boolean
+    /** The person has been told once that the phone's own recognizer hears them, and that a download keeps it here. */
+    var phoneServiceExplained: Boolean
         get() = preferences.getBoolean("skip_local_prompt", false)
         set(value) = preferences.edit().putBoolean("skip_local_prompt", value).apply()
+
+    /** Play edition: the person agreed to the phone's speech service, so it is not asked again. */
+    var speechServiceAccepted: Boolean
+        get() = preferences.getBoolean("speech_service_accepted", false)
+        set(value) = preferences.edit().putBoolean("speech_service_accepted", value).apply()
 
     /** Whether the microphone uses the speech model on this phone, once it is downloaded. */
     var useLocalRecognition: Boolean
@@ -84,9 +94,34 @@ class HermesTtsController(context: Context) : TextToSpeech.OnInitListener {
     private val settings = VoiceSettings(app)
     private var ready = false
     private var player: MediaPlayer? = null
+    /** What the voice is saying and its mouth, for the agent's face. */
+    @Volatile private var spokenId = ""
+    @Volatile private var spokenText = ""
+    @Volatile private var mouth: SpokenLine? = null
+
+    private fun closeMouth() {
+        mouth?.let(VoiceMouth::end)
+        mouth = null
+    }
 
     override fun onInit(status: Int) {
         ready = status == TextToSpeech.SUCCESS
+        textToSpeech.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId == spokenId) mouth = VoiceMouth.begin(spokenText)
+            }
+
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                if (utteranceId == spokenId) mouth?.word(start, end, SystemClock.elapsedRealtime())
+            }
+
+            override fun onDone(utteranceId: String?) = closeMouth()
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) = closeMouth()
+
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = closeMouth()
+        })
         if (ready) {
             val tag = AppSettingsStore(app).load().languageTag
             val wanted = if (tag.isBlank()) Locale.getDefault() else Locale.forLanguageTag(tag)
@@ -104,7 +139,7 @@ class HermesTtsController(context: Context) : TextToSpeech.OnInitListener {
             stopPlayer()
             Thread {
                 val file = runCatching { fetchElevenLabs(text.take(2_500)) }.getOrNull()
-                if (file != null && playFile(file)) return@Thread
+                if (file != null && playFile(file, text.take(2_500))) return@Thread
                 speakWithSystem(text)
             }.start()
             return true
@@ -128,7 +163,9 @@ class HermesTtsController(context: Context) : TextToSpeech.OnInitListener {
         if (!ready) return false
         LocalTtsEngine.stop()
         textToSpeech.stop()
-        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "hermes-${System.currentTimeMillis()}")
+        spokenText = text
+        spokenId = "hermes-${System.currentTimeMillis()}"
+        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, spokenId)
         return true
     }
 
@@ -156,17 +193,19 @@ class HermesTtsController(context: Context) : TextToSpeech.OnInitListener {
 
     private fun fetchElevenLabs(text: String): File = ElevenLabsVoice.fetch(app, settings, text)
 
-    private fun playFile(file: File): Boolean = runCatching {
+    private fun playFile(file: File, text: String): Boolean = runCatching {
         val next = MediaPlayer()
         next.setDataSource(file.absolutePath)
-        next.setOnCompletionListener { it.release(); file.delete() }
+        next.setOnCompletionListener { closeMouth(); it.release(); file.delete() }
         next.prepare()
         next.start()
+        mouth = VoiceMouth.begin(text).also { it.followRecording(next, file) }
         player = next
         true
     }.getOrDefault(false)
 
     private fun stopPlayer() {
+        closeMouth()
         runCatching { player?.stop(); player?.release() }
         player = null
     }

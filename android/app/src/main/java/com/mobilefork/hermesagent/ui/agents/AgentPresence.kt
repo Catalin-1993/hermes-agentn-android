@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.data.AgentProfile
-import com.mobilefork.hermesagent.data.AvatarChoice
-import com.mobilefork.hermesagent.data.avatarChoiceOf
 
 /** What the agent is doing right now, as the avatar shows it. */
 enum class AgentPresence {
@@ -43,6 +41,15 @@ enum class AgentPresence {
 
     /** The reply is being written: waves leave the core. */
     Writing,
+
+    /** Hearing the person in a live conversation. */
+    Listening,
+
+    /** Saying its reply aloud. */
+    Speaking,
+
+    /** Waiting for the person: a change to allow, a question to answer. */
+    Waiting,
 }
 
 /** The presence for the turn in progress; [writing] is true once reply text has started to arrive. */
@@ -54,8 +61,10 @@ fun presenceOf(isSending: Boolean, writing: Boolean, toolRunning: Boolean): Agen
 }
 
 /**
- * The agent's picture, alive. The built-in mark becomes a small orb that follows what the agent does; a
- * picture the person chose keeps its look and gets the same motion as a thin ring around it.
+ * The agent's picture, alive. A character moves, looks around, speaks with its mouth and shows what the
+ * agent is doing; a photo or initials keep their look, with a ring of light around them that says it.
+ * [task] is what it works on, [setbacks] how many steps of the turn have failed, and [listening] how loud
+ * the person is while the agent hears them. [saying] is the reply being written: its mouth goes with the words.
  */
 @Composable
 fun AnimatedAgentAvatar(
@@ -63,14 +72,18 @@ fun AnimatedAgentAvatar(
     presence: AgentPresence,
     size: Dp,
     modifier: Modifier = Modifier,
+    task: AgentTask = AgentTask.General,
+    setbacks: Int = 0,
+    listening: () -> Float = { 0f },
+    saying: () -> String = { "" },
 ) {
-    val choice = remember(agent.avatarPath) { avatarChoiceOf(agent.avatarPath) }
-    if (agent.isMain && choice == AvatarChoice.Generated) {
-        BrainMark(presence = presence, size = size, modifier = modifier)
+    val look = livingLookOf(agent)
+    if (look != null) {
+        LivingAvatar(look = look, presence = presence, size = size, modifier = modifier, seed = agent.id.hashCode(), task = task, setbacks = setbacks, listening = listening, saying = saying)
     } else {
         Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
             AgentAvatar(agent = agent, size = size * 0.78f)
-            AgentOrb(presence = presence, size = size, modifier = Modifier, core = false)
+            AgentOrb(presence = if (presence == AgentPresence.Speaking) AgentPresence.Writing else presence, size = size, modifier = Modifier, core = false)
         }
     }
 }
@@ -87,7 +100,7 @@ fun AgentOrb(
     val color = MaterialTheme.colorScheme.primary
     val light = lerpColor(color, Color.White, 0.55f)
     val feel = tween<Float>(durationMillis = 420, easing = FastOutSlowInEasing)
-    val arcOne by animateFloatAsState(if (presence == AgentPresence.Idle || presence == AgentPresence.Writing) 0f else 1f, feel, label = "arcOne")
+    val arcOne by animateFloatAsState(if (presence == AgentPresence.Thinking || presence == AgentPresence.Working) 1f else 0f, feel, label = "arcOne")
     val arcTwo by animateFloatAsState(if (presence == AgentPresence.Working) 1f else 0f, feel, label = "arcTwo")
     val waves by animateFloatAsState(if (presence == AgentPresence.Writing) 1f else 0f, feel, label = "waves")
     val glow by animateFloatAsState(if (presence == AgentPresence.Idle) 0.35f else 0.7f, feel, label = "glow")

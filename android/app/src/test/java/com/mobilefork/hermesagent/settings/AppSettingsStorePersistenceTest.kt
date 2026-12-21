@@ -187,6 +187,24 @@ class AppSettingsStorePersistenceTest {
     }
 
     @Test
+    fun aBuiltInPaletteGetsItsRedrawnVersionAndAChosenAccentStays() {
+        val app: android.app.Application = RuntimeEnvironment.getApplication()
+        val preferences = app.getSharedPreferences("hermes_android_settings", android.content.Context.MODE_PRIVATE)
+        fun open(vararg colors: String): AppSettings {
+            val editor = preferences.edit().clear().putBoolean("emerald_theme_migration_complete", true).putBoolean("light_theme_migration_complete", true)
+            listOf("primary", "secondary", "background", "surface", "surface_variant").forEachIndexed { i, key -> editor.putString("theme_${key}_hex", colors[i]) }
+            editor.commit()
+            return AppSettingsStore(app).apply { invalidateCache() }.load()
+        }
+        val graphite = open("#9AA4B2", "#72D6C9", "#090A0C", "#13161B", "#20252D")
+        assertEquals(listOf("#A9B4C4", "#0E0F11"), listOf(graphite.themePrimaryHex, graphite.themeBackgroundHex))
+        val ownAccent = open("#E5484D", "#0A9B3C", "#FFFFFF", "#FFFFFF", "#EBEBED")
+        assertEquals(listOf("#E5484D", "#F5F6F8"), listOf(ownAccent.themePrimaryHex, ownAccent.themeBackgroundHex))
+        val own = open("#0066D6", "#0A9B3C", "#102030", "#203040", "#304050")
+        assertEquals(listOf("#0066D6", "#102030"), listOf(own.themePrimaryHex, own.themeBackgroundHex))
+    }
+
+    @Test
     fun offlineAirplaneModeAndPortalEnabledPersist() {
         val store = AppSettingsStore(RuntimeEnvironment.getApplication())
         store.save(AppSettings())

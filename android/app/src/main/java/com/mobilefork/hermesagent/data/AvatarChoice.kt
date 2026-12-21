@@ -1,24 +1,32 @@
 package com.mobilefork.hermesagent.data
 
-import androidx.annotation.DrawableRes
-import com.mobilefork.hermesagent.R
+/** The living characters an agent can be. Their ids are stored, so they never change. */
+enum class AvatarPreset(val id: String, val displayName: String) {
+    /** A ball of glass with stars inside and a ring around it. */
+    Orbi("orbi", "Orbi"),
 
-/** The eight drawn characters an agent can wear. Their ids are stored, so they never change. */
-enum class AvatarPreset(val id: String, @DrawableRes val drawable: Int, val displayName: String) {
-    Bit("bit", R.drawable.avatar_preset_bit, "Bit"),
-    Miri("miri", R.drawable.avatar_preset_miri, "Miri"),
-    Lumi("lumi", R.drawable.avatar_preset_lumi, "Lumi"),
-    Nova("nova", R.drawable.avatar_preset_nova, "Nova"),
-    Sage("sage", R.drawable.avatar_preset_sage, "Sage"),
-    Pip("pip", R.drawable.avatar_preset_pip, "Pip"),
-    Bolt("bolt", R.drawable.avatar_preset_bolt, "Bolt"),
-    Teddy("teddy", R.drawable.avatar_preset_teddy, "Teddy"),
+    /** A plush creature in black fur, with a smooth graphite face. */
+    Nox("nox", "Nox"),
+
+    /** A small robot with a face of light. */
+    Volt("volt", "Volt"),
+
+    /** A plush bear in cream fur, with a peach face. */
+    Puf("puf", "Puf"),
     ;
 
     val storedValue: String get() = AVATAR_PRESET_PREFIX + id
 
     companion object {
-        fun fromId(id: String): AvatarPreset? = entries.firstOrNull { it.id == id }
+        /** The drawn characters there were before: an agent that wore one wears its closest successor. */
+        private val successors = mapOf(
+            "lumi" to Orbi, "nova" to Orbi,
+            "miri" to Puf, "pip" to Puf, "teddy" to Puf, "mochi" to Puf,
+            "bit" to Volt, "bolt" to Volt,
+            "sage" to Nox, "kit" to Nox,
+        )
+
+        fun fromId(id: String): AvatarPreset? = entries.firstOrNull { it.id == id } ?: successors[id]
     }
 }
 
@@ -27,7 +35,7 @@ enum class AvatarPreset(val id: String, @DrawableRes val drawable: Int, val disp
  * nothing that deletes pictures may ever treat it as a path.
  */
 sealed interface AvatarChoice {
-    /** The face drawn from the agent's name, or the app's mark for the main agent. */
+    /** A character chosen by the agent's name, or Orbi in the app's colour for the main agent. */
     data object Generated : AvatarChoice
     data class Preset(val preset: AvatarPreset) : AvatarChoice
     data object Initials : AvatarChoice

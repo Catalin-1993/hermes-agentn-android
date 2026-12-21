@@ -59,7 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
-import com.mobilefork.hermesagent.ui.agents.AgentAvatar
+import com.mobilefork.hermesagent.ui.agents.AgentPresence
+import com.mobilefork.hermesagent.ui.agents.AnimatedAgentAvatar
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
 import com.mobilefork.hermesagent.ui.i18n.CallStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
@@ -185,7 +186,16 @@ internal fun CallScreen(
             Spacer(Modifier.height(36.dp))
             Box(contentAlignment = Alignment.Center) {
                 if (ringing || talking) PulseRing()
-                AgentAvatar(agent = agent, size = 168.dp)
+                AnimatedAgentAvatar(
+                    agent = agent,
+                    presence = when (state.phase) {
+                        CallPhase.Listening -> AgentPresence.Listening
+                        CallPhase.Thinking -> AgentPresence.Thinking
+                        CallPhase.Speaking -> AgentPresence.Speaking
+                        else -> AgentPresence.Idle
+                    },
+                    size = 188.dp,
+                )
             }
             Spacer(Modifier.height(24.dp))
             val caption = when {

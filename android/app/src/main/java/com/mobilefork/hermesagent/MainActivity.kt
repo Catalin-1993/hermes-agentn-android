@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.mobilefork.hermesagent.auth.AuthRuntimeApplier
+import com.mobilefork.hermesagent.automations.Automations
 import com.mobilefork.hermesagent.auth.OpenRouterOAuthClient
 import com.mobilefork.hermesagent.data.AuthSessionStore
 import com.mobilefork.hermesagent.data.DeviceCapabilityStore
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
         registerShizukuStateRefresh()
         handleAuthCallback(intent)
         handleShortcutIntent(intent)
+        handleAutomationIntent(intent)
         setContent {
             BootScreen(
                 onFirstFrame = {
@@ -67,6 +69,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleAuthCallback(intent)
         handleShortcutIntent(intent)
+        handleAutomationIntent(intent)
+    }
+
+    /** A notification of a routine or a workflow opens it. */
+    private fun handleAutomationIntent(intent: Intent?) {
+        if (intent?.action != Automations.ACTION_OPEN) return
+        val owner = intent.getStringExtra(Automations.EXTRA_OWNER)?.takeIf { it.isNotBlank() } ?: return
+        Automations.openRequests.value = owner to intent.getBooleanExtra(Automations.EXTRA_ROUTINE, false)
     }
 
     private fun handleAuthCallback(intent: Intent?) {

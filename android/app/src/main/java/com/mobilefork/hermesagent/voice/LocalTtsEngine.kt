@@ -35,6 +35,7 @@ class LocalTtsRequest(
  */
 object LocalTtsEngine {
     private const val IDLE_RELEASE_MS = 90_000L
+    private const val LIP_LEAD_MS = 45f
 
     private val lock = Any()
     private var tts: OfflineTts? = null
@@ -53,34 +54,74 @@ object LocalTtsEngine {
     private var envelopeHop = 600
     private var hopSum = 0.0
     private var hopSamples = 0
+    /** The mouth of each stretch of the voice, beside its loudness. */
+    private val mouths = ArrayList<MouthShape>()
+    private var ear = MouthEar(24_000)
 
     private fun resetEnvelope(sampleRate: Int) = synchronized(envelopeLock) {
         envelopeCount = 0
         envelopeHop = sampleRate / 40
         hopSum = 0.0
         hopSamples = 0
+        mouths.clear()
+        ear = MouthEar(sampleRate)
     }
 
     private fun addToEnvelope(samples: FloatArray) = synchronized(envelopeLock) {
         for (value in samples) {
             hopSum += value.toDouble() * value
+            ear.add(value)
             hopSamples += 1
             if (hopSamples >= envelopeHop) {
                 if (envelopeCount == envelope.size) envelope = envelope.copyOf(envelope.size * 2)
                 envelope[envelopeCount++] = kotlin.math.sqrt(hopSum / hopSamples).toFloat()
+                mouths += ear.take()
                 hopSum = 0.0
                 hopSamples = 0
             }
         }
     }
 
+    private val heardAt = android.media.AudioTimestamp()
+    private var heardAskedAt = 0L
+    private var heardFrom: AudioTrack? = null
+
+    /**
+     * The sample that is leaving the speaker right now. What the track has taken in is ahead of that by the
+     * phone's own delay, and by much more on Bluetooth, so the track's clock is asked twice a second.
+     */
+    private fun heardFrame(playing: AudioTrack): Long {
+        val now = System.nanoTime()
+        if (heardFrom !== playing || now - heardAskedAt > 500_000_000L) {
+            heardFrom = if (runCatching { playing.getTimestamp(heardAt) }.getOrDefault(false)) playing else null
+            heardAskedAt = now
+        }
+        val taken = runCatching { playing.playbackHeadPosition }.getOrDefault(0).toLong()
+        if (heardFrom !== playing || playing.playState != AudioTrack.PLAYSTATE_PLAYING) return taken
+        val heard = heardAt.framePosition + (now - heardAt.nanoTime) * playing.sampleRate / 1_000_000_000L
+        return heard.coerceIn(0L, maxOf(taken, 0L))
+    }
+
     /** How loud the voice is at the very moment it is heard, 0..1; 0 when nothing is playing. */
     fun outputLevel(): Float {
         val playing = track ?: return 0f
-        val head = runCatching { playing.playbackHeadPosition }.getOrDefault(0)
+        val head = runCatching { heardFrame(playing) }.getOrDefault(0L)
         return synchronized(envelopeLock) {
-            val index = head / envelopeHop
+            val index = (head / envelopeHop).toInt()
             if (index < 0 || index >= envelopeCount) 0f else (envelope[index] * 6f).coerceIn(0f, 1f)
+        }
+    }
+
+    /** The mouth of the voice at the very moment it is heard; null when nothing is playing. */
+    internal fun outputMouth(): MouthShape? {
+        val playing = track ?: return null
+        val head = runCatching { heardFrame(playing) }.getOrDefault(0L)
+        return synchronized(envelopeLock) {
+            // Lips are on their way a moment before the sound, and glide between one stretch and the next.
+            val at = head.toFloat() / envelopeHop + LIP_LEAD_MS / 25f
+            val index = at.toInt()
+            val here = mouths.getOrNull(index) ?: return@synchronized MouthShape.Closed
+            here.toward(mouths.getOrNull(index + 1) ?: here, at - index)
         }
     }
 
@@ -145,6 +186,7 @@ object LocalTtsEngine {
         val generation = generationFor(request)
         val audioTrack = newTrack(engine.sampleRate())
         resetEnvelope(engine.sampleRate())
+        VoiceMouth.beginLocal(text)
         track = audioTrack
         audioTrack.play()
         var frames = 0L

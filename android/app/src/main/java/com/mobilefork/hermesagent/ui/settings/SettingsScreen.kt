@@ -2,6 +2,16 @@
 
 package com.mobilefork.hermesagent.ui.settings
 
+import com.mobilefork.hermesagent.ui.theme.canvasShader
+import com.mobilefork.hermesagent.ui.theme.hermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.readableOn
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -217,7 +227,8 @@ fun SettingsScreen(
                         .widthIn(max = 920.dp)
                         .fillMaxSize()
                         .imePadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        // No margin at the bottom: pages run on under the tab bar's veil and end in their own room.
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (showPageHeader && selectedPage != null) {
@@ -240,7 +251,6 @@ fun SettingsScreen(
                         MarketplacePage(
                             onOpenSection = onOpenSection,
                             modifier = Modifier.fillMaxWidth().weight(1f),
-                            bottomSpacing = extraBottomSpacing,
                             advanced = {
                                 SettingsDisclosure(
                                     sectionId = "ToolSettings-mcp",
@@ -264,7 +274,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .weight(1f)
                             .testTag("HermesSettingsContentList"),
-                        contentPadding = PaddingValues(bottom = extraBottomSpacing),
+                        contentPadding = PaddingValues(bottom = extraBottomSpacing + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                     if (selectedPage == SettingsPage.Privacy) {
@@ -1743,7 +1753,7 @@ private fun AppearanceCard(
     }
 }
 
-private val appearanceAccentChoices = listOf("#34A774", "#0066D6", "#F4A83A", "#E5484D", "#8E6CEF")
+private val appearanceAccentChoices = listOf("#1D64D8", "#12804A", "#B96A10", "#D13A52", "#7450DC")
 
 private fun parseAppearanceColor(hex: String): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
@@ -2282,19 +2292,33 @@ private fun LanguagePickerCard(
 }
 
 
-/** A theme shown by its own colours: its canvas, with its accent as a dot on it. */
+/** A theme shown as a small page of its own: the canvas lit from the corner, a card and the accent on it. */
 @Composable
 private fun ThemeSwatch(preset: AppearanceThemePreset) {
-    fun color(hex: String) = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
-    Box(
+    val tokens = remember(preset) {
+        val background = parseAppearanceColor(preset.backgroundHex)
+        hermesGlassTokens(
+            primary = parseAppearanceColor(preset.primaryHex),
+            secondary = parseAppearanceColor(preset.secondaryHex),
+            background = background,
+            surface = parseAppearanceColor(preset.surfaceHex),
+            surfaceVariant = parseAppearanceColor(preset.surfaceVariantHex),
+            onSurface = readableOn(parseAppearanceColor(preset.surfaceHex)),
+            lightCanvas = background.luminance() >= 0.46f,
+        )
+    }
+    val accent = parseAppearanceColor(preset.primaryHex)
+    Canvas(
         modifier = Modifier
             .size(com.mobilefork.hermesagent.ui.shell.ShellIconTileSize)
             .clip(RoundedCornerShape(9.dp))
-            .background(color(preset.backgroundHex))
-            .border(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
-        contentAlignment = Alignment.Center,
+            .border(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
     ) {
-        Box(Modifier.size(14.dp).clip(CircleShape).background(color(preset.primaryHex)))
+        drawRect(ShaderBrush(tokens.canvasShader(size)))
+        val w = size.width
+        drawRoundRect(parseAppearanceColor(preset.surfaceHex), Offset(w * 0.20f, w * 0.46f), Size(w * 0.60f, w * 0.36f), CornerRadius(w * 0.10f))
+        drawRoundRect(parseAppearanceColor(preset.surfaceVariantHex), Offset(w * 0.20f, w * 0.46f), Size(w * 0.60f, w * 0.36f), CornerRadius(w * 0.10f), style = Stroke(w * 0.03f))
+        drawCircle(accent, w * 0.115f, Offset(w * 0.64f, w * 0.64f))
     }
 }
 

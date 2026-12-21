@@ -37,11 +37,11 @@ data class HermesThemeConfig(
 )
 
 private val HermesFallbackColors = lightColorScheme(
-    primary = Color(0xFF0066D6),
-    secondary = Color(0xFF0A9B3C),
-    background = Color(0xFFFFFFFF),
+    primary = Color(0xFF1D64D8),
+    secondary = Color(0xFF12804A),
+    background = Color(0xFFF5F6F8),
     surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFEBEBED),
+    surfaceVariant = Color(0xFFECEEF2),
 )
 
 /**
@@ -95,11 +95,11 @@ private fun resolveHermesTheme(config: HermesThemeConfig): HermesResolvedTheme {
     val contentTone = readableOn(background)
     val surfaceContent = readableOn(surface)
     val variantContent = readableOn(surfaceVariant)
-    val outline = lerp(surfaceVariant, variantContent, if (lightCanvas) 0.42f else 0.50f).opaque()
+    val outline = lerp(surfaceVariant, variantContent, if (lightCanvas) 0.42f else 0.38f).opaque()
     val outlineVariant = if (lightCanvas) {
         lerp(surface, surfaceVariant, 0.92f).opaque()
     } else {
-        lerp(surfaceVariant, variantContent, 0.42f).opaque()
+        lerp(surfaceVariant, variantContent, 0.14f).opaque()
     }
     // Light canvases keep cards one step quieter than the chat bubble and read secondary
     // text as grey; dark canvases keep their translucent panel roles.
@@ -109,7 +109,7 @@ private fun resolveHermesTheme(config: HermesThemeConfig): HermesResolvedTheme {
     val secondaryContainer = lerp(surface, secondary, if (lightCanvas) 0.16f else 0.22f).opaque()
     val tertiary = lerp(primary, secondary, 0.48f).opaque()
     val tertiaryContainer = lerp(surfaceVariant, tertiary, if (lightCanvas) 0.16f else 0.24f).opaque()
-    val error = if (lightCanvas) Color(0xFFB3261E) else Color(0xFFFF6B6B)
+    val error = if (lightCanvas) Color(0xFFC0322B) else Color(0xFFF2726B)
 
     val colors = (if (lightCanvas) lightColorScheme() else darkColorScheme()).copy(
         primary = primary,

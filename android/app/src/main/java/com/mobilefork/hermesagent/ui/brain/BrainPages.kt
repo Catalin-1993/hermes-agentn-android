@@ -182,6 +182,7 @@ internal fun BrainDrawer(
     onOpenConversation: (String) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAutomations: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -216,6 +217,7 @@ internal fun BrainDrawer(
             onManageWorkspaces = { onOpenPage(BrainPage.Projects, null) },
             onOpenLibrary = { onOpenPage(BrainPage.Library, null) },
             onOpenCalendar = { onOpenPage(BrainPage.Calendar, null) },
+            onOpenAutomations = onOpenAutomations,
             onOpenWorkspaceOverview = { id -> onOpenPage(BrainPage.Projects, id) },
             conversationDetails = details,
             onSelectFolder = { selectedFolder = it },

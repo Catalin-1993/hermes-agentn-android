@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -46,7 +47,7 @@ import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 private const val AVATAR_COLUMNS = 4
 
 /**
- * Choosing how an agent looks: the eight characters, then a photo, initials, or the automatic
+ * Choosing how an agent looks: the living characters, then a photo, initials, or the automatic
  * look. A tap on a character applies it and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -169,13 +170,19 @@ private fun PresetTile(
             color = androidx.compose.ui.graphics.Color.Transparent,
         ) {
             Box(modifier = Modifier.padding(3.dp)) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(preset.drawable),
-                    contentDescription = preset.displayName,
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(CircleShape),
-                )
+                Box(modifier = Modifier.size(62.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                    val look = LivingLook(preset, preset.ownColor)
+                    CharacterBackdrop(look.color)
+                    // Alive here too, so the choice is made between characters and not pictures.
+                    LivingAvatar(
+                        look = look,
+                        presence = AgentPresence.Idle,
+                        size = 58.dp,
+                        modifier = Modifier.semantics { contentDescription = preset.displayName },
+                        seed = preset.ordinal + 3,
+                        heedsVoice = false,
+                    )
+                }
             }
         }
         Text(

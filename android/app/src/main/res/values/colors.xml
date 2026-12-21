@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hermes_primary">#0066D6</color>
-    <color name="hermes_primary_dark">#004EA3</color>
-    <color name="hermes_primary_container">#CCE0F7</color>
-    <color name="hermes_secondary">#0A9B3C</color>
-    <color name="hermes_background">#FFFFFF</color>
+    <color name="hermes_primary">#1D64D8</color>
+    <color name="hermes_primary_dark">#164CA6</color>
+    <color name="hermes_primary_container">#D2E0F7</color>
+    <color name="hermes_secondary">#12804A</color>
+    <color name="hermes_background">#F5F6F8</color>
     <color name="hermes_surface">#FFFFFF</color>
     <color name="hermes_surface_dark">#FFFFFF</color>
-    <color name="hermes_surface_variant">#EBEBED</color>
+    <color name="hermes_surface_variant">#ECEEF2</color>
     <color name="hermes_on_background">#111318</color>
     <color name="hermes_on_surface">#111318</color>
     <color name="hermes_on_primary">#F8FAFC</color>
-    <color name="hermes_error">#B3261E</color>
+    <color name="hermes_error">#C0322B</color>
     <!--
       Android's system-owned starting window cannot read the persisted Hermes palette before
       Activity.onCreate. Use a deliberate brand colour for that brief static hand-off instead
       of pretending it is the user's dynamic background.
     -->
-    <color name="hermes_startup_splash">#FFFFFF</color>
+    <color name="hermes_startup_splash">#F5F6F8</color>
 </resources>

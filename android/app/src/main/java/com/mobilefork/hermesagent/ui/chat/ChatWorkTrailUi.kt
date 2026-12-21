@@ -99,7 +99,7 @@ internal data class WorkTrail(
 )
 
 /** Each live label stays at least this long, so quick steps read as calm change rather than flicker. */
-private const val LIVE_LABEL_MIN_MILLIS = 700L
+internal const val LIVE_LABEL_MIN_MILLIS = 700L
 
 /** The person asked Android to remove animations (Developer options or Accessibility). */
 @Composable
@@ -114,7 +114,7 @@ internal fun rememberReducedMotion(): Boolean {
 
 /** The newest [target], but each value held on screen at least [minMillis]; a newer target replaces a waiting one. */
 @Composable
-private fun rememberHeldText(target: String, minMillis: Long): String {
+internal fun <T> rememberHeld(target: T, minMillis: Long): T {
     var shown by remember { mutableStateOf(target) }
     var changedAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(target) {
@@ -140,7 +140,7 @@ internal fun WorkTrailLine(trail: WorkTrail, modifier: Modifier = Modifier) {
     val reduced = rememberReducedMotion()
     val canOpen = trail.steps.isNotEmpty()
     val liveTarget = liveWorkLabel(trail.steps, shell, stages)
-    val liveLabel = rememberHeldText(liveTarget, if (reduced) 0L else LIVE_LABEL_MIN_MILLIS)
+    val liveLabel = rememberHeld(liveTarget, if (reduced) 0L else LIVE_LABEL_MIN_MILLIS)
     val failed = !trail.live && trail.steps.any { it.failed }
     val openLabel = shell.extra.stepsShow
     Row(

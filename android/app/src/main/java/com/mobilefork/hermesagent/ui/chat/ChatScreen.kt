@@ -11,7 +11,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import com.mobilefork.hermesagent.ui.theme.HermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.backdropColorAt
+import com.mobilefork.hermesagent.ui.theme.canvasVeil
 import com.mobilefork.hermesagent.ui.chat.rich.RichBlockCard
 import com.mobilefork.hermesagent.ui.chat.rich.RichImageGroup
 import com.mobilefork.hermesagent.ui.chat.rich.RichTableCard
@@ -21,14 +21,21 @@ import com.mobilefork.hermesagent.ui.chat.rich.speakableReplyText
 import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
 import kotlin.math.pow
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.isImeVisible
@@ -50,6 +57,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +71,7 @@ import com.mobilefork.hermesagent.data.AgentStore
 import androidx.compose.foundation.horizontalScroll
 import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.agents.AgentPresence
+import com.mobilefork.hermesagent.ui.agents.AgentTask
 import com.mobilefork.hermesagent.ui.agents.AnimatedAgentAvatar
 import com.mobilefork.hermesagent.ui.agents.presenceOf
 import com.mobilefork.hermesagent.ui.agents.GroupAvatar
@@ -213,7 +222,6 @@ fun ChatScreen(
     onApplyModel: (String) -> Boolean,
     onOpenSettingsPage: (com.mobilefork.hermesagent.ui.settings.SettingsPage) -> Unit = {},
     onOpenMenu: (() -> Unit)? = null,
-    onOpenLive: (AgentProfile) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val remoteConsentTarget by viewModel.remoteConsentTarget.collectAsState()
@@ -278,6 +286,10 @@ fun ChatScreen(
             )
         }
     }
+    // The step in hand, held long enough to be seen: the face, its badge and the live line all show this one.
+    val stepInHand = rememberHeld(workSteps.lastOrNull { it.running }?.let(::workStepKind).takeIf { uiState.isSending }, LIVE_LABEL_MIN_MILLIS)
+    val setbacks = remember(workSteps) { workSteps.count { it.failed } }
+    val awaitingPerson by com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending.collectAsState()
     // What the agent is doing, for the avatar: waiting, thinking, using a tool, or writing the reply.
     val presence = remember(uiState.isSending, uiState.messages, workSteps) {
         presenceOf(
@@ -351,15 +363,20 @@ fun ChatScreen(
         }
     }
 
+    // What went wrong with the microphone, or is worth knowing about it. It is always shown: a button that
+    // does nothing and says nothing looks broken.
+    var voiceNotice by remember { mutableStateOf<VoiceNotice?>(null) }
+    LaunchedEffect(voiceNotice) {
+        val shown = voiceNotice ?: return@LaunchedEffect
+        delay(if (shown.actionLabel.isBlank()) 5_000L else 9_000L)
+        voiceNotice = null
+    }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         viewModel.setListening(false)
-        if (result.resultCode != Activity.RESULT_OK) {
-            viewModel.setStatus(strings.voiceInputCanceled())
-            return@rememberLauncherForActivityResult
-        }
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val transcript = SpeechInputController.extractBestResult(result.data)
         if (transcript.isNullOrBlank()) {
-            viewModel.setStatus(strings.noSpeechCaptured())
+            voiceNotice = VoiceNotice(strings.noSpeechCaptured())
         } else {
             viewModel.applyVoiceInput(transcript)
         }
@@ -374,16 +391,35 @@ fun ChatScreen(
     var voiceLevel by remember { mutableFloatStateOf(0f) }
     var sendAfterVoice by remember { mutableStateOf(false) }
     DisposableEffect(context) { onDispose { localVoice?.cancel() } }
+    val live = rememberChatLive(viewModel, activeAgent, onRefused = { voiceNotice = VoiceNotice(strings.microphonePermissionRequired()) }) {
+        // One voice at a time: a reply being read out would be heard as the person speaking.
+        ttsController?.shutdown()
+        ttsController = null
+        localVoice?.cancel()
+        localVoice = null
+        voiceBar = null
+        viewModel.setListening(false)
+        dismissKeyboard()
+    }
     fun localRecognitionReady(): Boolean =
         !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION &&
             voiceSettings.useLocalRecognition &&
             com.mobilefork.hermesagent.voice.LocalSpeechEngine.isAvailable(context)
+    /** The phone's own speech window, for phones whose recognizer works only that way. */
+    fun openSpeechWindow() {
+        viewModel.setListening(true)
+        runCatching { speechLauncher.launch(SpeechInputController.buildIntent()) }.onFailure {
+            viewModel.setListening(false)
+            voiceNotice = VoiceNotice(strings.voiceRecognitionUnavailable())
+        }
+    }
     fun beginListening() {
         // Both recognizers keep listening through pauses: the dictation ends only when the person stops
         // it, or after a minute in which nothing is said. Words already in the field are kept.
         val systemDictation = !localRecognitionReady() &&
             android.speech.SpeechRecognizer.isRecognitionAvailable(context)
         if (localRecognitionReady() || systemDictation) {
+            val startedAt = SystemClock.elapsedRealtime()
             val voiceListener = object : com.mobilefork.hermesagent.voice.LocalVoiceListener {
                     override fun onLevel(level: Float) {
                         voiceLevel = level
@@ -408,7 +444,7 @@ fun ChatScreen(
                         if (text.isBlank()) {
                             sendAfterVoice = false
                             viewModel.setListening(false)
-                            viewModel.setStatus(strings.noSpeechCaptured())
+                            voiceNotice = VoiceNotice(strings.noSpeechCaptured())
                         } else {
                             viewModel.applyVoiceInput(text)
                         }
@@ -420,7 +456,8 @@ fun ChatScreen(
                         voiceLevel = 0f
                         sendAfterVoice = false
                         viewModel.setListening(false)
-                        viewModel.setStatus(message)
+                        // A recognizer that gives up at once does not work from inside an app on this phone.
+                        if (systemDictation && SystemClock.elapsedRealtime() - startedAt < 1_500L) openSpeechWindow() else voiceNotice = VoiceNotice(message)
                     }
                 }
             val session: com.mobilefork.hermesagent.voice.DictationSession = if (systemDictation) {
@@ -431,25 +468,25 @@ fun ChatScreen(
             localVoice = session
             voiceBar = VoiceBarUi(heard = "", finishing = false)
             viewModel.setListening(true)
+            voiceNotice = null
+            if (systemDictation && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION && !voiceSettings.phoneServiceExplained) {
+                // Said once, beside the recording and not in front of it.
+                voiceSettings.phoneServiceExplained = true
+                voiceNotice = VoiceNotice(localWords.micPhoneService, localWords.localPromptOpen) {
+                    // The speech model is downloaded in Settings, under Models, on the Voice tab.
+                    com.mobilefork.hermesagent.ui.settings.SettingsNavigation.showVoiceModels()
+                    onOpenSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
+                }
+            }
             session.start()
         } else {
-            viewModel.setListening(true)
-            runCatching {
-                speechLauncher.launch(SpeechInputController.buildIntent())
-            }.getOrElse {
-                viewModel.setListening(false)
-                viewModel.setStatus(strings.voiceRecognitionUnavailable())
-            }
+            openSpeechWindow()
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            beginListening()
-        } else {
-            viewModel.setListening(false)
-            viewModel.setStatus(strings.microphonePermissionRequired())
-        }
-    }
+    val askAndListen = rememberMicAccess(
+        onAllowed = ::beginListening,
+        onRefused = { voiceNotice = VoiceNotice(strings.microphonePermissionRequired()) },
+    )
     val imageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -468,6 +505,7 @@ fun ChatScreen(
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = pendingCameraPath?.let(::File)
         pendingCameraPath = null
+        live.resume()
         if (taken && file != null && file.length() > 0L) {
             viewModel.attachImage(Uri.fromFile(file).toString())
         } else {
@@ -481,9 +519,11 @@ fun ChatScreen(
         runCatching {
             val target = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             pendingCameraPath = file.absolutePath
+            live.pause()
             cameraLauncher.launch(target)
         }.onFailure { error ->
             pendingCameraPath = null
+            live.resume()
             viewModel.setStatus(
                 when (error) {
                     is ActivityNotFoundException -> chatWords.cameraUnavailable
@@ -519,46 +559,7 @@ fun ChatScreen(
         return worked
     }
 
-    fun launchConsentedVoiceInput() {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            beginListening()
-        } else {
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
     com.mobilefork.hermesagent.desktop.DesktopOfferHost()
-    var modelPromptOpen by remember { mutableStateOf(false) }
-    if (modelPromptOpen) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { modelPromptOpen = false },
-            title = { Text(localWords.localPromptTitle) },
-            text = { Text(localWords.localPromptBody) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        modelPromptOpen = false
-                        // The speech model is downloaded in Settings, under Models, on the Voice tab.
-                        com.mobilefork.hermesagent.ui.settings.SettingsNavigation.showVoiceModels()
-                        onOpenSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
-                    },
-                    modifier = Modifier.testTag("HermesLocalPromptOpen"),
-                ) { Text(localWords.localPromptOpen) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        modelPromptOpen = false
-                        voiceSettings.skipLocalModelPrompt = true
-                        voiceDisclosureOpen = true
-                    },
-                    modifier = Modifier.testTag("HermesLocalPromptUsePhone"),
-                ) { Text(localWords.localPromptUsePhone) }
-            },
-        )
-    }
     fun cancelVoiceBar() {
         localVoice?.cancel()
         localVoice = null
@@ -575,19 +576,21 @@ fun ChatScreen(
             running.finish()
             return
         }
-        // The disclosure is about sending audio to the system recognizer: the local model sends nothing.
-        when {
-            localRecognitionReady() -> launchConsentedVoiceInput()
-            // No speech model yet: offer the download once, then the phone's recognizer as before.
-            !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION &&
-                voiceSettings.useLocalRecognition &&
-                !voiceSettings.skipLocalModelPrompt -> modelPromptOpen = true
-            else -> voiceDisclosureOpen = true
+        // The Play edition must have the speech service agreed to before the microphone, once. Elsewhere
+        // Android's own question comes straight away, and the service is explained while it listens.
+        if (com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION && !voiceSettings.speechServiceAccepted) {
+            voiceDisclosureOpen = true
+        } else {
+            askAndListen()
         }
     }
     if (voiceDisclosureOpen) {
         com.mobilefork.hermesagent.ui.privacy.VoiceInputDisclosureDialog(
-            onAccept = { voiceDisclosureOpen = false; launchConsentedVoiceInput() },
+            onAccept = {
+                voiceDisclosureOpen = false
+                voiceSettings.speechServiceAccepted = true
+                askAndListen()
+            },
             onDecline = { voiceDisclosureOpen = false },
         )
     }
@@ -610,8 +613,19 @@ fun ChatScreen(
         return authViewModel.startAuth(methodId)
     }
 
-    val shellActions = remember(shell, uiState.messages, uiState.showIntermediateSteps, participants.isGroup) {
+    val callWords = LocalCallStrings.current
+    val liveSpeakerOn = live.state?.speakerOn
+    val shellActions = remember(shell, uiState.messages, uiState.showIntermediateSteps, participants.isGroup, liveSpeakerOn) {
         buildList {
+            if (liveSpeakerOn != null) {
+                add(
+                    ShellActionItem(
+                        label = if (liveSpeakerOn) callWords.liveToEarpiece else callWords.liveToSpeaker,
+                        iconRes = R.drawable.ic_call_volume,
+                        onClick = live::toggleSpeaker,
+                    ),
+                )
+            }
             if (participants.isGroup) {
                 // A group keeps one conversation, and its members use no tools: no steps to show.
                 if (onOpenGroupDetails != null) {
@@ -643,7 +657,7 @@ fun ChatScreen(
             ShellActionItem(
                 label = shell.speakLastReply,
                 iconRes = R.drawable.ic_action_speaker,
-                onClick = { speak(viewModel.latestAssistantReply()) },
+                onClick = { if (live.active) live.say(viewModel.latestAssistantReply()) else speak(viewModel.latestAssistantReply()) },
             ),
             ShellActionItem(
                 label = shell.clearConversation,
@@ -751,7 +765,7 @@ fun ChatScreen(
                 { viewModel.branchConversation(uiState.activeConversationId, message.id, branchTitle) }
             } else null,
             sources = if (isReply) { { sourcesOfId = message.id } } else null,
-            speak = if (isReply) { { speak(speakableReplyText(message.content)) } } else null,
+            speak = if (isReply) { { if (live.active) live.say(message.content) else speak(speakableReplyText(message.content)) } } else null,
             saveToLibrary = if (isReply && !play) {
                 {
                     viewModel.saveReplyToLibrary(message.id) { saved ->
@@ -784,6 +798,12 @@ fun ChatScreen(
     }
 
     fun handleSend() {
+        if (live.state?.holding == true) {
+            // Being heard out: what was said and what was typed go together.
+            dismissKeyboard()
+            live.done()
+            return
+        }
         val input = uiState.input.trim()
         if (input.isEmpty() && uiState.attachments.isEmpty()) return
         dismissKeyboard()
@@ -819,6 +839,7 @@ fun ChatScreen(
         }
     }
 
+    com.mobilefork.hermesagent.ui.shell.ShellFloatingBox(shown = aboveTabBar)
     Surface(
         modifier = modifier.fillMaxSize(),
         color = Color.Transparent,
@@ -838,7 +859,6 @@ fun ChatScreen(
             // The transcript runs the whole height of the page. The header and the composer float
             // over it, and it fades out under them, so these three measurements place both.
             var pageTopInRoot by remember { mutableFloatStateOf(0f) }
-            var windowHeightPx by remember { mutableFloatStateOf(0f) }
             var headerBottomInRoot by remember { mutableFloatStateOf(0f) }
             var composerTopInRoot by remember { mutableFloatStateOf(0f) }
             var composerBottomInRoot by remember { mutableFloatStateOf(0f) }
@@ -857,7 +877,6 @@ fun ChatScreen(
                     .padding(horizontal = if (tinyRuntimeViewport) 4.dp else ShellPageMargin)
                     .onGloballyPositioned { coordinates ->
                         pageTopInRoot = coordinates.positionInRoot().y
-                        windowHeightPx = coordinates.findRootCoordinates().size.height.toFloat()
                     },
             ) {
                 if (uiState.messages.isEmpty()) {
@@ -883,9 +902,6 @@ fun ChatScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .chatEdgeFade(
-                                    tokens = LocalHermesGlassTokens.current,
-                                    pageTopInWindow = { pageTopInRoot },
-                                    windowHeight = { windowHeightPx },
                                     headerBottom = { headerBottomInRoot - pageTopInRoot },
                                     composerTop = { composerTopInRoot - pageTopInRoot },
                                     composerBottom = { composerBottomInRoot - pageTopInRoot },
@@ -974,9 +990,21 @@ fun ChatScreen(
                 ChatTopBar(
                     agent = activeAgent,
                     participants = participants,
-                    presence = presence,
+                    // In a live conversation its face hears the person and speaks.
+                    presence = when {
+                        live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking -> AgentPresence.Speaking
+                        live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Listening && live.state.muted.not() -> AgentPresence.Listening
+                        uiState.isSending && awaitingPerson.isNotEmpty() -> AgentPresence.Waiting
+                        uiState.isSending && stepInHand != null -> AgentPresence.Working
+                        else -> presence
+                    },
+                    stepInHand = stepInHand,
+                    workLabel = if (uiState.isSending && workSteps.isNotEmpty()) liveWorkLabel(workSteps, shell, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings.current) else "",
+                    setbacks = setbacks,
+                    live = live,
                     compact = tinyVerticalViewport,
                     onOpenMenu = onOpenMenu,
+                    saying = { uiState.messages.lastOrNull { it.role == "assistant" }?.content.orEmpty() },
                     onOpenProfile = if (participants.isGroup) {
                         onOpenGroupDetails?.let { open -> { open(uiState.activeConversationId) } }
                     } else {
@@ -1019,6 +1047,8 @@ fun ChatScreen(
                     // While the agent works, its progress shows only under its picture, not here too.
                     // Run states such as "Stopped by user" no longer sit above the message box: the reply itself says it.
                     statusText = "",
+                    notice = voiceNotice,
+                    onNoticeDone = { voiceNotice = null },
                     isSending = uiState.isSending,
                     isListening = uiState.isListening,
                     optionBadges = run {
@@ -1038,7 +1068,8 @@ fun ChatScreen(
                     onVoiceCancel = ::cancelVoiceBar,
                     onVoiceConfirm = { localVoice?.finish() },
                     onVoiceSend = { sendAfterVoice = true; localVoice?.finish() },
-                    onLive = { onOpenLive(activeAgent) },
+                    onLive = live.start,
+                    live = live,
                     onSend = ::handleSend,
                     onStop = viewModel::stopCurrentTask,
                     mentionCandidates = if (participants.isGroup) participants.members else emptyList(),
@@ -1132,13 +1163,30 @@ private fun ChatTopBar(
     agent: AgentProfile,
     participants: ChatConversationParticipants,
     presence: AgentPresence,
+    stepInHand: WorkStepKind?,
+    /** The running step in words, for the live line. */
+    workLabel: String,
+    setbacks: Int,
+    live: ChatLive,
     compact: Boolean,
     onOpenMenu: (() -> Unit)?,
+    /** The reply being written, for a mouth that goes with its words. */
+    saying: () -> String,
     onOpenProfile: (() -> Unit)?,
     onOpenActions: (() -> Unit)?,
 ) {
     val shell = LocalShellStrings.current
+    val voice = rememberLiveVoice(live)
     val swipeToOpen = LocalDensity.current.run { 56.dp.toPx() }
+    val liveState = live.state
+    // While live the picture grows; it is who the person is talking to.
+    val growth by animateFloatAsState(
+        targetValue = if (liveState != null) (if (compact) 1.4f else 1.8f) else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "liveAvatar",
+    )
+    val speakingLive = liveState?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking
+    val onPicture = if (speakingLive) live::interrupt else onOpenProfile
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1169,8 +1217,13 @@ private fun ChatTopBar(
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(16.dp))
                 .then(
-                    if (onOpenProfile != null) {
-                        Modifier.clickable(onClickLabel = shell.agentProfile, onClick = onOpenProfile)
+                    if (onPicture != null) {
+                        Modifier
+                            .clickable(
+                                onClickLabel = if (speakingLive) LocalCallStrings.current.liveInterrupt else shell.agentProfile,
+                                onClick = onPicture,
+                            )
+                            .testTag("HermesChatAgentPicture")
                     } else {
                         Modifier
                     },
@@ -1180,7 +1233,7 @@ private fun ChatTopBar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (participants.isGroup) {
-                if (!compact) GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = 44.dp)
+                if (!compact) GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = 44.dp * growth)
                 Text(
                     text = participants.groupName,
                     modifier = Modifier.semantics { heading() },
@@ -1197,8 +1250,23 @@ private fun ChatTopBar(
                     AnimatedAgentAvatar(
                         agent = agent,
                         presence = presence,
-                        size = if (compact) 36.dp else 48.dp,
-                        modifier = Modifier.semantics { contentDescription = agent.name; heading() },
+                        size = (if (compact) 36.dp else 56.dp) * growth,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                // A little larger with every word, the person's or its own.
+                                scaleX = 1f + 0.05f * voice.floatValue
+                                scaleY = scaleX
+                            }
+                            .semantics { contentDescription = agent.name; heading() },
+                        task = stepInHand?.task() ?: AgentTask.General,
+                        setbacks = setbacks,
+                        listening = { if (live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Listening) voice.floatValue else 0f },
+                        saying = saying,
+                    )
+                    TaskBadge(
+                        kind = stepInHand.takeIf { presence == AgentPresence.Working && !compact },
+                        size = if (liveState != null) 28.dp else 20.dp,
+                        modifier = Modifier.align(Alignment.BottomEnd),
                     )
                     // A change put off waits on the agent's page; the dot says there is one.
                     if (waiting.isNotEmpty()) {
@@ -1221,6 +1289,7 @@ private fun ChatTopBar(
                     color = LocalHermesGlassTokens.current.mutedText,
                 )
             }
+            if (liveState != null) LiveStatusLine(liveState, workLabel)
         }
         if (onOpenActions != null) {
             ShellRoundButton(
@@ -1230,6 +1299,27 @@ private fun ChatTopBar(
                 modifier = Modifier.align(Alignment.TopEnd),
                 testTag = "HermesChatPageActions",
             )
+        }
+    }
+}
+
+/** What the agent has in hand, as a small sign by its picture: it changes as the steps do. */
+@Composable
+private fun TaskBadge(kind: WorkStepKind?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = kind,
+        modifier = modifier,
+        transitionSpec = { (scaleIn(tween(220), initialScale = 0.5f) + fadeIn(tween(160))) togetherWith (scaleOut(tween(160), targetScale = 0.6f) + fadeOut(tween(120))) },
+        contentAlignment = Alignment.Center,
+        label = "taskBadge",
+    ) { shown ->
+        if (shown != null) {
+            Box(
+                modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primary, CircleShape).testTag("HermesTaskBadge"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(shown.icon(), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(size * 0.62f))
+            }
         }
     }
 }
@@ -1368,15 +1458,18 @@ private val CHAT_COMPOSER_FALLBACK_CLEARANCE = 160.dp
 
 /**
  * How far the message box sits below the tab bar's clearance. The bar has no backing any more, only
- * its buttons, so the box comes down to rest a few dp above the selected button's circle.
+ * its buttons, so the box comes down to rest a thumb's breadth above the selected button's circle.
  */
-internal val CHAT_COMPOSER_LOWER_BY = 22.dp
+internal val CHAT_COMPOSER_LOWER_BY = 14.dp
+
+/** How thick the message box is with one line in it; the recording bar and the Marketplace's search are the same. */
+internal val CHAT_COMPOSER_HEIGHT = 56.dp
 private const val CHAT_FADE_STOPS = 48
 private const val CHAT_FADE_TOP_BELOW_HEADER_DP = 40f
 private const val CHAT_FADE_TOP_ABOVE_HEADER_DP = 18f
 private const val CHAT_FADE_TOP_CURVE = 1.6f
 private const val CHAT_FADE_BOTTOM_ABOVE_COMPOSER_DP = 24f
-private const val CHAT_FADE_BOTTOM_BELOW_COMPOSER_DP = 76f
+private const val CHAT_FADE_BOTTOM_BELOW_COMPOSER_DP = 4f
 private const val CHAT_FADE_BOTTOM_CURVE = 2.4f
 
 internal fun shouldShowChatTimeSeparator(previousEpochMs: Long?, currentEpochMs: Long): Boolean =
@@ -1801,7 +1894,7 @@ private fun smoothStep(t: Float): Float {
 /**
  * How visible the transcript is at height [y]. Fully clear in the reading area; from just below the
  * header up, and from just above the composer down, it thins out along one smooth curve and is gone
- * before the screen ends. Text stays faintly readable between the two bars at the bottom.
+ * before the tab bar: nothing shows between its buttons.
  */
 internal fun chatEdgeAlpha(
     y: Float,
@@ -1830,44 +1923,26 @@ internal fun chatEdgeVeilStops(
     composerTop: Float,
     composerBottom: Float,
     density: Float,
-    pageTopInWindow: Float,
-    windowHeight: Float,
-    tokens: HermesGlassTokens,
-): Array<Pair<Float, Color>> = Array(CHAT_FADE_STOPS + 1) { index ->
+): List<Pair<Float, Float>> = List(CHAT_FADE_STOPS + 1) { index ->
     val at = index / CHAT_FADE_STOPS.toFloat()
-    val y = at * height
-    val canvas = tokens.backdropColorAt((pageTopInWindow + y) / windowHeight.coerceAtLeast(1f))
-    at to canvas.copy(alpha = 1f - chatEdgeAlpha(y, headerBottom, composerTop, composerBottom, density))
+    at to 1f - chatEdgeAlpha(at * height, headerBottom, composerTop, composerBottom, density)
 }
 
 /** Only redrawn when a bar moves, not when text scrolls under it. */
+@Composable
 private fun Modifier.chatEdgeFade(
-    tokens: HermesGlassTokens,
-    pageTopInWindow: () -> Float,
-    windowHeight: () -> Float,
     headerBottom: () -> Float,
     composerTop: () -> Float,
     composerBottom: () -> Float,
-): Modifier = drawWithCache {
+): Modifier = canvasVeil(over = true) {
     val height = size.height.coerceAtLeast(1f)
-    val veil = Brush.verticalGradient(
-        colorStops = chatEdgeVeilStops(
-            height = height,
-            headerBottom = headerBottom(),
-            composerTop = composerTop().takeIf { it > 0f } ?: height,
-            composerBottom = composerBottom().takeIf { it > 0f } ?: height,
-            density = density,
-            pageTopInWindow = pageTopInWindow(),
-            windowHeight = windowHeight().takeIf { it > 0f } ?: height,
-            tokens = tokens,
-        ),
-        startY = 0f,
-        endY = height,
+    chatEdgeVeilStops(
+        height = height,
+        headerBottom = headerBottom(),
+        composerTop = composerTop().takeIf { it > 0f } ?: height,
+        composerBottom = composerBottom().takeIf { it > 0f } ?: height,
+        density = density,
     )
-    onDrawWithContent {
-        drawContent()
-        drawRect(brush = veil)
-    }
 }
 
 private fun messageClipboardText(message: ChatUiMessage, attachmentFallback: String): String {
@@ -2358,6 +2433,8 @@ internal fun ChatComposer(
     input: String,
     attachments: List<ChatAttachment> = emptyList(),
     statusText: String = "",
+    notice: VoiceNotice? = null,
+    onNoticeDone: () -> Unit = {},
     isSending: Boolean = false,
     isListening: Boolean = false,
     onInputChange: (String) -> Unit,
@@ -2371,6 +2448,8 @@ internal fun ChatComposer(
     onVoiceConfirm: () -> Unit = {},
     onVoiceSend: () -> Unit = {},
     onLive: () -> Unit = {},
+    /** The live conversation going on in the chat: its buttons and its light belong to the message box. */
+    live: ChatLive? = null,
     onSend: () -> Unit,
     onStop: () -> Unit = {},
     mentionCandidates: List<AgentProfile> = emptyList(),
@@ -2400,6 +2479,7 @@ internal fun ChatComposer(
                 }
             }
         }
+        if (notice != null) VoiceNoticeCard(notice, onNoticeDone)
         if (statusText.isNotBlank()) {
             Box(
                 modifier = Modifier
@@ -2474,14 +2554,14 @@ internal fun ChatComposer(
                 }
             }
         }
-        val pillShape = RoundedCornerShape(24.dp)
+        val pillShape = RoundedCornerShape(CHAT_COMPOSER_HEIGHT / 2)
         // A dark theme's surface colour is itself translucent, so it is flattened onto the canvas first.
-        val composerFill = MaterialTheme.colorScheme.surface.compositeOver(glass.backdropBottom)
+        val composerFill = MaterialTheme.colorScheme.surface.compositeOver(glass.canvasDeep)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
-                .heightIn(min = 48.dp)
+                .heightIn(min = CHAT_COMPOSER_HEIGHT)
+                .liveGlow(live, pillShape)
                 // Solid, with the glass's rim and shadow: text passing behind must not show through.
                 .hermesGlass(
                     shape = pillShape,
@@ -2491,7 +2571,9 @@ internal fun ChatComposer(
                     rimBottom = glass.glassRimBottom,
                     shadowColor = glass.softShadow,
                     shadowRadius = 20.dp,
-                ),
+                )
+                // Inside the glass: it clips to its bounds, which cut the shadow into square corners.
+                .animateContentSize(),
         ) {
             if (voice != null) {
                 VoiceBarContent(
@@ -2507,14 +2589,14 @@ internal fun ChatComposer(
             } else Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
                     .testTag("HermesChatComposerRow"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
                     onClick = onOpenContext,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("HermesChatMoreInputActionsButton"),
                 ) {
                     Icon(
@@ -2550,7 +2632,10 @@ internal fun ChatComposer(
                     ),
                     decorationBox = { innerTextField ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (input.isEmpty()) {
+                            val liveState = live?.state
+                            if (input.isEmpty() && liveState != null) {
+                                LiveFieldHint(liveState, idleHint = shell.messageHint)
+                            } else if (input.isEmpty()) {
                                 Text(
                                     text = shell.messageHint,
                                     style = MaterialTheme.typography.bodyLarge,
@@ -2563,7 +2648,17 @@ internal fun ChatComposer(
                         }
                     },
                 )
+                val liveNow = live?.state
                 when {
+                    live != null && liveNow != null -> LiveComposerButtons(
+                        live = live,
+                        state = liveNow,
+                        isSending = isSending,
+                        canSend = canSend,
+                        sendLabel = shell.send,
+                        stopLabel = shell.stop,
+                        onSend = onSend,
+                    )
                     isSending -> ComposerCircleButton(
                         iconRes = R.drawable.ic_ui_stop,
                         contentDescription = shell.stop,
@@ -2577,7 +2672,7 @@ internal fun ChatComposer(
                         IconButton(
                             onClick = onMic,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("HermesChatMicButton"),
                         ) {
                             Icon(
@@ -2600,7 +2695,7 @@ internal fun ChatComposer(
                         IconButton(
                             onClick = onMic,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("HermesChatMicButton"),
                         ) {
                             Icon(
@@ -2613,11 +2708,11 @@ internal fun ChatComposer(
                         IconButton(
                             onClick = onLive,
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("HermesChatLiveButton"),
                         ) {
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_live_wave),
+                                painter = painterResource(id = R.drawable.ic_ui_phone),
                                 contentDescription = LocalCallStrings.current.liveStart,
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(24.dp),
@@ -2631,7 +2726,7 @@ internal fun ChatComposer(
 }
 
 @Composable
-private fun ComposerCircleButton(
+internal fun ComposerCircleButton(
     iconRes: Int,
     contentDescription: String,
     containerColor: androidx.compose.ui.graphics.Color,
