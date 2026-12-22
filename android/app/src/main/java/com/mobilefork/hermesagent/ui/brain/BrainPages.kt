@@ -1,7 +1,6 @@
 package com.mobilefork.hermesagent.ui.brain
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -9,41 +8,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.example.data.model.ChatSession
-import com.example.data.model.UserSettings
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskStatus
-import com.example.ui.components.DrawerConversation
-import com.example.ui.components.NavDrawerContent
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.WorkspaceHubScreen
 import com.example.ui.screens.WorkspaceViewMode
-import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.LocalHermesTheme
 import com.example.ui.theme.LocalTransparentPageBackground
+import com.example.ui.theme.MyApplicationTheme
 import com.example.utils.LocalAppStrings
 import com.example.utils.getAppStrings
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettings
-import com.mobilefork.hermesagent.data.OnboardingStore
-import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.chat.ChatConversationSummary
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
-import com.mobilefork.hermesagent.ui.chat.ConversationActions
-import com.mobilefork.hermesagent.ui.chat.ConversationTopic
-import com.mobilefork.hermesagent.ui.chat.conversationTopic
-import com.mobilefork.hermesagent.ui.hub.LibraryTemplatesSection
 import com.mobilefork.hermesagent.ui.hub.LibraryTemplate
+import com.mobilefork.hermesagent.ui.hub.LibraryTemplatesSection
 import com.mobilefork.hermesagent.ui.hub.TemplateState
-import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.backdropColorAt
 
@@ -116,8 +103,7 @@ internal fun BrainTheme(languageTag: String, content: @Composable () -> Unit) {
                     content = {
                         CompositionLocalProvider(
                             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * fontScale),
-                            content = content,
-                        )
+                        ) { com.mobilefork.hermesagent.ui.theme.HermesTouch(content) }
                     },
                 )
             }
@@ -169,72 +155,6 @@ internal fun agentForProject(context: Context, workspace: WorkspaceProfile): Str
             ),
         ).id
     }.getOrNull()
-}
-
-/** The side menu: every entry from the Brain project except Portfolio, with this app's own avatar. */
-@Composable
-internal fun BrainDrawer(
-    languageTag: String,
-    chatViewModel: ChatViewModel,
-    conversationActions: ConversationActions,
-    brainViewModel: BrainViewModel,
-    onOpenPage: (BrainPage, projectId: String?) -> Unit,
-    onOpenConversation: (String) -> Unit,
-    onNewChat: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAutomations: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val chat by chatViewModel.uiState.collectAsState()
-    val workspaces by brainViewModel.workspaces.collectAsState()
-    val activeWorkspaceId by brainViewModel.activeWorkspaceId.collectAsState()
-    var selectedFolder by rememberSaveable { mutableStateOf("Chat") }
-    val sessions = remember(chat.conversationSummaries) { conversationsAsSessions(chat.conversationSummaries) }
-    val details = remember(chat.conversationSummaries) {
-        chat.conversationSummaries.associate { summary ->
-            summary.id to DrawerConversation(
-                time = summary.updatedLabel,
-                topic = if (summary.isGroup) ConversationTopic.People else conversationTopic(summary.title, summary.preview),
-                pinned = summary.pinned,
-                isGroup = summary.isGroup,
-            )
-        }
-    }
-    val answers = remember { OnboardingStore(context).answers() }
-    val settings = remember(answers.userName) {
-        UserSettings().let { base -> if (answers.userName.isBlank()) base else base.copy(userName = answers.userName) }
-    }
-    BrainTheme(languageTag) {
-        NavDrawerContent(
-            sessions = sessions,
-            currentSessionId = chat.activeConversationId,
-            settings = settings,
-            selectedFolder = selectedFolder,
-            workspaces = workspaces,
-            activeWorkspaceId = activeWorkspaceId,
-            onSelectWorkspace = brainViewModel::selectWorkspace,
-            onManageWorkspaces = { onOpenPage(BrainPage.Projects, null) },
-            onOpenLibrary = { onOpenPage(BrainPage.Library, null) },
-            onOpenCalendar = { onOpenPage(BrainPage.Calendar, null) },
-            onOpenAutomations = onOpenAutomations,
-            onOpenWorkspaceOverview = { id -> onOpenPage(BrainPage.Projects, id) },
-            conversationDetails = details,
-            onSelectFolder = { selectedFolder = it },
-            onSelectSession = onOpenConversation,
-            onNewChat = onNewChat,
-            conversationActions = conversationActions,
-            onOpenSettings = onOpenSettings,
-            onClose = onClose,
-            profileAvatar = {
-                // The avatar the person already has: the one they chose for themselves, else the agent's.
-                val own = answers.userAvatar
-                val shown = if (own.isBlank()) AgentStore(context).main()
-                else AgentProfile(id = "you", name = answers.userName.ifBlank { "?" }, avatarPath = own)
-                AgentAvatar(agent = shown, size = 50.dp)
-            },
-        )
-    }
 }
 
 /** A page opened from the side menu, over the app's pages and under its tab bar. */

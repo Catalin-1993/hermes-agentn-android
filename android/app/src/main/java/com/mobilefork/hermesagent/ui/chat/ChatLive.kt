@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,12 +66,13 @@ import com.mobilefork.hermesagent.ui.calls.CallPhase
 import com.mobilefork.hermesagent.ui.calls.VoiceCallController
 import com.mobilefork.hermesagent.ui.calls.VoiceCallState
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
+import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The red of hanging up, the same as on the call screen. */
 internal val LiveEndColor = Color(0xFFE5453B)

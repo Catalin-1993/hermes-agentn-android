@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,12 +62,13 @@ import com.mobilefork.hermesagent.ui.i18n.CallStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the Conversations page needs to offer calls. */
 internal class CallsUi(
@@ -152,7 +152,6 @@ internal fun CallsPage(
                     leadingIcon = {
                         Icon(painterResource(R.drawable.ic_ui_search), contentDescription = null, tint = glass.mutedText, modifier = Modifier.size(20.dp))
                     },
-                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)

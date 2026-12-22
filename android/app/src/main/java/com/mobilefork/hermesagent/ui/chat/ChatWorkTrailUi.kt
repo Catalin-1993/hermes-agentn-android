@@ -7,9 +7,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -17,12 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -51,15 +49,10 @@ import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TravelExplore
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,14 +73,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
+import com.mobilefork.hermesagent.ui.shell.ShellSheetPages
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
 import kotlinx.coroutines.delay
 
 /** What a reply's work line needs: the turn's steps, and whether the agent is still on it. */
@@ -238,7 +234,6 @@ internal fun WorkStepKind.icon(): ImageVector = when (this) {
  * The steps of one turn as a sheet: a timeline from the first step to the last, each with its kind, what
  * it was about and how long it took. Tapping a step opens what went in and what came back.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorkStepsSheet(
     steps: List<ChatWorkStep>,
@@ -256,10 +251,7 @@ internal fun WorkStepsSheet(
     val open = groups.firstOrNull { it.id == openId }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = glass.mutedText.copy(alpha = 0.4f)) },
+        partly = true,
     ) {
         Column(
             modifier = Modifier
@@ -267,57 +259,27 @@ internal fun WorkStepsSheet(
                 .navigationBarsPadding()
                 .testTag("HermesWorkStepsSheet"),
         ) {
-            SheetHeader(
-                title = open?.label ?: if (live) shell.extra.stepsSheetTitle else shell.extra.stepsSummaryTitle,
-                leadingIcon = if (open != null) R.drawable.ic_ui_back else R.drawable.ic_action_close,
-                leadingLabel = if (open != null) shell.extra.obBack else shell.extra.widgetClose,
-                onLeading = { if (open != null) openId = null else onDismiss() },
-            )
-            AnimatedContent(
-                targetState = open,
-                transitionSpec = {
-                    val forward = targetState != null
-                    if (reduced) {
-                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            ShellSheetPages(open, depth = { if (it == null) 0 else 1 }, key = { it?.id }) { page ->
+                Column {
+                    val header = Modifier.padding(start = ShellPageMargin, end = ShellPageMargin, bottom = 12.dp)
+                    if (page == null) {
+                        val total = groups.mapNotNull { it.durationMs }.takeIf { it.isNotEmpty() }?.sum()
+                        ShellSheetHeader(
+                            title = if (live) shell.extra.stepsSheetTitle else shell.extra.stepsSummaryTitle,
+                            modifier = header,
+                            note = listOfNotNull(
+                                workSummary(groups.flatMap { it.steps }, shell.extra).takeIf { groups.isNotEmpty() },
+                                if (live) elapsed.takeIf { it.isNotBlank() } else total?.let { formatStepDuration(it, shell.extra.stepDecimalComma) },
+                            ).joinToString("  ·  "),
+                        )
+                        StepsTimeline(groups = groups, plan = plan, live = live, onOpen = { openId = it.id })
                     } else {
-                        (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { if (forward) it / 4 else -it / 4 }) togetherWith
-                            (fadeOut(tween(140)) + slideOutHorizontally(tween(240)) { if (forward) -it / 4 else it / 4 })
+                        ShellSheetHeader(title = page.label, modifier = header, onBack = { openId = null }, backTag = "HermesWorkStepsSheetClose")
+                        StepDetail(group = page, live = live)
                     }
-                },
-                contentKey = { it?.id },
-                label = "workStepsPage",
-            ) { page ->
-                if (page == null) {
-                    StepsTimeline(groups = groups, plan = plan, live = live, elapsed = elapsed, onOpen = { openId = it.id })
-                } else {
-                    StepDetail(group = page, live = live)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SheetHeader(title: String, leadingIcon: Int, leadingLabel: String, onLeading: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        IconButton(onClick = onLeading, modifier = Modifier.align(Alignment.CenterStart).testTag("HermesWorkStepsSheetClose")) {
-            Icon(painter = painterResource(leadingIcon), contentDescription = leadingLabel, modifier = Modifier.size(20.dp))
-        }
-        Text(
-            text = title,
-            modifier = Modifier.padding(horizontal = 56.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -326,55 +288,21 @@ private fun StepsTimeline(
     groups: List<WorkStepGroup>,
     plan: WorkPlan?,
     live: Boolean,
-    elapsed: String,
     onOpen: (WorkStepGroup) -> Unit,
 ) {
     val shell = LocalShellStrings.current
     val glass = LocalHermesGlassTokens.current
     val words = LocalChatStrings.current
-    val total = groups.mapNotNull { it.durationMs }.takeIf { it.isNotEmpty() }?.sum()
-    val subtitle = listOfNotNull(
-        workSummary(groups.flatMap { it.steps }, shell.extra).takeIf { groups.isNotEmpty() },
-        if (live) elapsed.takeIf { it.isNotBlank() } else total?.let { formatStepDuration(it, shell.extra.stepDecimalComma) },
-    ).joinToString("  ·  ")
     LazyColumn(
         contentPadding = PaddingValues(bottom = 24.dp),
         modifier = Modifier.testTag("HermesWorkStepsList"),
     ) {
-        if (subtitle.isNotBlank()) {
-            item(key = "subtitle") {
-                Text(
-                    text = subtitle,
-                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = glass.mutedText,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
         if (plan != null) {
             item(key = "plan") {
-                Column(
-                    modifier = Modifier
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Column(Modifier.padding(start = ShellPageMargin + 4.dp, end = ShellPageMargin + 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            words.workPlan,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            words.workProgress.format(plan.done, plan.total),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = glass.mutedText,
-                        )
+                        Text(words.workPlan, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text(words.workProgress.format(plan.done, plan.total), style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
                     }
                     plan.items.forEach { item -> PlanRow(item) }
                 }

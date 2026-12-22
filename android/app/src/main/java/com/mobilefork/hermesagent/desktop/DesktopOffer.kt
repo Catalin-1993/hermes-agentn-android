@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +20,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.data.HermesNetworkPolicy
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -150,7 +151,6 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
                 onValueChange = { address = it },
                 label = { Text(words.desktopLinkAddress) },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().testTag("HermesDesktopAddress"),
             )
             OutlinedTextField(
@@ -158,11 +158,10 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
                 onValueChange = { key = it },
                 label = { Text(words.desktopLinkKey) },
                 singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().testTag("HermesDesktopKey"),
             )
             Row {
-                androidx.compose.material3.Button(
+                Button(
                     enabled = !busy && address.isNotBlank(),
                     onClick = {
                         val pairing = DesktopPairingCode.parse(address)

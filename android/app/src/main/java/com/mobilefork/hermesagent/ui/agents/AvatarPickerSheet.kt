@@ -7,26 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -40,8 +33,12 @@ import com.mobilefork.hermesagent.data.AvatarChoice
 import com.mobilefork.hermesagent.data.AvatarPreset
 import com.mobilefork.hermesagent.data.avatarChoiceOf
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellChoiceRow
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 private const val AVATAR_COLUMNS = 4
@@ -50,7 +47,6 @@ private const val AVATAR_COLUMNS = 4
  * Choosing how an agent looks: the living characters, then a photo, initials, or the automatic
  * look. A tap on a character applies it and closes the sheet.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AvatarPickerSheet(
     agent: AgentProfile,
@@ -61,22 +57,10 @@ internal fun AvatarPickerSheet(
 ) {
     val shell = LocalShellStrings.current
     val current = avatarChoiceOf(agent.avatarPath)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
-                .testTag("AvatarPickerSheet"),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Text(shell.extra.avatarTitle, style = MaterialTheme.typography.titleLarge)
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    ShellSheet(onDismiss, "AvatarPickerSheet") {
+        ShellSheetHeader(shell.extra.avatarTitle)
+        ShellGroupCard {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AvatarPreset.entries.chunked(AVATAR_COLUMNS).forEach { row ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         row.forEach { preset ->
@@ -93,54 +77,36 @@ internal fun AvatarPickerSheet(
                     }
                 }
             }
-            ShellGroupCard {
-                if (onPickPhoto != null) AvatarOptionRow(
-                    label = shell.extra.avatarPhoto,
+        }
+        ShellGroupCard {
+            if (onPickPhoto != null) {
+                ShellChoiceRow(
+                    title = shell.extra.avatarPhoto,
                     selected = current is AvatarChoice.Photo,
-                    testTag = "AgentPickPhoto",
-                    onClick = {
+                    onSelect = {
                         onDismiss()
                         onPickPhoto()
                     },
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, LocalHermesGlassTokens.current.border, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_action_camera),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                if (onPickPhoto != null) ShellRowDivider(startInset = 64.dp)
-                AvatarOptionRow(
-                    label = shell.extra.avatarInitials,
-                    selected = current is AvatarChoice.Initials,
-                    testTag = "AvatarInitials",
-                    onClick = {
-                        onChoose(AVATAR_INITIALS)
+                    modifier = Modifier.testTag("AgentPickPhoto"),
+                    leading = { Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { ShellRowIcon(R.drawable.ic_action_image) } },
+                )
+                ShellRowDivider(startInset = 66.dp)
+            }
+            listOf(
+                Triple(shell.extra.avatarInitials, AVATAR_INITIALS, current is AvatarChoice.Initials),
+                Triple(shell.extra.avatarAutomatic, "", current is AvatarChoice.Generated),
+            ).forEachIndexed { index, (label, avatar, chosen) ->
+                if (index > 0) ShellRowDivider(startInset = 66.dp)
+                ShellChoiceRow(
+                    title = label,
+                    selected = chosen,
+                    onSelect = {
+                        onChoose(avatar)
                         onDismiss()
                     },
-                ) {
-                    AgentAvatar(agent = agent.copy(avatarPath = AVATAR_INITIALS), size = 36.dp)
-                }
-                ShellRowDivider(startInset = 64.dp)
-                AvatarOptionRow(
-                    label = shell.extra.avatarAutomatic,
-                    selected = current is AvatarChoice.Generated,
-                    testTag = "AvatarAutomatic",
-                    onClick = {
-                        onChoose("")
-                        onDismiss()
-                    },
-                ) {
-                    AgentAvatar(agent = agent.copy(avatarPath = ""), size = 36.dp)
-                }
+                    modifier = Modifier.testTag(if (index == 0) "AvatarInitials" else "AvatarAutomatic"),
+                    leading = { AgentAvatar(agent = agent.copy(avatarPath = avatar), size = 36.dp) },
+                )
             }
         }
     }
@@ -191,37 +157,5 @@ private fun PresetTile(
             color = if (selected) MaterialTheme.colorScheme.onSurface else LocalHermesGlassTokens.current.mutedText,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-private fun AvatarOptionRow(
-    label: String,
-    selected: Boolean,
-    testTag: String,
-    onClick: () -> Unit,
-    leading: @Composable () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        leading()
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        if (selected) {
-            Icon(
-                painter = painterResource(R.drawable.ic_ui_check),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        } else {
-            Spacer(Modifier.size(18.dp))
-        }
     }
 }

@@ -2,6 +2,8 @@ package com.mobilefork.hermesagent.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.layout.layout
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,10 +29,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -59,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -73,13 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
-import com.mobilefork.hermesagent.ui.shell.ShellVeil
-import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
-import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
-import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_HEIGHT
-import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
@@ -90,17 +83,27 @@ import com.mobilefork.hermesagent.data.SkillState
 import com.mobilefork.hermesagent.ui.agents.AgentsViewModel
 import com.mobilefork.hermesagent.ui.auth.ConnectorAppsGrid
 import com.mobilefork.hermesagent.ui.auth.MarketAppEntry
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_HEIGHT
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.MarketWords
 import com.mobilefork.hermesagent.ui.shell.AppSection
+import com.mobilefork.hermesagent.ui.shell.ShellBoxVeil
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellChoiceRow
+import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
+import com.mobilefork.hermesagent.ui.shell.ShellSwitchRow
+import com.mobilefork.hermesagent.ui.shell.ShellTile
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
+import com.mobilefork.hermesagent.ui.shell.shellBoxClearance
 import com.mobilefork.hermesagent.ui.theme.Button
-import com.mobilefork.hermesagent.ui.theme.HermesTileColors
+import com.mobilefork.hermesagent.ui.theme.HermesEasing
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.hermesGlass
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
@@ -180,7 +183,7 @@ internal fun MarketplacePage(
     Box(modifier = modifier.fillMaxSize().testTag("HermesCapabilities")) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("HermesMarketplace"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = MarketVeilTop + 8.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = shellBoxClearance() + 12.dp),
         ) {
             if (shows(MarketShelf.Agents) && agentItems.isNotEmpty()) {
                 item(key = "agents") {
@@ -374,11 +377,7 @@ internal fun MarketplacePage(
 
         // Rows dissolve behind the search bar and are gone before the tab bar.
         ShellFloatingBox()
-        ShellVeil(
-            height = MarketVeilTop,
-            solid = MarketSearchBottom + MarketSearchHeight / 2,
-            modifier = Modifier.align(Alignment.BottomCenter).bleedHorizontally(16.dp),
-        )
+        ShellBoxVeil(Modifier.align(Alignment.BottomCenter).bleedHorizontally(16.dp))
         MarketSearchBar(
             query = query,
             onQuery = { query = it },
@@ -440,8 +439,6 @@ internal sealed interface MarketItem {
 }
 
 private val MarketSearchHeight = CHAT_COMPOSER_HEIGHT
-private val MarketSearchBottom = ShellBottomClearance - CHAT_COMPOSER_LOWER_BY + 4.dp
-private val MarketVeilTop = MarketSearchBottom + MarketSearchHeight + 24.dp
 private val MarketRowDividerInset = 16.dp + 40.dp + 16.dp
 
 /** Lets a row of cards run to the screen's edges while the page keeps its side margins. */
@@ -697,12 +694,12 @@ private fun roundedTriangle(a: Offset, b: Offset, c: Offset, radius: Float): Pat
 
 @Composable
 private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: String, toolWord: String, onClick: () -> Unit) {
-    val (title, kind, body, look, tag) = when (item) {
+    val (title, kind, body, icon, tag) = when (item) {
         is MarketItem.Skill -> RowParts(
             item.name,
             item.category.ifBlank { skillWord }.humanCategory(),
             item.description,
-            lookFor("${item.category} ${item.name}", R.drawable.ic_set_bolt, HermesTileColors.amber),
+            iconFor("${item.category} ${item.name}", R.drawable.ic_set_bolt),
             "HermesMarketSkill-${item.name}",
         )
         is MarketItem.Toggle -> RowParts(
@@ -710,19 +707,19 @@ private fun MarketListRow(item: MarketItem, skillWord: String, pluginWord: Strin
             if (item.shelf == MarketShelf.Plugins) pluginWord else toolWord,
             item.description,
             if (item.shelf == MarketShelf.Plugins) {
-                Look(R.drawable.ic_set_plug, HermesTileColors.violet)
+                R.drawable.ic_set_plug
             } else {
-                lookFor("${item.key} ${item.name}", R.drawable.ic_set_sliders, HermesTileColors.teal)
+                iconFor("${item.key} ${item.name}", R.drawable.ic_set_sliders)
             },
             "HermesMarket${item.shelf.name}-${item.key}",
         )
         is MarketItem.Agent -> return
     }
-    MarketRow(title, if (body.isBlank()) kind else "$kind — $body", look, tag, onClick)
+    MarketRow(title, if (body.isBlank()) kind else "$kind — $body", icon, tag, onClick)
 }
 
 @Composable
-internal fun MarketRow(title: String, body: String, look: Look, tag: String, onClick: () -> Unit) {
+internal fun MarketRow(title: String, body: String, @DrawableRes icon: Int, tag: String, onClick: () -> Unit) {
     val glass = LocalHermesGlassTokens.current
     Row(
         modifier = Modifier
@@ -733,7 +730,7 @@ internal fun MarketRow(title: String, body: String, look: Look, tag: String, onC
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MarketTile(look.icon, look.tint, 40.dp)
+        ShellTile(icon, 40.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
@@ -754,39 +751,25 @@ internal fun MarketRow(title: String, body: String, look: Look, tag: String, onC
     }
 }
 
-private data class RowParts(val title: String, val kind: String, val body: String, val look: Look, val tag: String)
+private data class RowParts(val title: String, val kind: String, val body: String, @DrawableRes val icon: Int, val tag: String)
 
-internal data class Look(@DrawableRes val icon: Int, val tint: Color)
-
-/** Picks an icon and a tile colour from the words a skill or tool is described by. */
-internal fun lookFor(words: String, @DrawableRes fallbackIcon: Int, fallbackTint: Color): Look {
+/** Picks an icon from the words a skill or tool is described by. */
+@DrawableRes
+internal fun iconFor(words: String, @DrawableRes fallback: Int): Int {
     val k = words.lowercase()
     fun has(vararg keys: String) = keys.any { it in k }
     return when {
         has("code", "software", "github", "git ", "program", "debug", "review", "develop", "python", "repo") ->
-            Look(R.drawable.ic_mk_code, HermesTileColors.blue)
-        has("devops", "terminal", "shell", "server", "cloud", "infra", "docker") -> Look(R.drawable.ic_app_terminal, HermesTileColors.slate)
-        has("research", "search", "paper", "arxiv", "web", "browse") -> Look(R.drawable.ic_action_research, HermesTileColors.teal)
-        has("write", "writing", "note", "document", "creative", "content", "blog") -> Look(R.drawable.ic_tab_note, HermesTileColors.orange)
-        has("image", "media", "video", "design", "music", "audio", "photo", "vision") -> Look(R.drawable.ic_action_image, HermesTileColors.pink)
-        has("data", "mlops", "model", "analy", "math", "finance") -> Look(R.drawable.ic_set_model, HermesTileColors.violet)
-        has("productiv", "task", "plan", "calendar", "email", "office", "todo") -> Look(R.drawable.ic_tab_goals, HermesTileColors.green)
-        has("security", "privacy", "safety") -> Look(R.drawable.ic_set_shield, HermesTileColors.red)
-        has("memory") -> Look(R.drawable.ic_set_memory, HermesTileColors.pink)
-        else -> Look(fallbackIcon, fallbackTint)
-    }
-}
-
-@Composable
-private fun MarketTile(@DrawableRes icon: Int, tint: Color, size: Dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(tint),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.55f))
+            R.drawable.ic_mk_code
+        has("devops", "terminal", "shell", "server", "cloud", "infra", "docker") -> R.drawable.ic_app_terminal
+        has("research", "search", "paper", "arxiv", "web", "browse") -> R.drawable.ic_action_research
+        has("write", "writing", "note", "document", "creative", "content", "blog") -> R.drawable.ic_tab_note
+        has("image", "media", "video", "design", "music", "audio", "photo", "vision") -> R.drawable.ic_action_image
+        has("data", "mlops", "model", "analy", "math", "finance") -> R.drawable.ic_set_model
+        has("productiv", "task", "plan", "calendar", "email", "office", "todo") -> R.drawable.ic_tab_goals
+        has("security", "privacy", "safety") -> R.drawable.ic_set_shield
+        has("memory") -> R.drawable.ic_set_memory
+        else -> fallback
     }
 }
 
@@ -900,7 +883,6 @@ private fun MarketSearchBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarketFilterSheet(selected: MarketShelf, onSelect: (MarketShelf) -> Unit, onDismiss: () -> Unit) {
     val extra = LocalShellStrings.current.extra
@@ -913,46 +895,17 @@ private fun MarketFilterSheet(selected: MarketShelf, onSelect: (MarketShelf) -> 
         MarketShelf.Plugins to extra.capPlugins,
         MarketShelf.Tools to extra.capTools,
     ).filter { (shelf, _) -> shelf != MarketShelf.Connectors || MarketBridge.available }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                extra.mkShow,
-                modifier = Modifier.padding(start = 4.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            ShellGroupCard {
-                labels.forEachIndexed { index, (shelf, label) ->
-                    if (index > 0) ShellRowDivider(startInset = 16.dp)
-                    ShellListRow(
-                        title = label,
-                        modifier = Modifier.testTag("HermesMarketShelfOption-${shelf.name}"),
-                        onClick = { onSelect(shelf) },
-                        trailing = if (shelf == selected) {
-                            {
-                                Icon(
-                                    painterResource(R.drawable.ic_ui_check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                }
+    ShellSheet(onDismiss, "HermesMarketFilter") {
+        ShellSheetHeader(extra.mkShow)
+        ShellGroupCard {
+            labels.forEachIndexed { index, (shelf, label) ->
+                if (index > 0) ShellRowDivider(startInset = 16.dp)
+                ShellChoiceRow(label, selected = shelf == selected, onSelect = { onSelect(shelf) }, modifier = Modifier.testTag("HermesMarketShelfOption-${shelf.name}"))
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarketDetailSheet(
     item: MarketItem,
@@ -965,89 +918,80 @@ private fun MarketDetailSheet(
     val glass = LocalHermesGlassTokens.current
     val context = LocalContext.current
     var agentNote by remember(item) { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
-                .testTag("HermesMarketDetail"),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            when (item) {
-                is MarketItem.Agent -> {
-                    val agent = item.agent
-                    AgentHero(agent.art, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)))
-                    DetailTitle(agent.name, "${extra.mkAgent} · ${agent.category.pick(lang)}")
-                    Text(agent.pitch.pick(lang), style = MaterialTheme.typography.bodyLarge)
-                    Text(agent.title.pick(lang), style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
-                    DetailButton(
-                        label = if (item.added) extra.mkAdded else extra.mkAddAgent,
-                        enabled = !item.added,
-                        tag = "HermesMarketAddAgent-${agent.key}",
-                    ) {
-                        agentNote = runCatching {
-                            AgentStore(context).save(
-                                AgentProfile(
-                                    id = "",
-                                    name = agent.name,
-                                    title = agent.title.pick(lang),
-                                    description = agent.pitch.pick(lang),
-                                    persona = agent.persona,
-                                    avatarPath = agent.avatar.storedValue,
-                                ),
-                            )
-                        }.fold(onSuccess = { extra.mkAgentAdded }, onFailure = { it.message.orEmpty() })
+    ShellSheet(onDismiss, "HermesMarketDetail", Modifier.animateContentSize(tween(280, easing = HermesEasing))) {
+        when (item) {
+            is MarketItem.Agent -> {
+                val agent = item.agent
+                AgentHero(agent.art, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)))
+                DetailTitle(agent.name, "${extra.mkAgent} · ${agent.category.pick(lang)}")
+                Text(agent.pitch.pick(lang), style = MaterialTheme.typography.bodyLarge)
+                Text(agent.title.pick(lang), style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
+                DetailButton(
+                    label = if (item.added) extra.mkAdded else extra.mkAddAgent,
+                    enabled = !item.added,
+                    tag = "HermesMarketAddAgent-${agent.key}",
+                ) {
+                    agentNote = runCatching {
+                        AgentStore(context).save(
+                            AgentProfile(
+                                id = "",
+                                name = agent.name,
+                                title = agent.title.pick(lang),
+                                description = agent.pitch.pick(lang),
+                                persona = agent.persona,
+                                avatarPath = agent.avatar.storedValue,
+                            ),
+                        )
+                    }.fold(onSuccess = { extra.mkAgentAdded }, onFailure = { it.message.orEmpty() })
+                }
+                if (agentNote.isNotBlank()) {
+                    Text(agentNote, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
+                }
+            }
+            is MarketItem.Skill -> {
+                val icon = iconFor("${item.category} ${item.name}", R.drawable.ic_set_bolt)
+                DetailHeading(icon, item.name, "${extra.mkSkill} · ${item.category.ifBlank { extra.mkSkill }.humanCategory()}")
+                if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodyLarge)
+                when {
+                    busyKey == item.identifier || busyKey == item.name -> DetailProgress()
+                    item.state == SkillState.Available -> DetailButton(extra.capInstall, enabled = busyKey.isEmpty(), tag = "HermesSkillInstall-${item.name}") {
+                        capabilities.installSkill(item.identifier)
                     }
-                    if (agentNote.isNotBlank()) {
-                        Text(agentNote, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
+                    else -> DetailSwitch(extra.mkEnabled, item.state == SkillState.Active, busyKey.isEmpty(), "HermesSkill-switch-${item.name}") {
+                        capabilities.setSkill(item.name, it)
                     }
                 }
-                is MarketItem.Skill -> {
-                    val look = lookFor("${item.category} ${item.name}", R.drawable.ic_set_bolt, HermesTileColors.amber)
-                    DetailHeading(look, item.name, "${extra.mkSkill} · ${item.category.ifBlank { extra.mkSkill }.humanCategory()}")
-                    if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodyLarge)
-                    when {
-                        busyKey == item.identifier || busyKey == item.name -> DetailProgress()
-                        item.state == SkillState.Available -> DetailButton(extra.capInstall, enabled = busyKey.isEmpty(), tag = "HermesSkillInstall-${item.name}") {
-                            capabilities.installSkill(item.identifier)
-                        }
-                        else -> DetailSwitch(extra.mkEnabled, item.state == SkillState.Active, busyKey.isEmpty(), "HermesSkill-switch-${item.name}") {
-                            capabilities.setSkill(item.name, it)
-                        }
+                if (item.installedAs.isNotBlank() && busyKey.isEmpty()) {
+                    QuietButton(MarketWords(lang).remove, "HermesSkillRemove-${item.name}", danger = true) {
+                        capabilities.removeSkill(item.installedAs)
+                        onDismiss()
                     }
-                    if (item.installedAs.isNotBlank() && busyKey.isEmpty()) {
-                        QuietButton(MarketWords(lang).remove, "HermesSkillRemove-${item.name}", danger = true) {
-                            capabilities.removeSkill(item.installedAs)
-                            onDismiss()
-                        }
-                    }
-                    Text(extra.capNextConversation, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
                 }
-                is MarketItem.Toggle -> {
-                    val plugin = item.shelf == MarketShelf.Plugins
-                    val look = if (plugin) Look(R.drawable.ic_set_plug, HermesTileColors.violet) else lookFor("${item.key} ${item.name}", R.drawable.ic_set_sliders, HermesTileColors.teal)
-                    DetailHeading(look, item.name, if (plugin) extra.mkPlugin else extra.mkTool)
-                    if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodyLarge)
-                    if (busyKey == item.key) {
-                        DetailProgress()
-                    } else {
-                        val prefix = if (plugin) "HermesPlugin" else "HermesToolset"
-                        DetailSwitch(extra.mkEnabled, item.enabled, busyKey.isEmpty(), "$prefix-switch-${item.key}") {
-                            if (plugin) capabilities.setPlugin(item.key, it) else capabilities.setToolset(item.key, it)
-                        }
+                Text(extra.capNextConversation, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
+            }
+            is MarketItem.Toggle -> {
+                val plugin = item.shelf == MarketShelf.Plugins
+                val icon = if (plugin) R.drawable.ic_set_plug else iconFor("${item.key} ${item.name}", R.drawable.ic_set_sliders)
+                DetailHeading(icon, item.name, if (plugin) extra.mkPlugin else extra.mkTool)
+                if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodyLarge)
+                if (busyKey == item.key) {
+                    DetailProgress()
+                } else {
+                    val prefix = if (plugin) "HermesPlugin" else "HermesToolset"
+                    DetailSwitch(extra.mkEnabled, item.enabled, busyKey.isEmpty(), "$prefix-switch-${item.key}") {
+                        if (plugin) capabilities.setPlugin(item.key, it) else capabilities.setToolset(item.key, it)
                     }
-                    Text(extra.capNextConversation, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
                 }
+                Text(extra.capNextConversation, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
             }
         }
     }
 }
 
 @Composable
-internal fun DetailHeading(look: Look, title: String, subtitle: String) {
+internal fun DetailHeading(@DrawableRes icon: Int, title: String, subtitle: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        MarketTile(look.icon, look.tint, 60.dp)
+        ShellTile(icon, 56.dp)
         DetailTitle(title, subtitle, Modifier.weight(1f))
     }
 }
@@ -1061,36 +1005,17 @@ internal fun DetailTitle(title: String, subtitle: String, modifier: Modifier = M
 }
 
 @Composable
-internal fun DetailButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(50),
-        modifier = Modifier.fillMaxWidth().height(52.dp).testTag(tag),
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-    }
-}
+internal fun DetailButton(label: String, enabled: Boolean, tag: String, onClick: () -> Unit) =
+    ShellMainButton(label, Modifier.testTag(tag), enabled = enabled, onClick = onClick)
 
 @Composable
 internal fun DetailSwitch(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    ShellGroupCard {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.testTag(tag))
-        }
-    }
+    ShellGroupCard { ShellSwitchRow(label, checked, onChange, enabled = enabled, switchTag = tag) }
 }
 
+/** Stands where the action was while it runs. */
 @Composable
-internal fun DetailProgress() {
-    Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-    }
-}
+internal fun DetailProgress() = ShellMainButton("", busy = true) {}
 
 // ---------------------------------------------------------------------------------------------
 // The agent catalogue

@@ -1,6 +1,12 @@
 package com.mobilefork.hermesagent.ui.chat
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,6 +32,75 @@ class ChatScreenTextFormattingTest {
         val bold = reply.spanStyles.map { reply.text.substring(it.start, it.end) }
         assertEquals(listOf("Ce am găsit", "gata"), bold)
         assertFalse(reply.text.any { it == CHAT_BOLD_START || it == CHAT_BOLD_END })
+    }
+
+    @Test
+    fun aHeadingIsLargerThanTheWordsUnderItAndCodeIsWrittenAsCode() {
+        val reply = chatReplyAnnotated("## Titlu\nRulează `python total.py` acum")
+        assertEquals("Titlu\nRulează python total.py acum", reply.text)
+        val spans = reply.spanStyles.associate { reply.text.substring(it.start, it.end) to it.item }
+        assertEquals(setOf("Titlu", "python total.py"), spans.keys)
+        assertTrue(spans.getValue("Titlu").fontSize.value > 1f)
+        assertEquals(FontFamily.Monospace, spans.getValue("python total.py").fontFamily)
+    }
+
+    @Test
+    fun addressesInAReplyOpenAndTheirMarkupIsNotShown() {
+        val reply = chatReplyAnnotated("Vezi [**ghidul** Python](https://docs.python.org/3/) sau https://a.example/x?y=1.") { LinkAnnotation.Url(it) }
+        assertEquals("Vezi ghidul Python sau https://a.example/x?y=1.", reply.text)
+        val links = reply.getLinkAnnotations(0, reply.length).associate { reply.text.substring(it.start, it.end) to (it.item as LinkAnnotation.Url).url }
+        assertEquals(mapOf("ghidul Python" to "https://docs.python.org/3/", "https://a.example/x?y=1" to "https://a.example/x?y=1"), links)
+    }
+
+    @Test
+    fun codeBetweenFencesStandsApartAsItWasWritten() {
+        val parts = replyParts("Iată:\n\n```python\nif x:\n    print(\"**a**\")\n```\nGata.")
+        assertEquals(
+            listOf(ReplyPart.Words("Iată:"), ReplyPart.Code("python", "if x:\n    print(\"**a**\")"), ReplyPart.Words("Gata.")),
+            parts,
+        )
+        // While it is still being written there is no closing fence yet.
+        assertEquals(listOf(ReplyPart.Words("Iată:"), ReplyPart.Code("", "ls -la")), replyParts("Iată:\n```\nls -la"))
+        assertEquals(listOf(ReplyPart.Words("fără cod")), replyParts("fără cod"))
+    }
+
+    @Test
+    fun aReplyCanBeDrawnAtEveryMomentOfItsWriting() {
+        val reply = """
+            # Unu
+            ## Doi
+
+            Cuvinte **groase** și `cod`.
+            - un punct cu [pagină](https://a.example)
+              - altul, mai adânc
+
+            1. întâi
+            2. apoi
+            ### Trei
+
+
+            - ultimul
+            Gata.
+        """.trimIndent()
+        for (end in 0..reply.length) {
+            val drawn = chatReplyAnnotated(reply.take(end)) { LinkAnnotation.Url(it) }
+            for (shown in 0..drawn.length + REVEAL_SOFT_CHARS step 7) assertTrue(softlyRevealed(drawn, shown.toFloat(), Color.Black).length <= drawn.length)
+        }
+    }
+
+    @Test
+    fun aConversationSaysTheHourForTodayAndTheDayForOlderOnes() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            fun at(year: Int, month: Int, day: Int, hour: Int) = LocalDateTime.of(year, month, day, hour, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val now = at(2026, 1, 2, 18)
+            assertEquals("09:05", conversationMoment(at(2026, 1, 2, 9), now))
+            assertEquals("Jan 1", conversationMoment(at(2026, 1, 1, 23), now))
+            assertEquals("Dec 31, 2025", conversationMoment(at(2025, 12, 31, 23), now))
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 
     @Test

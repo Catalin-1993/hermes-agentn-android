@@ -1,18 +1,114 @@
 package com.mobilefork.hermesagent.ui.shell
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.automations.Automations
+import com.mobilefork.hermesagent.browser.AgentBrowser
+import com.mobilefork.hermesagent.browser.BrowserControl
+import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.data.AgentStore
+import com.mobilefork.hermesagent.data.AppSettings
+import com.mobilefork.hermesagent.data.AppSettingsPersistenceException
+import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.data.OnboardingStore
+import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.island.IslandTarget
+import com.mobilefork.hermesagent.ui.agents.AgentBrowserControlPage
+import com.mobilefork.hermesagent.ui.agents.AgentBrowserRequestHost
+import com.mobilefork.hermesagent.ui.agents.AgentEditorSheet
+import com.mobilefork.hermesagent.ui.agents.AgentPage
+import com.mobilefork.hermesagent.ui.agents.AgentPageTab
+import com.mobilefork.hermesagent.ui.agents.AgentsViewModel
+import com.mobilefork.hermesagent.ui.agents.GroupEditorSheet
+import com.mobilefork.hermesagent.ui.auth.AuthScreen
+import com.mobilefork.hermesagent.ui.auth.AuthViewModel
 import com.mobilefork.hermesagent.ui.automations.AutomationTarget
 import com.mobilefork.hermesagent.ui.automations.AutomationsPage
+import com.mobilefork.hermesagent.ui.boot.BootUiState
 import com.mobilefork.hermesagent.ui.brain.BrainDrawer
 import com.mobilefork.hermesagent.ui.brain.BrainPage
 import com.mobilefork.hermesagent.ui.brain.BrainPageHost
-import com.mobilefork.hermesagent.data.AgentStore
+import com.mobilefork.hermesagent.ui.brain.BrainViewModel
+import com.mobilefork.hermesagent.ui.calls.AgentCallHost
+import com.mobilefork.hermesagent.ui.calls.CallKind
+import com.mobilefork.hermesagent.ui.calls.CallLogStore
+import com.mobilefork.hermesagent.ui.calls.CallRecord
+import com.mobilefork.hermesagent.ui.calls.CallsUi
+import com.mobilefork.hermesagent.ui.chat.ChatScreen
+import com.mobilefork.hermesagent.ui.chat.ChatViewModel
+import com.mobilefork.hermesagent.ui.chat.ConversationActions
+import com.mobilefork.hermesagent.ui.chat.ConversationHistoryList
+import com.mobilefork.hermesagent.ui.chat.shareText
+import com.mobilefork.hermesagent.ui.goals.GoalsScreen
 import com.mobilefork.hermesagent.ui.hub.DockEditorSheet
 import com.mobilefork.hermesagent.ui.hub.DockEntry
 import com.mobilefork.hermesagent.ui.hub.DockItem
@@ -26,136 +122,39 @@ import com.mobilefork.hermesagent.ui.hub.ShortcutsScreen
 import com.mobilefork.hermesagent.ui.hub.TemplateState
 import com.mobilefork.hermesagent.ui.hub.launchApp
 import com.mobilefork.hermesagent.ui.hub.openStorePage
-import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
-import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
-import com.mobilefork.hermesagent.ui.i18n.chatStringsFor
-import com.mobilefork.hermesagent.ui.i18n.hubStringsFor
-import com.mobilefork.hermesagent.ui.calls.AgentCallHost
-import com.mobilefork.hermesagent.ui.calls.CallKind
-import com.mobilefork.hermesagent.ui.calls.CallLogStore
-import com.mobilefork.hermesagent.ui.calls.CallRecord
-import com.mobilefork.hermesagent.ui.calls.CallsUi
+import com.mobilefork.hermesagent.ui.i18n.AppLanguage
+import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.i18n.agentHubStringsFor
 import com.mobilefork.hermesagent.ui.i18n.callStringsFor
-import com.mobilefork.hermesagent.ui.brain.BrainViewModel
+import com.mobilefork.hermesagent.ui.i18n.chatStringsFor
+import com.mobilefork.hermesagent.ui.i18n.conversationStringsFor
+import com.mobilefork.hermesagent.ui.i18n.hermesStringsFor
+import com.mobilefork.hermesagent.ui.i18n.hubStringsFor
+import com.mobilefork.hermesagent.ui.i18n.normalizeUiLanguageTag
+import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
+import com.mobilefork.hermesagent.ui.ideas.IdeasScreen
+import com.mobilefork.hermesagent.ui.onboarding.OnboardingScreen
+import com.mobilefork.hermesagent.ui.portal.NousPortalScreen
+import com.mobilefork.hermesagent.ui.portal.NousPortalViewModel
+import com.mobilefork.hermesagent.ui.settings.SettingsScreen
+import com.mobilefork.hermesagent.ui.settings.SettingsViewModel
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
+import com.mobilefork.hermesagent.ui.theme.HermesTheme
+import com.mobilefork.hermesagent.ui.theme.HermesThemeConfig
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.normalizeThemeCardShape
+import com.mobilefork.hermesagent.ui.theme.normalizeThemeHex
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import com.mobilefork.hermesagent.data.OnboardingStore
-import com.mobilefork.hermesagent.ui.onboarding.OnboardingScreen
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import com.mobilefork.hermesagent.data.AgentProfile
-import com.mobilefork.hermesagent.ui.agents.AgentEditorSheet
-import androidx.compose.runtime.key
-import com.mobilefork.hermesagent.ui.agents.AgentsViewModel
-import com.mobilefork.hermesagent.ui.agents.GroupEditorSheet
-import com.mobilefork.hermesagent.ui.chat.ConversationHistoryList
-import com.mobilefork.hermesagent.ui.ideas.IdeasScreen
-import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.i18n.normalizeUiLanguageTag
-import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
-
-import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.mobilefork.hermesagent.ui.theme.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import com.mobilefork.hermesagent.ui.theme.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.data.AppSettingsStore
-import com.mobilefork.hermesagent.data.AppSettings
-import com.mobilefork.hermesagent.data.AppSettingsPersistenceException
-import com.mobilefork.hermesagent.data.ProviderPresets
-import com.mobilefork.hermesagent.ui.auth.AuthScreen
-import com.mobilefork.hermesagent.ui.auth.AuthViewModel
-import com.mobilefork.hermesagent.ui.boot.BootUiState
-import com.mobilefork.hermesagent.ui.chat.ChatScreen
-import com.mobilefork.hermesagent.ui.chat.ChatViewModel
-import com.mobilefork.hermesagent.browser.AgentBrowser
-import com.mobilefork.hermesagent.browser.BrowserControl
-import com.mobilefork.hermesagent.ui.agents.AgentBrowserControlPage
-import com.mobilefork.hermesagent.ui.agents.AgentBrowserRequestHost
-import com.mobilefork.hermesagent.ui.agents.AgentPage
-import com.mobilefork.hermesagent.ui.agents.AgentPageTab
-import com.mobilefork.hermesagent.ui.goals.GoalsScreen
-import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
-import com.mobilefork.hermesagent.ui.i18n.agentHubStringsFor
-import com.mobilefork.hermesagent.ui.chat.ConversationActions
-import com.mobilefork.hermesagent.ui.chat.shareText
-import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
-import com.mobilefork.hermesagent.ui.i18n.conversationStringsFor
-import com.mobilefork.hermesagent.ui.portal.NousPortalScreen
-import com.mobilefork.hermesagent.ui.portal.NousPortalViewModel
-import com.mobilefork.hermesagent.ui.i18n.AppLanguage
-import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
-import com.mobilefork.hermesagent.ui.i18n.hermesStringsFor
-import com.mobilefork.hermesagent.ui.settings.SettingsScreen
-import com.mobilefork.hermesagent.ui.settings.SettingsViewModel
-import com.mobilefork.hermesagent.ui.theme.HermesThemeConfig
-import com.mobilefork.hermesagent.ui.theme.HermesTheme
-import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
-import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.normalizeThemeHex
-import com.mobilefork.hermesagent.ui.theme.normalizeThemeCardShape
 
 private data class ShellSettingsState(
     val languageTag: String = AppLanguage.ENGLISH.tag,
@@ -519,12 +518,11 @@ fun AppShellScreen(
         ),
     ) {
         CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords, LocalConversationStrings provides conversationWords) {
-            val island = remember { CameraIslandState() }
-            val islandOn by Island.enabled.collectAsState()
-            val approvalsOpen = agentPageId != null && agentPageTab == AgentPageTab.Approvals
-            // Changes the person wants to read or edit in full, on the large card instead of the island.
-            var changesInFull by remember { mutableStateOf(emptySet<String>()) }
-            Box(Modifier.fillMaxSize().foldsIsland(island)) {
+            val dock = remember { LiveDockState() }
+            // The pages opened over the app's own have their own floating boxes, so also their own edge.
+            val overlayEdge = remember { ShellBottomEdge() }
+            CompositionLocalProvider(LocalLiveDock provides dock) {
+            Box(Modifier.fillMaxSize().foldsLiveDock(dock)) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
@@ -532,7 +530,7 @@ fun AppShellScreen(
                 gesturesEnabled = true,
                 drawerContent = {
                     BrainDrawer(
-                        languageTag = shellSettings.languageTag,
+                        open = drawerState.targetValue == DrawerValue.Open,
                         chatViewModel = brainChat,
                         conversationActions = conversationActions,
                         brainViewModel = brainData,
@@ -551,6 +549,7 @@ fun AppShellScreen(
                             navigateToSection(AppSection.Hermes)
                             menuScope.launch { drawerState.close() }
                         },
+                        onClose = { menuScope.launch { drawerState.close() } },
                         onOpenSettings = {
                             navigateToSection(AppSection.Settings)
                             // Back from settings returns to the chat the menu was opened from.
@@ -561,12 +560,12 @@ fun AppShellScreen(
                             automationTarget = AutomationTarget.HOME
                             menuScope.launch { drawerState.close() }
                         },
-                        onClose = { menuScope.launch { drawerState.close() } },
                     )
                 },
             ) {
             HermesBackdrop(modifier = Modifier.fillMaxSize()) {
                 val pageStates = rememberSaveableStateHolder()
+                val pageBottom = shellBottomClearance()
                 val barItems = remember(dockItems, templates) {
                     dockItems.filter { it.isAvailable(templates) }.ifEmpty { DockEntry.Default }
                 }
@@ -610,7 +609,7 @@ fun AppShellScreen(
                                     onOpenTemplate = ::openTemplate,
                                     onSetTemplateActive = { template, on -> setTemplate(template) { it.copy(active = on) } },
                                     onSetTemplateAdded = { template, added -> setTemplate(template) { it.copy(added = added, active = if (added) true else it.active) } },
-                                    bottomClearance = ShellBottomClearance,
+                                    bottomClearance = pageBottom,
                                 )
                             }
                             return@AnimatedContent
@@ -701,7 +700,7 @@ fun AppShellScreen(
                                     onNewGroup = { groupEditorId = "" },
                                     onEditGroup = { group -> groupEditorId = group.id },
                                     actions = conversationActions,
-                                    bottomClearance = ShellBottomClearance,
+                                    bottomClearance = pageBottom,
                                     modifier = Modifier.fillMaxSize(),
                                     calls = CallsUi(
                                         records = remember(callsRevision) { CallLogStore(context).list() },
@@ -726,7 +725,7 @@ fun AppShellScreen(
                                 val chatViewModel: ChatViewModel = viewModel()
                                 IdeasScreen(
                                     modifier = Modifier.fillMaxSize(),
-                                    bottomClearance = ShellBottomClearance,
+                                    bottomClearance = pageBottom,
                                     onSendPrompt = { prompt ->
                                         // An idea is a request to one agent, not to a whole group.
                                         if (chatViewModel.participantsFor(chatViewModel.uiState.value.activeConversationId).isGroup &&
@@ -756,7 +755,7 @@ fun AppShellScreen(
                                     agents = agents,
                                     conversations = chatState.conversationSummaries,
                                     events = events,
-                                    bottomClearance = ShellBottomClearance,
+                                    bottomClearance = pageBottom,
                                     onOpen = ::openShortcut,
                                     onChange = { updated ->
                                         shortcuts = updated
@@ -772,7 +771,7 @@ fun AppShellScreen(
                                 AuthScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = authViewModel,
-                                    extraBottomSpacing = ShellBottomClearance,
+                                    extraBottomSpacing = pageBottom,
                                     onOpenSettings = { navigateToSection(AppSection.Settings) },
                                     onContextActionsChanged = setPageActions,
                                 )
@@ -783,7 +782,7 @@ fun AppShellScreen(
                                 NousPortalScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = portalViewModel,
-                                    extraBottomSpacing = ShellBottomClearance,
+                                    extraBottomSpacing = pageBottom,
                                     onContextActionsChanged = setPageActions,
                                 )
                             }
@@ -791,7 +790,7 @@ fun AppShellScreen(
                             AppSection.Device, AppSection.Terminal -> {
                                 com.mobilefork.hermesagent.ui.device.PhoneTerminalScreen(
                                     startOnTerminal = section == AppSection.Terminal,
-                                    extraBottomSpacing = ShellBottomClearance,
+                                    extraBottomSpacing = pageBottom,
                                     onContextActionsChanged = setPageActions,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -805,7 +804,7 @@ fun AppShellScreen(
                                     },
                                     onAskAgent = ::askAgent,
                                     modifier = Modifier.fillMaxSize(),
-                                    extraBottomSpacing = ShellBottomClearance,
+                                    extraBottomSpacing = pageBottom,
                                     showTitle = !shown.libraryChild,
                                 )
                             }
@@ -818,7 +817,7 @@ fun AppShellScreen(
                                 SettingsScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = settingsViewModel,
-                                    extraBottomSpacing = ShellBottomClearance,
+                                    extraBottomSpacing = pageBottom,
                                     onContextActionsChanged = setPageActions,
                                     onSettingsChanged = ::refreshShellSettings,
                                     onOpenOnboarding = { onboardingOpen = true },
@@ -833,13 +832,60 @@ fun AppShellScreen(
                         }
                     }
                 }
+                // Automations and the agent's own page lie over the pages and under the bar, which stays at hand.
+                CompositionLocalProvider(LocalShellBottomEdge provides overlayEdge) {
+                    ShellOverlay(agentPageId) { id ->
+                        val chatState by brainChat.uiState.collectAsState()
+                        val agentsViewModel: AgentsViewModel = viewModel()
+                        AgentPage(
+                            agentId = id,
+                            viewModel = agentsViewModel,
+                            working = chatState.isSending && remember(chatState.activeConversationId) {
+                                brainChat.participantsFor(chatState.activeConversationId).agent.id == id
+                            },
+                            tab = agentPageTab,
+                            onTabChange = { agentPageTab = it },
+                            onTakeBrowserControl = AgentBrowser::takeControl,
+                            onOpenModels = {
+                                agentPageId = null
+                                openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
+                            },
+                            onOpenAutomation = { automationTarget = it },
+                            onClose = { agentPageId = null },
+                        )
+                    }
+                    val askedAutomation by Automations.openRequests.collectAsState()
+                    LaunchedEffect(askedAutomation) {
+                        val (id, routine) = askedAutomation ?: return@LaunchedEffect
+                        automationTarget = if (routine) AutomationTarget.routine(id) else AutomationTarget.workflow(id)
+                        Automations.openRequests.value = null
+                    }
+                    ShellOverlay(Unit.takeIf { automationTarget != null }) {
+                        AutomationsPage(
+                            target = automationTarget ?: AutomationTarget.HOME,
+                            onTarget = { automationTarget = it },
+                            onClose = { automationTarget = null },
+                            onOpenConversation = { id ->
+                                automationTarget = null
+                                agentPageId = null
+                                brainChat.openConversation(id)
+                                navigateToSection(AppSection.Hermes)
+                            },
+                        )
+                    }
+                }
+                val overlayOpen = automationTarget != null || agentPageId != null
                 // A page dissolves just above the bar's buttons, so nothing shows between or under them.
-                ShellBarVeil(Modifier.align(Alignment.BottomCenter))
-                val selectedDock = destination.dockKey(barItems)?.let { DockEntry(it) }
+                ShellBarVeil(Modifier.align(Alignment.BottomCenter), edge = if (overlayOpen) overlayEdge else LocalShellBottomEdge.current)
+                val selectedDock = if (overlayOpen) null else destination.dockKey(barItems)?.let { DockEntry(it) }
                 ShellTabBar(
                     items = barItems,
                     selected = selectedDock,
-                    onSelect = ::openDockEntry,
+                    onSelect = { entry ->
+                        automationTarget = null
+                        agentPageId = null
+                        openDockEntry(entry)
+                    },
                     onEdit = { dockEditorOpen = true },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -860,45 +906,6 @@ fun AppShellScreen(
                             onCallLogged = { callsRevision++ },
                         )
                     }
-                }
-                ShellOverlay(agentPageId) { id ->
-                    val chatState by brainChat.uiState.collectAsState()
-                    val agentsViewModel: AgentsViewModel = viewModel()
-                    AgentPage(
-                        agentId = id,
-                        viewModel = agentsViewModel,
-                        working = chatState.isSending && remember(chatState.activeConversationId) {
-                            brainChat.participantsFor(chatState.activeConversationId).agent.id == id
-                        },
-                        tab = agentPageTab,
-                        onTabChange = { agentPageTab = it },
-                        onTakeBrowserControl = AgentBrowser::takeControl,
-                        onOpenModels = {
-                            agentPageId = null
-                            openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Models)
-                        },
-                        onOpenAutomation = { automationTarget = it },
-                        onClose = { agentPageId = null },
-                    )
-                }
-                val askedAutomation by Automations.openRequests.collectAsState()
-                LaunchedEffect(askedAutomation) {
-                    val (id, routine) = askedAutomation ?: return@LaunchedEffect
-                    automationTarget = if (routine) AutomationTarget.routine(id) else AutomationTarget.workflow(id)
-                    Automations.openRequests.value = null
-                }
-                ShellOverlay(Unit.takeIf { automationTarget != null }) {
-                    AutomationsPage(
-                        target = automationTarget ?: AutomationTarget.HOME,
-                        onTarget = { automationTarget = it },
-                        onClose = { automationTarget = null },
-                        onOpenConversation = { id ->
-                            automationTarget = null
-                            agentPageId = null
-                            brainChat.openConversation(id)
-                            navigateToSection(AppSection.Hermes)
-                        },
-                    )
                 }
                 val browserControl by remember { AgentBrowser.state.map { it.control }.distinctUntilChanged() }
                     .collectAsState(AgentBrowser.state.value.control)
@@ -926,6 +933,20 @@ fun AppShellScreen(
                         },
                     )
                 }
+                // Over every page, so that no question waits unseen; the side menu and the sheets still cover it.
+                if (!onboardingOpen) {
+                    LiveDockHost(
+                        state = dock,
+                        chat = brainChat,
+                        languageTag = shellSettings.languageTag,
+                        chatOnScreen = currentSection == AppSection.Hermes && brainPageName == null && !overlayOpen && !teachBrowserOpen,
+                        automationOnScreen = automationTarget,
+                        quiet = callingAgentId != null || agentPageId != null || teachBrowserOpen || browserControl == BrowserControl.Person,
+                        mayAsk = !(agentPageId != null && agentPageTab == AgentPageTab.Approvals && automationTarget == null),
+                        covered = drawerState.targetValue == DrawerValue.Open,
+                        onOpen = ::openIslandTarget,
+                    )
+                }
                 ShellOverlay(Unit.takeIf { onboardingOpen }) {
                     OnboardingScreen(
                         settingsViewModel = viewModel(),
@@ -938,29 +959,8 @@ fun AppShellScreen(
                 }
             }
             }
-
-            if (islandOn && !onboardingOpen) {
-                CameraIslandHost(
-                    state = island,
-                    chat = brainChat,
-                    languageTag = shellSettings.languageTag,
-                    chatOnScreen = currentSection == AppSection.Hermes && brainPageName == null && agentPageId == null &&
-                        automationTarget == null && !teachBrowserOpen,
-                    automationOnScreen = automationTarget,
-                    agentOnScreen = callingAgentId != null || agentPageId != null,
-                    mayAsk = !approvalsOpen,
-                    onOpen = ::openIslandTarget,
-                    onChangesInFull = { change -> changesInFull = change(changesInFull) },
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
             }
             }
-
-            // The agent's changes wait on the island; in full, or without it, on the large card for Accept, Edit or Reject.
-            com.mobilefork.hermesagent.approval.ChangeApprovalHost(
-                hidden = approvalsOpen,
-                onlyThese = changesInFull.takeIf { islandOn && !onboardingOpen },
-            )
 
             if (dockEditorOpen) {
                 val dockProjects by brainData.workspaces.collectAsState()

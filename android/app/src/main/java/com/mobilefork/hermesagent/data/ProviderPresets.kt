@@ -325,6 +325,12 @@ object ProviderPresets {
             ),
         ),
         ProviderPreset(
+            id = "free",
+            label = "Free models",
+            baseUrl = "",
+            modelHint = "auto",
+        ),
+        ProviderPreset(
             id = "custom",
             label = "Custom OpenAI-compatible",
             baseUrl = "",
@@ -332,7 +338,8 @@ object ProviderPresets {
         ),
     )
 
-    val androidSettingsDefaults = defaults
+    /** The free models have a card of their own there, with no address or key to fill in. */
+    val androidSettingsDefaults = defaults.filter { it.id != "free" }
 
     fun find(id: String): ProviderPreset? = defaults.firstOrNull { it.id == id }
 

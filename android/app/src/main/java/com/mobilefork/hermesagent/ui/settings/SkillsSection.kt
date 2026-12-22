@@ -2,56 +2,56 @@ package com.mobilefork.hermesagent.ui.settings
 
 import android.app.Application
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.theme.IconButton
-import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import com.mobilefork.hermesagent.ui.theme.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.HermesSkill
 import com.mobilefork.hermesagent.data.SkillsBridge
 import com.mobilefork.hermesagent.data.SkillsSnapshot
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Switch
+import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -196,7 +196,6 @@ fun SkillsSection(
                         modifier = Modifier.size(20.dp),
                     )
                 },
-                shape = RoundedCornerShape(50),
             )
         }
         if (uiState.note.isNotBlank()) {

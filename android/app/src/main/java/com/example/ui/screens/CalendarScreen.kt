@@ -1,20 +1,5 @@
 package com.example.ui.screens
 
-import com.example.data.model.CalendarEventItem
-import com.example.utils.LocalAppStrings
-import com.example.ui.theme.BackgroundDeep
-import com.example.ui.theme.BackgroundSurface
-import com.example.ui.theme.HermesTextSize
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceCardHigh
-import com.example.ui.theme.SurfaceModal
-import com.example.ui.theme.SurfaceInput
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.hermesPageBackground
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
@@ -29,14 +14,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,8 +45,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -79,30 +65,21 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,6 +93,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -123,18 +101,42 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.ui.components.dock.dockBottomGradientFade
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import com.example.data.model.CalendarEventItem
+import com.example.ui.components.dock.dockBottomGradientFade
+import com.example.ui.theme.BackgroundDeep
+import com.example.ui.theme.BackgroundSurface
+import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.HermesTextSize
+import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SurfaceCardHigh
+import com.example.ui.theme.SurfaceInput
+import com.example.ui.theme.SurfaceModal
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.hermesPageBackground
+import com.example.utils.LocalAppStrings
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.FilterChip
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.TextButton
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -479,15 +481,6 @@ fun CalendarScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 8.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedContainerColor = SurfaceCard,
-                        unfocusedContainerColor = SurfaceCard
-                    ),
-                    shape = RoundedCornerShape(12.dp),
                     singleLine = true
                 )
             }
@@ -601,7 +594,7 @@ fun CalendarScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 102.dp)
+                .padding(end = ShellPageMargin, bottom = shellBottomClearance() + 12.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .clickable {
                     defaultHourForNewEvent = 10
@@ -1192,15 +1185,6 @@ private fun LocationSelectionDialog(
                         }
                     },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceInput,
-                        unfocusedContainerColor = SurfaceInput,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1876,7 +1860,7 @@ fun AgendaViewSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 120.dp),
+            contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             itemsIndexed(filteredEvents, key = { index, item -> "${item.id}_$index" }) { index, item ->
@@ -2062,7 +2046,6 @@ fun CreateEventDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceCard,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(imageVector = Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -2101,14 +2084,6 @@ fun CreateEventDialog(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("${strings.eventTitle} *", color = TextMuted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -2120,14 +2095,7 @@ fun CreateEventDialog(
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            label = { Text(cat, fontSize = HermesTextSize.caption) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.White,
-                                containerColor = SurfaceCardHigh,
-                                labelColor = TextSecondary
-                            )
-                        )
+                            label = { Text(cat, fontSize = HermesTextSize.caption) },)
                     }
                 }
 
@@ -2164,14 +2132,6 @@ fun CreateEventDialog(
                     value = location,
                     onValueChange = { location = it },
                     label = { Text(strings.locationOrMeeting, color = TextMuted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -2180,14 +2140,6 @@ fun CreateEventDialog(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(strings.additionalNotes, color = TextMuted) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    ),
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 2
                 )

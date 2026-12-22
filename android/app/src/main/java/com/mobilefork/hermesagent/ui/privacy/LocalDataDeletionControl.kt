@@ -1,17 +1,17 @@
 package com.mobilefork.hermesagent.ui.privacy
 
 import android.app.ActivityManager
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.ui.i18n.*
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.TextButton
 
 @Composable
 fun LocalDataDeletionControl(strings: HermesStrings) {
@@ -46,7 +46,6 @@ fun LocalDataDeletionControl(strings: HermesStrings) {
         if (denied) Text(LocalPrivacyText.deletionDenied(strings.language))
     }
     if (confirm) AlertDialog(
-        containerColor = opaquePrivacyDialogColor(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.testTag("DeleteLocalDataConfirmation"),
         onDismissRequest = { confirm = false },
         title = { Text(LocalPrivacyText.delete(strings.language)) },

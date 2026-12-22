@@ -1567,11 +1567,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     if (!com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) settingsSaveGeneration.performLongIfCurrent(generation) {
                         HermesRuntimeManager.ensurePythonStarted(app)
                         PythonRuntimeWriteAuthority.writeIfCurrent(generation) {
+                            val target = com.mobilefork.hermesagent.freemodels.FreeModelsRouter.runtimeTarget(app, effectiveProvider, effectiveModel, effectiveBaseUrl)
                             Python.getInstance().getModule("hermes_android.config_bridge").callAttr(
                                 "write_runtime_config",
-                                effectiveProvider,
-                                effectiveModel,
-                                effectiveBaseUrl,
+                                target.provider,
+                                target.model,
+                                target.baseUrl,
                             )
                         }
                     }

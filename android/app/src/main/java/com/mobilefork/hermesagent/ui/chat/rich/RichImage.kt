@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -287,7 +289,8 @@ internal fun RichImageViewer(image: RichImage, onDismiss: () -> Unit) {
                 if (image.alt.isNotBlank()) {
                     Text(image.alt, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 3)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // A file of the person's own has no page to open.
+                if (image.url.startsWith("http")) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         imageSourceLabel(image.url),
                         style = MaterialTheme.typography.labelMedium,
@@ -335,19 +338,11 @@ private fun Modifier.pointerInputZoom(onTransform: (Offset, Float) -> Unit, onDo
             },
         )
 
-/** A Markdown table from the reply, in the same card as a drawn chart's table. */
+/** A Markdown table from the reply, straight on the page: its cells start where the words around it do. */
 @Composable
 internal fun RichTableCard(table: RichSegment.Table, modifier: Modifier = Modifier) {
-    val glass = LocalHermesGlassTokens.current
     val spec = remember(table) { ChartSpec(kind = ChartKind.Table, columns = table.columns, rows = table.rows) }
-    Surface(
-        modifier = modifier.fillMaxWidth().testTag("HermesRichTable"),
-        color = glass.bubbleAgent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(24.dp),
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
-            RichChart(spec)
-        }
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(modifier.fillMaxWidth().testTag("HermesRichTable")) { RichChart(spec) }
     }
 }

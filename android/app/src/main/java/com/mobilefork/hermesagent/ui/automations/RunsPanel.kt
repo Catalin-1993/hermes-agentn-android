@@ -144,7 +144,7 @@ private fun StepBlock(run: RunRecord, node: FlowNode, step: StepState) {
     ) {
         Column {
             Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                KindTile(node.icon(), kindTone(node.kind), 28.dp)
+                KindTile(node.icon(), 28.dp)
                 Text(words.label(node), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (node.kind == NodeKind.Condition && step.data != null) Text(if (step.data["branch"] == "yes") words.yes else words.no, style = MaterialTheme.typography.labelMedium, color = LocalHermesGlassTokens.current.mutedText)
                 StatusPill(words.stepStatus(step.status.name), step.status.name)

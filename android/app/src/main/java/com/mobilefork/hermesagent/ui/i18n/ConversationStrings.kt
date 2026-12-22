@@ -28,6 +28,12 @@ data class ConversationStrings(
     val sourceGoals: String = "Goals",
     val sourceFile: String = "File",
     val sourceSearch: String = "Web search",
+    val search: String = "Search conversations",
+    val searchNothing: String = "No conversation matches your search.",
+    val sort: String = "Sort",
+    val sortByName: String = "A to Z",
+    val libraryPagesShow: String = "Show the latest pages",
+    val libraryPagesHide: String = "Hide the latest pages",
 )
 
 private val english = ConversationStrings()
@@ -57,6 +63,12 @@ private val romanian = ConversationStrings(
     sourceGoals = "Obiective",
     sourceFile = "Fișier",
     sourceSearch = "Căutare web",
+    search = "Caută în conversații",
+    searchNothing = "Nicio conversație nu se potrivește.",
+    sort = "Sortează",
+    sortByName = "De la A la Z",
+    libraryPagesShow = "Arată ultimele pagini",
+    libraryPagesHide = "Ascunde ultimele pagini",
 )
 
 private val german = ConversationStrings(
@@ -84,6 +96,12 @@ private val german = ConversationStrings(
     sourceGoals = "Ziele",
     sourceFile = "Datei",
     sourceSearch = "Websuche",
+    search = "Unterhaltungen durchsuchen",
+    searchNothing = "Keine Unterhaltung passt zu deiner Suche.",
+    sort = "Sortieren",
+    sortByName = "A bis Z",
+    libraryPagesShow = "Neueste Seiten zeigen",
+    libraryPagesHide = "Neueste Seiten ausblenden",
 )
 
 fun conversationStringsFor(languageTag: String?): ConversationStrings = when (normalizeUiLanguageTag(languageTag)) {

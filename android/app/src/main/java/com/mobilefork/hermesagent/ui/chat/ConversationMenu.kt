@@ -4,14 +4,13 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,8 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.theme.chosenInk
 
 /** What can be done with a conversation from a list of them. A null action is not offered there. */
 class ConversationActions(
@@ -38,24 +40,32 @@ class ConversationActions(
     val onShare: ((id: String) -> Unit)? = null,
 )
 
-/** One row of a menu: an icon, then its words. */
+/** One row of a menu: an icon, then its words, and a tick when it is one of several and the one in use. */
 @Composable
 internal fun MenuRow(
     text: String,
     @DrawableRes iconRes: Int,
     testTag: String,
     destructive: Boolean = false,
+    chosen: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     DropdownMenuItem(
         text = { Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1) },
         leadingIcon = { Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (chosen) ({ Icon(painterResource(R.drawable.ic_ui_check), contentDescription = null, tint = chosenInk(), modifier = Modifier.size(18.dp)) }) else null,
+        enabled = enabled,
         colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color),
         onClick = onClick,
         modifier = Modifier.testTag(testTag),
     )
 }
+
+/** Parts of a menu that do different things stand apart. */
+@Composable
+internal fun MenuDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 0.6.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
 
 /** The menu of one conversation, with the two questions it may ask: a new name, and whether to delete. */
 @Composable
@@ -91,7 +101,7 @@ internal fun ConversationMenu(
         actions.onShare?.let { share ->
             MenuRow(words.share, R.drawable.ic_agent_share, "ConversationShare", onClick = choose { share(id) })
         }
-        HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+        MenuDivider()
         MenuRow(shell.delete, R.drawable.ic_action_trash, "ConversationDelete", destructive = true, onClick = choose { deleting = true })
     }
     if (renaming) AlertDialog(

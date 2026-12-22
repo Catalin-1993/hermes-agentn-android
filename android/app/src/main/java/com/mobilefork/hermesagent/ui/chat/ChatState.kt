@@ -1,6 +1,10 @@
 package com.mobilefork.hermesagent.ui.chat
 
 import com.mobilefork.hermesagent.data.AgentProfile
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 enum class AgentEventType(val persistedRole: String) {
     Thought("thought"),
@@ -57,6 +61,19 @@ data class ChatConversationSummary(
     val needsUser: Boolean = false,
     val pinned: Boolean = false,
 )
+
+/** When a conversation was last written in: the hour for today, the day for the ones before. */
+internal fun conversationMoment(at: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val then = Instant.ofEpochMilli(at).atZone(zone)
+    val today = Instant.ofEpochMilli(now).atZone(zone)
+    val pattern = when {
+        then.toLocalDate() == today.toLocalDate() -> "HH:mm"
+        then.year == today.year -> "MMM d"
+        else -> "MMM d, yyyy"
+    }
+    return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(then)
+}
 
 /** Who a conversation is with, as its header and bubbles show it. */
 data class ChatConversationParticipants(

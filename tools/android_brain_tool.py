@@ -67,7 +67,8 @@ registry.register(
             "create (title, content in Markdown, optional tags and favorite), "
             "update (id or title, then any of title, content, tags, favorite), delete (id or title). "
             "Notes the person sees on screen are these. List first to find an item's id before changing it. "
-            "Deleting a note also removes the pages inside it, so confirm with the person before deleting. "
+            "Deleting a note also removes the pages inside it. The app asks the person on a card before any change, "
+            "so call this right away and do not ask them in the chat as well. "
             "status checks that the app answers. If any call returns an error, tell the person that exact error."
         ),
         "parameters": {

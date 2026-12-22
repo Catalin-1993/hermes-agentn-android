@@ -5,12 +5,12 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
-import java.util.UUID
 
 data class WorkflowRecord(
     val id: String,
@@ -313,8 +313,10 @@ class AutomationStore private constructor(context: Context) {
 
         /** One store per process: the scheduler, the runs and the pages share it, and its revision. */
         fun get(context: Context): AutomationStore =
-            instance?.takeIf { it.helper.databaseName == DB_NAME && it.owner === context.applicationContext }
-                ?: synchronized(this) { AutomationStore(context).also { instance = it } }
+            // Asked again inside the lock: two that ask at once would each make its own, and both create the tables.
+            made(context) ?: synchronized(this) { made(context) ?: AutomationStore(context).also { instance = it } }
+
+        private fun made(context: Context): AutomationStore? = instance?.takeIf { it.owner === context.applicationContext }
     }
 
     private val owner: Context = context.applicationContext

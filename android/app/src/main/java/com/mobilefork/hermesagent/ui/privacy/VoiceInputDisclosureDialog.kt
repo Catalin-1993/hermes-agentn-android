@@ -1,18 +1,17 @@
 package com.mobilefork.hermesagent.ui.privacy
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.mobilefork.hermesagent.ui.i18n.*
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.TextButton
 
 @Composable
 fun VoiceInputDisclosureDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
     val strings = LocalHermesStrings.current
     AlertDialog(
-        containerColor = opaquePrivacyDialogColor(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh),
         modifier = Modifier.testTag("VoiceInputDisclosure"),
         onDismissRequest = onDecline,
         title = { Text(VoicePrivacyText.title(strings.language)) },

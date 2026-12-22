@@ -66,10 +66,19 @@ class ModelFirstSettingsUiTest {
         ViewModelProvider(fixtureOwner, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                require(modelClass == LocalModelDownloadsViewModel::class.java)
-                return localModels as T
+                return when (modelClass) {
+                    LocalModelDownloadsViewModel::class.java -> localModels
+                    // The free models lead the first tab.
+                    FreeModelsViewModel::class.java -> FreeModelsViewModel(application)
+                    com.mobilefork.hermesagent.ui.auth.AuthViewModel::class.java -> com.mobilefork.hermesagent.ui.auth.AuthViewModel(application)
+                    else -> error("Unexpected $modelClass")
+                } as T
             }
-        })[LocalModelDownloadsViewModel::class.java]
+        }).run {
+            get(LocalModelDownloadsViewModel::class.java)
+            get(FreeModelsViewModel::class.java)
+            get(com.mobilefork.hermesagent.ui.auth.AuthViewModel::class.java)
+        }
         compose.setContent {
             CompositionLocalProvider(LocalViewModelStoreOwner provides fixtureOwner) {
                 MaterialTheme { SettingsScreen(viewModel = vm, initialPage = SettingsPage.Models) }

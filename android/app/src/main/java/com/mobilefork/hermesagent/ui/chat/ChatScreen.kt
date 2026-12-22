@@ -1,30 +1,22 @@
 package com.mobilefork.hermesagent.ui.chat
 
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.positionInRoot
-import com.mobilefork.hermesagent.ui.theme.HermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.canvasVeil
-import com.mobilefork.hermesagent.ui.chat.rich.RichBlockCard
-import com.mobilefork.hermesagent.ui.chat.rich.RichImageGroup
-import com.mobilefork.hermesagent.ui.chat.rich.RichTableCard
-import com.mobilefork.hermesagent.ui.chat.rich.RichSegment
-import com.mobilefork.hermesagent.ui.chat.rich.parseRichSegments
-import com.mobilefork.hermesagent.ui.chat.rich.speakableReplyText
-import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
-import kotlin.math.pow
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -35,78 +27,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.semantics.Role
-import kotlin.math.ceil
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
-import com.mobilefork.hermesagent.ui.theme.hermesGlass
-import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
-import com.mobilefork.hermesagent.ui.theme.hermesPressScale
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.text.style.TextAlign
-import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
-import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
-import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.i18n.greetingFor
-import com.mobilefork.hermesagent.ui.chat.LibraryPick
-import com.mobilefork.hermesagent.data.AgentProfile
-import com.mobilefork.hermesagent.data.AgentStore
-import androidx.compose.foundation.horizontalScroll
-import com.mobilefork.hermesagent.ui.agents.AgentAvatar
-import com.mobilefork.hermesagent.ui.agents.AgentPresence
-import com.mobilefork.hermesagent.ui.agents.AgentTask
-import com.mobilefork.hermesagent.ui.agents.AnimatedAgentAvatar
-import com.mobilefork.hermesagent.ui.agents.presenceOf
-import com.mobilefork.hermesagent.ui.agents.GroupAvatar
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
-import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-
-import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.SystemClock
-import android.text.format.DateFormat
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -115,36 +50,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import com.mobilefork.hermesagent.ui.theme.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import com.mobilefork.hermesagent.ui.theme.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -152,55 +78,105 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.api.assistantDisplayText
+import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.data.AgentStore
+import com.mobilefork.hermesagent.ui.agents.AgentAvatar
+import com.mobilefork.hermesagent.ui.agents.AgentPresence
+import com.mobilefork.hermesagent.ui.agents.AgentTask
+import com.mobilefork.hermesagent.ui.agents.AnimatedAgentAvatar
+import com.mobilefork.hermesagent.ui.agents.GroupAvatar
+import com.mobilefork.hermesagent.ui.agents.presenceOf
 import com.mobilefork.hermesagent.ui.auth.AuthViewModel
+import com.mobilefork.hermesagent.ui.chat.LibraryPick
+import com.mobilefork.hermesagent.ui.chat.rich.RichBlockCard
+import com.mobilefork.hermesagent.ui.chat.rich.RichImageGroup
+import com.mobilefork.hermesagent.ui.chat.rich.RichSegment
+import com.mobilefork.hermesagent.ui.chat.rich.RichTableCard
+import com.mobilefork.hermesagent.ui.chat.rich.parseRichSegments
+import com.mobilefork.hermesagent.ui.chat.rich.speakableReplyText
+import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.i18n.greetingFor
 import com.mobilefork.hermesagent.ui.i18n.playEditionSummary
 import com.mobilefork.hermesagent.ui.privacy.AiContentReportDialog
 import com.mobilefork.hermesagent.ui.shell.AppSection
 import com.mobilefork.hermesagent.ui.shell.ShellActionItem
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboard
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.HermesEasing
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.canvasVeil
+import com.mobilefork.hermesagent.ui.theme.chosenInk
+import com.mobilefork.hermesagent.ui.theme.hermesGlass
+import com.mobilefork.hermesagent.ui.theme.hermesPressScale
 import java.io.File
+import kotlin.math.pow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 internal const val CHAT_BOTTOM_ANCHOR_KEY = "HermesChatBottomAnchor"
 private const val CHAT_FOLLOW_RATE = 0.22f
@@ -358,6 +334,8 @@ fun ChatScreen(
     }
     var ttsController by remember(context) { mutableStateOf<HermesTtsController?>(null) }
     var composerActionMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var quickMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var contextPage by rememberSaveable { mutableStateOf(ContextPage.Home) }
     var voiceDisclosureOpen by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
@@ -664,7 +642,8 @@ fun ChatScreen(
             ),
             ShellActionItem(
                 label = shell.clearConversation,
-                iconRes = R.drawable.ic_action_close,
+                iconRes = R.drawable.ic_action_trash,
+                destructive = true,
                 onClick = viewModel::clearCurrentConversation,
             ),
             ))
@@ -710,6 +689,18 @@ fun ChatScreen(
             .filterNotNull()
             .distinctUntilChanged()
             .collect { anchorTailPx = it }
+    }
+    LaunchedEffect(listState) {
+        // What stands under the transcript grows and shrinks: the message box, the live bar, the keyboard. A
+        // transcript that was at its last line stays there, instead of going under them.
+        var room = 0
+        snapshotFlow { listState.layoutInfo }.collect { info ->
+            val grew = info.afterContentPadding - room
+            room = info.afterContentPadding
+            if (grew <= 0) return@collect
+            val hidden = chatReplyOverflowPx(info)
+            if (hidden > 0.5f && hidden <= grew + 1f) listState.dispatchRawDelta(hidden)
+        }
     }
     val followStep = rememberUpdatedState(followReply)
     LaunchedEffect(uiState.isSending, anchorMessageId) {
@@ -948,6 +939,7 @@ fun ChatScreen(
                                                     stepsSheetReplyId = reply.id
                                                 }
                                             },
+                                            latest = !uiState.isSending && index == visibleMessages.lastIndex && message.role != "user" && message.content.isNotBlank(),
                                         )
                                     }
                                 }
@@ -960,9 +952,14 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        if (showScrollToBottom) {
+                        AnimatedVisibility(
+                            visible = showScrollToBottom,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = bottomContentPadding),
+                            enter = fadeIn(tween(160)) + scaleIn(tween(240, easing = HermesEasing), initialScale = 0.6f),
+                            exit = fadeOut(tween(140)) + scaleOut(tween(180, easing = HermesEasing), targetScale = 0.6f),
+                        ) {
                             ShellRoundButton(
-                                iconRes = R.drawable.ic_ui_send,
+                                iconRes = R.drawable.ic_ui_arrow_down,
                                 contentDescription = shell.scrollToBottom,
                                 onClick = {
                                     dismissKeyboard()
@@ -971,11 +968,7 @@ fun ChatScreen(
                                         listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                                     }
                                 },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 4.dp, bottom = bottomContentPadding)
-                                    .rotate(180f),
-                                size = 38.dp,
+                                size = 40.dp,
                                 testTag = "HermesChatScrollToBottom",
                             )
                         }
@@ -1062,8 +1055,22 @@ fun ChatScreen(
                         }
                     },
                     onInputChange = viewModel::updateInput,
-                    contextOpen = composerActionMenuOpen,
-                    onOpenContext = { composerActionMenuOpen = true },
+                    contextOpen = quickMenuOpen || composerActionMenuOpen,
+                    onOpenContext = { quickMenuOpen = true },
+                    contextMenu = {
+                        ChatQuickMenu(
+                            expanded = quickMenuOpen,
+                            isGroup = participants.isGroup,
+                            onDismiss = { quickMenuOpen = false },
+                            onCamera = ::startCamera,
+                            onPhotos = { imageLauncher.launch(arrayOf("image/*")) },
+                            onFiles = { fileLauncher.launch(arrayOf("*/*")) },
+                            onOpenSheet = { page ->
+                                contextPage = page
+                                composerActionMenuOpen = true
+                            },
+                        )
+                    },
                     onRemoveAttachment = viewModel::removeAttachment,
                     onMic = ::startVoiceInput,
                     voice = voiceBar,
@@ -1157,6 +1164,7 @@ fun ChatScreen(
                     composerActionMenuOpen = false
                 },
             ),
+            startPage = contextPage,
         )
     }
 }
@@ -1190,15 +1198,13 @@ private fun ChatTopBar(
     )
     val speakingLive = liveState?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking
     val onPicture = if (speakingLive) live::interrupt else onOpenProfile
-    // One picture at a time: while the island around the camera has something to say, the agent is there.
-    val islandOn by com.mobilefork.hermesagent.island.Island.enabled.collectAsState()
-    val islandCards by com.mobilefork.hermesagent.island.Island.cards.collectAsState()
-    val onIsland = onOpenMenu != null && islandOn && islandCards.isNotEmpty() && liveState == null
     DisposableEffect(liveState != null) {
         com.mobilefork.hermesagent.island.Island.talkingLive.value = liveState != null
         onDispose { com.mobilefork.hermesagent.island.Island.talkingLive.value = false }
     }
     val pictureSize = if (compact) 36.dp else if (participants.isGroup) 44.dp else 56.dp
+    // The buttons beside the picture stand level with its middle, and stay there while it grows.
+    val buttonDrop = ((pictureSize - 44.dp) / 2).coerceAtLeast(0.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1220,7 +1226,7 @@ private fun ChatTopBar(
                 iconRes = R.drawable.ic_ui_menu,
                 contentDescription = shell.extra.openMenu,
                 onClick = onOpenMenu,
-                modifier = Modifier.align(Alignment.TopStart),
+                modifier = Modifier.align(Alignment.TopStart).padding(top = buttonDrop),
                 testTag = "HermesChatMenuButton",
             )
         }
@@ -1229,7 +1235,7 @@ private fun ChatTopBar(
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(16.dp))
                 .then(
-                    if (onPicture != null && (!onIsland || participants.isGroup)) {
+                    if (onPicture != null) {
                         Modifier
                             .clickable(
                                 onClickLabel = if (speakingLive) LocalCallStrings.current.liveInterrupt else shell.agentProfile,
@@ -1246,9 +1252,7 @@ private fun ChatTopBar(
         ) {
             if (participants.isGroup) {
                 if (!compact) {
-                    PictureUnlessOnIsland(onIsland, pictureSize) {
-                        GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = pictureSize * growth)
-                    }
+                    GroupAvatar(members = participants.members, avatarPath = participants.groupAvatarPath, size = pictureSize * growth)
                 }
                 Text(
                     text = participants.groupName,
@@ -1261,9 +1265,7 @@ private fun ChatTopBar(
                 )
             } else {
                 // One agent: only its living picture, no name line, so the page below starts higher.
-                val waiting by com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending.collectAsState()
-                PictureUnlessOnIsland(onIsland, pictureSize) {
-                    Box {
+                Box {
                     AnimatedAgentAvatar(
                         agent = agent,
                         presence = presence,
@@ -1285,19 +1287,6 @@ private fun ChatTopBar(
                         size = if (liveState != null) 28.dp else 20.dp,
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
-                    // A change put off waits on the agent's page; the dot says there is one.
-                    if (waiting.isNotEmpty()) {
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .size(12.dp)
-                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50))
-                                .padding(2.dp)
-                                .background(MaterialTheme.colorScheme.error, RoundedCornerShape(50))
-                                .testTag("HermesChatApprovalDot"),
-                        )
-                    }
-                    }
                 }
             }
             if (participants.isGroup && !compact) {
@@ -1314,28 +1303,10 @@ private fun ChatTopBar(
                 iconRes = R.drawable.ic_ui_more_horiz,
                 contentDescription = shell.more,
                 onClick = onOpenActions,
-                modifier = Modifier.align(Alignment.TopEnd),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = buttonDrop),
                 testTag = "HermesChatPageActions",
             )
         }
-    }
-}
-
-/**
- * The chat's picture, which goes up into the island while that shows the agent, and comes back down after.
- * Its place stays, so nothing around it moves.
- */
-@Composable
-private fun PictureUnlessOnIsland(onIsland: Boolean, size: androidx.compose.ui.unit.Dp, picture: @Composable () -> Unit) {
-    Box(Modifier.defaultMinSize(minWidth = size, minHeight = size), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(
-            visible = !onIsland,
-            enter = slideInVertically(spring(0.74f, Spring.StiffnessMediumLow)) { -it } +
-                scaleIn(spring(0.74f, Spring.StiffnessMediumLow), initialScale = 0.5f) + fadeIn(tween(200, delayMillis = 60)),
-            exit = slideOutVertically(tween(240, easing = com.mobilefork.hermesagent.ui.theme.HermesEasing)) { -it } +
-                scaleOut(tween(240, easing = com.mobilefork.hermesagent.ui.theme.HermesEasing), targetScale = 0.5f) + fadeOut(tween(160)),
-            label = "chatPicture",
-        ) { picture() }
     }
 }
 
@@ -1358,77 +1329,6 @@ private fun TaskBadge(kind: WorkStepKind?, size: androidx.compose.ui.unit.Dp, mo
             }
         }
     }
-}
-
-@Composable
-private fun StatusBanner(text: String, isError: Boolean = false) {
-    val context = LocalContext.current
-    val strings = LocalHermesStrings.current
-    val displayText = if (isError) text else strings.chatStatusText(text)
-    val endpointStatus = isEndpointStatusText(displayText)
-    val indicatorColor = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        border = BorderStroke(1.dp, LocalHermesGlassTokens.current.border),
-        color = if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            if (endpointStatus) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 3.dp)
-                        .size(8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(indicatorColor),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                if (endpointStatus) {
-                    Text(
-                        text = strings.endpointStatusIndicatorLabel(),
-                        color = indicatorColor,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                SelectionContainer {
-                Text(
-                    text = displayText,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                }
-                if (isError) {
-                    TextButton(onClick = { copyTextToClipboard(context, strings.messageClipboardLabel(), displayText) },
-                        modifier = Modifier.testTag("CopyRuntimeError")) {
-                        Text(strings.copyMessageLabel())
-                    }
-                }
-                if (endpointStatus && isError) {
-                    Text(
-                        text = strings.endpointStatusTroubleshootingHint(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun isEndpointStatusText(text: String): Boolean {
-    val lower = text.lowercase()
-    return listOf("endpoint", "stream", "sse", "http", "non-stream", "[done]", "base url", "model name").any { token ->
-        lower.contains(token)
-    } || (lower.contains("hermes is") && lower.contains(" via "))
 }
 
 /**
@@ -1455,7 +1355,7 @@ private fun EmptyChatHint(
     val muted = LocalHermesGlassTokens.current.mutedText
     Column(
         modifier = modifier
-            .padding(horizontal = 6.dp)
+            .padding(horizontal = 4.dp)
             .testTag("HermesEmptyChat"),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Top),
@@ -1532,6 +1432,10 @@ private fun ChatTimeSeparator(epochMs: Long) {
     )
 }
 
+/**
+ * One message. The person's words stand in a bubble at the end of the line, with what came along above them. A
+ * reply stands straight on the page, as wide as the page, so a table, a picture or a card in it is the only frame there.
+ */
 @Composable
 private fun ChatBubble(
     message: ChatUiMessage,
@@ -1541,6 +1445,8 @@ private fun ChatBubble(
     actions: MessageActions,
     /** The steps that led to this reply, for its work line; null when there were none. */
     workTrail: WorkTrail? = null,
+    /** The newest reply, and it is finished: what is done most with one stands under it. */
+    latest: Boolean = false,
 ) {
     val isUser = message.role == "user"
     // A reply that was empty when it first showed is being written now, so its words come in one after
@@ -1556,115 +1462,94 @@ private fun ChatBubble(
     var actionsOpen by rememberSaveable(message.id) { mutableStateOf(false) }
     // The menu opens where the person touched, not at the top or bottom of a long reply.
     var anchorInWindow by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    var bubbleInWindow by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var touchInWindow by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var anchorHeightPx by remember { mutableStateOf(0) }
     val menuDensity = LocalDensity.current
+    fun openActions(at: androidx.compose.ui.geometry.Offset) {
+        touchInWindow = at
+        actionsOpen = true
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val avatarGutter = if (groupSender != null) 38.dp else 0.dp
-        val bubbleMaxWidth = when {
+        val widest = when {
             maxWidth >= 760.dp -> 640.dp
-            isUser -> maxWidth * 0.84f - avatarGutter
-            // The agent's replies reach as far right as they start on the left.
-            else -> maxWidth - avatarGutter
+            isUser -> maxWidth * 0.84f
+            else -> maxWidth
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         ) {
-            if (groupSender != null) {
-                AgentAvatar(
-                    agent = groupSender,
-                    size = 30.dp,
-                    modifier = Modifier.padding(end = 8.dp, top = 2.dp),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (groupSender != null) {
-                Text(
-                    text = groupSender.name,
-                    modifier = Modifier.padding(start = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = glass.mutedText,
-                )
-            }
+            if (groupSender != null) AgentAvatar(agent = groupSender, size = 30.dp, modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 2.dp))
             Box(
-                modifier = Modifier.onGloballyPositioned {
+                modifier = Modifier.widthIn(max = widest).onGloballyPositioned {
                     anchorInWindow = it.positionInWindow()
                     anchorHeightPx = it.size.height
                 },
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (workTrail != null && message.content.isNotBlank()) {
-                    // Once the reply has words, the work that led to it sits above them as one quiet line.
-                    WorkTrailLine(trail = workTrail, modifier = Modifier.padding(start = 12.dp))
-                }
-                segments.forEachIndexed { index, segment ->
-                    when (segment) {
-                        is RichSegment.Block -> RichBlockCard(
-                            block = segment,
-                            onSendPrompt = onSendPrompt,
-                            onOpenActions = { actionsOpen = true },
-                            modifier = Modifier.widthIn(max = bubbleMaxWidth),
-                        )
-                        is RichSegment.Images -> RichImageGroup(
-                            images = segment.images,
-                            modifier = Modifier.widthIn(max = bubbleMaxWidth),
-                        )
-                        is RichSegment.Table -> RichTableCard(
-                            table = segment,
-                            modifier = Modifier.widthIn(max = bubbleMaxWidth),
-                        )
-                        is RichSegment.Text -> Surface(
-                            modifier = Modifier
-                                .widthIn(max = bubbleMaxWidth)
-                                .then(if (isUser) Modifier else Modifier.animateContentSize(tween(durationMillis = 140)))
-                                .clip(RoundedCornerShape(24.dp))
-                                .onGloballyPositioned { bubbleInWindow = it.positionInWindow() }
-                                // A tap opens the actions; a long press stays text selection.
-                                .pointerInput(Unit) {
-                                    detectTapGestures(onTap = { local ->
-                                        touchInWindow = bubbleInWindow + local
-                                        actionsOpen = true
-                                    })
-                                }
-                                .semantics { onClick(label = shell.messageActions) { actionsOpen = true; true } }
-                                .testTag("HermesMessageActionsButton"),
-                            color = if (isUser) glass.bubbleUser else glass.bubbleAgent,
-                            contentColor = contentColor,
-                            shape = RoundedCornerShape(24.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (segment.text.isBlank() && !isUser) {
-                                    // The reply has not started: three dots wave, as when someone is typing,
-                                    // followed by the step the agent is on.
-                                    if (workTrail != null) {
-                                        WorkTrailLine(trail = workTrail)
-                                    } else {
-                                        TypingDots(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp))
+                Column(
+                    modifier = if (isUser) Modifier else Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(if (isUser) 6.dp else 12.dp),
+                ) {
+                    if (groupSender != null) Text(groupSender.name, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge, color = contentColor)
+                    if (workTrail != null && message.content.isNotBlank()) {
+                        // Once the reply has words, the work that led to it sits above them as one quiet line.
+                        WorkTrailLine(trail = workTrail)
+                    }
+                    if (isUser) AttachmentPreviewColumn(message.attachments, contentColor, Alignment.End) { openActions(anchorInWindow) }
+                    segments.forEachIndexed { index, segment ->
+                        when (segment) {
+                            is RichSegment.Block -> RichBlockCard(
+                                block = segment,
+                                onSendPrompt = onSendPrompt,
+                                onOpenActions = { actionsOpen = true },
+                                modifier = Modifier,
+                            )
+                            is RichSegment.Images -> RichImageGroup(images = segment.images, modifier = Modifier)
+                            is RichSegment.Table -> RichTableCard(table = segment, modifier = Modifier)
+                            is RichSegment.Text -> if (isUser) {
+                                if (segment.text.isNotBlank() || message.attachments.isEmpty()) {
+                                    MessageText(
+                                        onTap = ::openActions,
+                                        modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(glass.bubbleUser).padding(horizontal = 16.dp, vertical = 11.dp),
+                                    ) {
+                                        HighlightedMessageText(segment.text.ifBlank { "…" }, contentColor, keywordHighlightingEnabled)
                                     }
-                                } else {
-                                    HighlightedMessageText(
-                                        text = segment.text.ifBlank { "…" },
-                                        assistantText = message.role == "assistant",
-                                        color = contentColor,
-                                        keywordHighlightingEnabled = keywordHighlightingEnabled,
-                                        arriving = arriving,
-                                    )
                                 }
-                                if (index == lastTextIndex) {
-                                    AttachmentPreviewColumn(attachments = message.attachments, contentColor = contentColor)
-                                    if (!isUser && hasToolActivity(message.content)) {
-                                        CompactActivityRow(content = message.content, contentColor = contentColor)
+                            } else {
+                                MessageText(
+                                    onTap = ::openActions,
+                                    modifier = Modifier.fillMaxWidth().animateContentSize(tween(durationMillis = 140)).padding(horizontal = 4.dp),
+                                ) {
+                                    if (segment.text.isBlank()) {
+                                        // The reply has not started: three dots wave, as when someone is typing,
+                                        // followed by the step the agent is on.
+                                        if (workTrail != null) WorkTrailLine(trail = workTrail, modifier = Modifier.offset(x = (-4).dp)) else TypingDots(modifier = Modifier.padding(vertical = 6.dp))
+                                    } else {
+                                        val written = message.role == "assistant"
+                                        val parts = remember(segment.text, written) { if (written) replyParts(segment.text) else listOf(ReplyPart.Words(segment.text)) }
+                                        parts.forEach { part ->
+                                            when (part) {
+                                                is ReplyPart.Words -> HighlightedMessageText(part.text, contentColor, keywordHighlightingEnabled, assistantText = written, arriving = arriving)
+                                                is ReplyPart.Code -> ReplyCode(part)
+                                            }
+                                        }
+                                    }
+                                    if (index == lastTextIndex) {
+                                        AttachmentPreviewColumn(message.attachments, contentColor, Alignment.Start) { actionsOpen = true }
+                                        if (hasToolActivity(message.content)) CompactActivityRow(content = message.content, contentColor = contentColor)
                                     }
                                 }
                             }
                         }
                     }
-                }
+                    if (message.reaction.isNotBlank()) {
+                        // What the other side reacted with.
+                        Text(message.reaction, Modifier.padding(horizontal = 4.dp).testTag("HermesMessageReaction"), style = MaterialTheme.typography.titleMedium)
+                    }
+                    AnimatedVisibility(visible = latest, enter = fadeIn(tween(260, delayMillis = 120)) + expandVertically(tween(260, easing = HermesEasing)), exit = fadeOut(tween(90)) + shrinkVertically(tween(180))) {
+                        ReplyActions(actions, onMore = ::openActions)
+                    }
                 }
                 ChatMessageActionMenu(
                     message = message,
@@ -1681,32 +1566,39 @@ private fun ChatBubble(
                     },
                 )
             }
-            if (message.reaction.isNotBlank()) {
-                ReactionChip(
-                    emoji = message.reaction,
-                    modifier = Modifier.align(if (isUser) Alignment.End else Alignment.Start),
-                )
-            }
-            }
         }
     }
 }
 
-/** The small emoji under a message: what the other side reacted with. */
+/** The words of a message: a tap opens what can be done with it, there; a long press stays text selection. */
 @Composable
-private fun ReactionChip(emoji: String, modifier: Modifier = Modifier) {
-    val glass = LocalHermesGlassTokens.current
-    Surface(
-        modifier = modifier.padding(horizontal = 10.dp).testTag("HermesMessageReaction"),
-        shape = RoundedCornerShape(50),
-        color = glass.accentContainer,
-        border = BorderStroke(1.dp, glass.border),
-    ) {
-        Text(
-            text = emoji,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelLarge,
-        )
+private fun MessageText(onTap: (androidx.compose.ui.geometry.Offset) -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val label = LocalShellStrings.current.messageActions
+    val tap by rememberUpdatedState(onTap)
+    var place by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Column(
+        modifier = Modifier
+            .onGloballyPositioned { place = it.positionInWindow() }
+            .pointerInput(Unit) { detectTapGestures(onTap = { tap(place + it) }) }
+            .semantics { onClick(label = label) { tap(place); true } }
+            .testTag("HermesMessageActionsButton")
+            .then(modifier),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+/** What is done most with a reply, as bare icons in line with its words; the last one opens all the rest. */
+@Composable
+private fun ReplyActions(actions: MessageActions, onMore: (androidx.compose.ui.geometry.Offset) -> Unit) {
+    val shell = LocalShellStrings.current
+    var more by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // The first icon, not the room around it, stands where the words start.
+    Row(Modifier.offset(x = (-7).dp).testTag("HermesReplyActions")) {
+        CopyAction("HermesReplyCopy", actions.copy)
+        actions.speak?.let { ReplyAction(R.drawable.ic_action_speaker, shell.speakReply, "HermesReplySpeak", onClick = it) }
+        actions.regenerate?.let { ReplyAction(R.drawable.ic_action_refresh, LocalConversationStrings.current.regenerate, "HermesReplyRegenerate", onClick = it) }
+        ReplyAction(R.drawable.ic_ui_more_horiz, shell.more, "HermesReplyMore", Modifier.onGloballyPositioned { more = it.positionInWindow() }) { onMore(more) }
     }
 }
 
@@ -1766,65 +1658,15 @@ private fun ChatMessageActionMenu(
         actions.edit?.let { MenuRow(words.edit, R.drawable.ic_ui_edit, "MessageEdit", onClick = choose(it)) }
         actions.regenerate?.let { MenuRow(words.regenerate, R.drawable.ic_action_refresh, "MessageRegenerate", onClick = choose(it)) }
         actions.resend?.let { MenuRow(shell.resendMessage, R.drawable.ic_action_refresh, "MessageResend", onClick = choose(it)) }
+        MenuDivider()
         actions.branch?.let { MenuRow(words.branch, R.drawable.ic_menu_branch, "MessageBranch", onClick = choose(it)) }
         actions.sources?.let { MenuRow(words.sources, R.drawable.ic_set_globe, "MessageSources", onClick = choose(it)) }
         actions.speak?.let { MenuRow(shell.speakReply, R.drawable.ic_action_speaker, "MessageSpeak", onClick = choose(it)) }
         actions.saveToLibrary?.let { MenuRow(words.saveToLibrary, R.drawable.ic_tab_library, "MessageSaveToLibrary", onClick = choose(it)) }
         actions.share?.let { MenuRow(words.share, R.drawable.ic_agent_share, "MessageShare", onClick = choose(it)) }
         if (message.role != "user" && message.content.isNotBlank()) {
+            MenuDivider()
             MenuRow(shell.reportContent, R.drawable.ic_menu_flag, "AiReportAction", onClick = choose { reportOpen = true })
-        }
-    }
-}
-
-@Composable
-private fun AgentEventCard(message: ChatUiMessage) {
-    val type = message.eventType ?: return
-    val strings = LocalHermesStrings.current
-    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
-    val title = message.content.substringBefore('\n').ifBlank { type.name }
-    val details = message.content.substringAfter('\n', "").trim()
-    val typeLabel = strings.eventTypeLabel(type.persistedRole)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = (message.timelineDepth * 12).dp)
-            .testTag("HermesAgentEvent_${type.persistedRole}"),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(8.dp),
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .testTag("HermesAgentEventMessage_${message.id}")
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 9.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "$typeLabel · $title",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(if (expanded) "−" else "+", style = MaterialTheme.typography.labelMedium)
-            }
-            if (expanded && details.isNotBlank()) {
-                SelectionContainer {
-                    Text(
-                        text = details,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }
@@ -1850,9 +1692,13 @@ private fun HighlightedMessageText(
 ) {
     val strings = LocalHermesStrings.current
     // A reply's headings, lists and bold are drawn; what the person typed is shown as typed.
-    val styled = remember(text, strings.language, assistantText) {
+    val context = LocalContext.current
+    val linkInk = chosenInk()
+    val styled = remember(text, strings.language, assistantText, linkInk) {
         if (assistantText) {
-            chatReplyAnnotated(assistantDisplayText(text), strings)
+            chatReplyAnnotated(assistantDisplayText(text), strings) { address ->
+                LinkAnnotation.Url(address, TextLinkStyles(SpanStyle(color = linkInk))) { openPage(context, address) }
+            }
         } else {
             androidx.compose.ui.text.AnnotatedString(sanitizeChatDisplayText(text, strings))
         }
@@ -1992,7 +1838,7 @@ private fun messageClipboardText(message: ChatUiMessage, attachmentFallback: Str
         .joinToString(separator = "\n")
 }
 
-private fun copyTextToClipboard(context: Context, label: String, text: String) {
+internal fun copyTextToClipboard(context: Context, label: String, text: String) {
     if (text.isBlank()) {
         return
     }
@@ -2143,6 +1989,7 @@ private fun markdownTableCells(line: String, keepBold: Boolean = false): List<St
 
 private fun cleanMarkdownInlineMarkers(text: String, keepBold: Boolean = false): String {
     val bold = if (keepBold) "$CHAT_BOLD_START$1$CHAT_BOLD_END" else "$1"
+    val code = if (keepBold) "$CHAT_CODE_START$1$CHAT_BOLD_END" else "$1"
     return text
         .replace(Regex("""\\\(([^\\\n]+)\\\)"""), "$1")
         .replace(Regex("""\\\[([^\\\n]+)\\\]"""), "$1")
@@ -2151,315 +1998,11 @@ private fun cleanMarkdownInlineMarkers(text: String, keepBold: Boolean = false):
         .replace(Regex("""\*\*([^*\n]+)\*\*"""), bold)
         .replace(Regex("""__([^_\n]+)__"""), bold)
         .replace(Regex("""(?<!\*)\*([^*\n]+)\*(?!\*)"""), "$1")
-        .replace(Regex("""`([^`\n]+)`"""), "$1")
+        .replace(Regex("""`([^`\n]+)`"""), code)
 }
 
 private fun isMarkdownTableSeparatorCell(cell: String): Boolean {
     return cell.replace(" ", "").matches(Regex(""":?-{3,}:?"""))
-}
-
-@Composable
-private fun AttachmentPreviewColumn(
-    attachments: List<ChatAttachment>,
-    contentColor: androidx.compose.ui.graphics.Color,
-) {
-    var selectedAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
-    if (attachments.isEmpty()) return
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        attachments.forEach { attachment ->
-            AttachmentPreview(
-                attachment = attachment,
-                contentColor = contentColor,
-                onOpen = { selectedAttachment = attachment },
-            )
-        }
-    }
-    selectedAttachment?.let { attachment ->
-        FullscreenAttachmentDialog(attachment = attachment, onDismiss = { selectedAttachment = null })
-    }
-}
-
-@Composable
-private fun AttachmentPreview(
-    attachment: ChatAttachment,
-    contentColor: androidx.compose.ui.graphics.Color,
-    onOpen: () -> Unit,
-) {
-    val image = rememberAttachmentBitmap(attachment)
-    val strings = LocalHermesStrings.current
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.7f)
-                .heightIn(min = 112.dp, max = 280.dp)
-                .clickable(onClick = onOpen)
-                .testTag("HermesChatImagePreview"),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            if (image != null) {
-                Image(
-                    bitmap = image,
-                    contentDescription = attachment.displayName,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_action_image),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(attachment.displayName, color = contentColor, style = MaterialTheme.typography.bodySmall)
-                    QuietMetaText(text = attachment.mimeType.ifBlank { strings.genericAttachmentLabel() }, color = contentColor)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FullscreenAttachmentDialog(
-    attachment: ChatAttachment,
-    onDismiss: () -> Unit,
-) {
-    val image = rememberAttachmentBitmap(attachment)
-    val strings = LocalHermesStrings.current
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = attachment.displayName,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_action_close),
-                            contentDescription = strings.removeAttachment(),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                if (image != null) {
-                    Image(
-                        bitmap = image,
-                        contentDescription = attachment.displayName,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 560.dp),
-                        contentScale = ContentScale.Fit,
-                    )
-                } else {
-                    Text(strings.attachmentPreviewUnavailable(), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun rememberAttachmentBitmap(attachment: ChatAttachment): ImageBitmap? {
-    val context = LocalContext.current
-    return remember(attachment.uri) {
-        runCatching {
-            context.contentResolver.openInputStream(Uri.parse(attachment.uri))?.use { stream ->
-                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-            }
-        }.getOrNull()
-    }
-}
-
-@Composable
-private fun CompactActivityRow(
-    content: String,
-    contentColor: androidx.compose.ui.graphics.Color,
-) {
-    var expanded by rememberSaveable(content.take(64)) { mutableStateOf(false) }
-    val strings = LocalHermesStrings.current
-    val diagnosticCards = remember(content) { extractDiagnosticCards(content) }
-    val visibleDiagnosticCards = diagnosticCardsForActivityPreview(diagnosticCards, expanded)
-    val hiddenDiagnosticCardCount = hiddenDiagnosticCardCountForActivityPreview(diagnosticCards, expanded)
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded },
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = strings.activityToolContext(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(if (expanded) strings.hideLabel() else strings.detailsLabel(), style = MaterialTheme.typography.labelSmall, color = contentColor.copy(alpha = 0.72f))
-            }
-            visibleDiagnosticCards.forEach { card ->
-                DiagnosticSummaryCard(
-                    card = card,
-                    expanded = expanded,
-                    contentColor = contentColor,
-                )
-            }
-            if (hiddenDiagnosticCardCount > 0) {
-                Text(
-                    text = strings.moreCards(hiddenDiagnosticCardCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.62f),
-                )
-            }
-            if (expanded) {
-                Text(
-                    text = content.take(360),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.72f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticSummaryCard(
-    card: DiagnosticCardSummary,
-    expanded: Boolean,
-    contentColor: androidx.compose.ui.graphics.Color,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = card.title,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (card.rowCount > 0) {
-                Text(
-                    text = "${card.rowCount}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.62f),
-                )
-            }
-        }
-        Text(
-            text = card.body,
-            style = MaterialTheme.typography.bodySmall,
-            color = contentColor.copy(alpha = 0.78f),
-            maxLines = if (expanded) 3 else 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (expanded && card.rows.isNotEmpty()) {
-            DiagnosticMiniGraph(card = card, contentColor = contentColor)
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticMiniGraph(
-    card: DiagnosticCardSummary,
-    contentColor: androidx.compose.ui.graphics.Color,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        card.rows.take(8).forEach { row ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = row.label,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentColor.copy(alpha = 0.84f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = row.valueLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(contentColor.copy(alpha = 0.12f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(row.fraction.coerceIn(0.05f, 1f))
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)),
-                    )
-                }
-                Text(
-                    text = row.detail,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.58f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-private fun hasToolActivity(content: String): Boolean {
-    val lower = content.lowercase()
-    // The bare word "tool" is ordinary prose ("I can use simple tools"), so only tool names and cards count.
-    return "terminal_tool" in lower ||
-        "android_system_tool" in lower ||
-        "file_write_tool" in lower ||
-        "\"cards\"" in lower ||
-        "wifi_scan" in lower ||
-        "bluetooth_scan" in lower ||
-        "radio_signal_status" in lower ||
-        "sensor_snapshot" in lower
 }
 
 /** The app's message box, the same on the chat page, in a project and in the library. */
@@ -2476,6 +2019,8 @@ internal fun ChatComposer(
     onInputChange: (String) -> Unit,
     contextOpen: Boolean = false,
     onOpenContext: () -> Unit,
+    /** A menu that opens at the plus button. */
+    contextMenu: @Composable () -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onMic: () -> Unit,
     voice: VoiceBarUi? = null,
@@ -2501,64 +2046,15 @@ internal fun ChatComposer(
     ) {
         if (optionBadges.isNotEmpty()) {
             // What is switched on for the next message, so Research or Thinking is never on unseen.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 6.dp).testTag("HermesChatOptionBadges")) {
-                optionBadges.forEach { badge ->
-                    Text(
-                        text = badge,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(start = 4.dp).testTag("HermesChatOptionBadges")) {
+                optionBadges.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = chosenInk()) }
             }
         }
         if (notice != null) VoiceNoticeCard(notice, onNoticeDone)
         if (statusText.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .hermesGlassSurface(RoundedCornerShape(50), shadowRadius = 4.dp)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                QuietMetaText(
-                    text = strings.chatStatusText(statusText),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            Box(Modifier.padding(start = 4.dp)) { QuietMetaText(text = strings.chatStatusText(statusText), color = MaterialTheme.colorScheme.onSurface) }
         }
-        if (attachments.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("HermesChatAttachments"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                attachments.forEach { attachment ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(attachment.displayName, style = MaterialTheme.typography.labelMedium)
-                            IconButton(onClick = { onRemoveAttachment(attachment.uri) }, modifier = Modifier.size(28.dp)) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_action_close),
-                                    contentDescription = strings.removeAttachment(),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        if (attachments.isNotEmpty()) AttachmentTray(attachments, onRemoveAttachment)
         val mentionQuery = remember(input) { trailingMentionQuery(input) }
         val mentionMatches = remember(mentionQuery, mentionCandidates) {
             mentionQuery?.let { query ->
@@ -2629,20 +2125,24 @@ internal fun ChatComposer(
                     .testTag("HermesChatComposerRow"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = onOpenContext,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("HermesChatMoreInputActionsButton"),
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_ui_plus),
-                        contentDescription = shell.addAttachment,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                Box {
+                    IconButton(
+                        onClick = onOpenContext,
                         modifier = Modifier
-                            .size(24.dp)
-                            .rotate(if (contextOpen) 45f else 0f),
-                    )
+                            .size(48.dp)
+                            .testTag("HermesChatMoreInputActionsButton"),
+                    ) {
+                        val turn by animateFloatAsState(if (contextOpen) 45f else 0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "plus")
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_ui_plus),
+                            contentDescription = shell.addAttachment,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .rotate(turn),
+                        )
+                    }
+                    contextMenu()
                 }
                 BasicTextField(
                     value = input,
@@ -2685,40 +2185,57 @@ internal fun ChatComposer(
                     },
                 )
                 val liveNow = live?.state
-                when {
-                    live != null && liveNow != null -> LiveComposerButtons(
-                        live = live,
-                        state = liveNow,
-                        isSending = isSending,
-                        canSend = canSend,
-                        sendLabel = shell.send,
-                        stopLabel = shell.stop,
-                        onSend = onSend,
-                    )
-                    isSending -> ComposerCircleButton(
-                        iconRes = R.drawable.ic_ui_stop,
-                        contentDescription = shell.stop,
-                        containerColor = MaterialTheme.colorScheme.onSurface,
-                        contentColor = MaterialTheme.colorScheme.surface,
-                        testTag = "HermesStopAgentButton",
-                        onClick = onStop,
-                    )
-                    // With words already in the field the microphone stays, so more can be dictated after them.
-                    canSend -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onMic,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("HermesChatMicButton"),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_ui_mic),
-                                contentDescription = shell.voiceInput,
-                                tint = if (isListening) MaterialTheme.colorScheme.primary else glass.mutedText,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        ComposerCircleButton(
+                val moment = when {
+                    liveNow != null -> ComposerMoment.Live
+                    isSending -> ComposerMoment.Working
+                    canSend -> ComposerMoment.Written
+                    else -> ComposerMoment.Empty
+                }
+                // With words already in the field the microphone stays, so more can be dictated after them.
+                if (moment == ComposerMoment.Written || moment == ComposerMoment.Empty) {
+                    IconButton(
+                        onClick = onMic,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("HermesChatMicButton"),
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_ui_mic),
+                            contentDescription = shell.voiceInput,
+                            tint = if (isListening) MaterialTheme.colorScheme.primary else glass.mutedText,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                // One place at the end of the box: the button there turns into the one the moment calls for.
+                AnimatedContent(
+                    targetState = moment,
+                    transitionSpec = {
+                        (fadeIn(tween(160, delayMillis = 50)) + scaleIn(tween(260, easing = HermesEasing), initialScale = 0.6f)) togetherWith
+                            (fadeOut(tween(110)) + scaleOut(tween(150, easing = HermesEasing), targetScale = 0.6f)) using SizeTransform(clip = false)
+                    },
+                    contentAlignment = Alignment.CenterEnd,
+                    label = "composerButton",
+                ) { shown ->
+                    when (shown) {
+                        ComposerMoment.Live -> if (live != null && liveNow != null) LiveComposerButtons(
+                            live = live,
+                            state = liveNow,
+                            isSending = isSending,
+                            canSend = canSend,
+                            sendLabel = shell.send,
+                            stopLabel = shell.stop,
+                            onSend = onSend,
+                        )
+                        ComposerMoment.Working -> ComposerCircleButton(
+                            iconRes = R.drawable.ic_ui_stop,
+                            contentDescription = shell.stop,
+                            containerColor = MaterialTheme.colorScheme.onSurface,
+                            contentColor = MaterialTheme.colorScheme.surface,
+                            testTag = "HermesStopAgentButton",
+                            onClick = onStop,
+                        )
+                        ComposerMoment.Written -> ComposerCircleButton(
                             iconRes = R.drawable.ic_ui_send,
                             contentDescription = shell.send,
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -2726,22 +2243,7 @@ internal fun ChatComposer(
                             testTag = "HermesChatSendButton",
                             onClick = onSend,
                         )
-                    }
-                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onMic,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("HermesChatMicButton"),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_ui_mic),
-                                contentDescription = shell.voiceInput,
-                                tint = if (isListening) MaterialTheme.colorScheme.primary else glass.mutedText,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        IconButton(
+                        ComposerMoment.Empty -> IconButton(
                             onClick = onLive,
                             modifier = Modifier
                                 .size(48.dp)
@@ -2760,6 +2262,9 @@ internal fun ChatComposer(
         }
     }
 }
+
+/** What the message box is for right now, which decides the button at its end. */
+private enum class ComposerMoment { Live, Working, Written, Empty }
 
 @Composable
 internal fun ComposerCircleButton(
@@ -2796,85 +2301,6 @@ internal fun ComposerCircleButton(
         }
     }
 }
-
-@Composable
-internal fun SignalIntelligenceQuickActionGrid(
-    enabled: Boolean,
-    compact: Boolean = false,
-    onSignalQuickAction: (SignalIntelligenceQuickAction) -> Unit,
-) {
-    if (com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) return
-    val buttonColors = if (compact) {
-        ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-            contentColor = MaterialTheme.colorScheme.primary,
-            disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        )
-    } else {
-        ButtonDefaults.buttonColors()
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("HermesSignalQuickActions"),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
-    ) {
-        val strings = LocalHermesStrings.current
-        Text(
-            text = strings.signalIntelligence(),
-            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val visibleActions = if (compact) {
-            SIGNAL_INTELLIGENCE_QUICK_ACTIONS
-        } else {
-            SIGNAL_INTELLIGENCE_QUICK_ACTIONS.take(4)
-        }
-        visibleActions.chunked(2).forEach { rowActions ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                rowActions.forEach { action ->
-                    Button(
-                        onClick = { onSignalQuickAction(action) },
-                        enabled = enabled,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = if (compact) 34.dp else 40.dp)
-                            .testTag("HermesSignalQuickAction_${action.id}"),
-                        shape = MaterialTheme.shapes.small,
-                        colors = buttonColors,
-                        contentPadding = PaddingValues(
-                            horizontal = if (compact) 6.dp else 8.dp,
-                            vertical = if (compact) 4.dp else 6.dp,
-                        ),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = action.iconRes),
-                            contentDescription = null,
-                            modifier = Modifier.size(if (compact) 14.dp else 16.dp),
-                        )
-                        Text(
-                            text = " ${strings.signalQuickActionLabel(action.id, action.label)}",
-                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (rowActions.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
 
 /** What the library offers to attach to a message. */
 private fun libraryPicksFor(context: Context): List<LibraryPick> = runCatching {

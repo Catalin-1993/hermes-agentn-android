@@ -13,14 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CallMade
@@ -31,17 +27,12 @@ import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -86,11 +78,22 @@ import com.mobilefork.hermesagent.automations.updateNode
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
+import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 import kotlinx.coroutines.delay
 
@@ -225,7 +228,8 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
         val width = maxWidth.value
         val height = maxHeight.value
         val top = 76f
-        val bottom = 160f
+        val clear = assistClearance()
+        val bottom = clear.value + 60f
         val frame = remember(width < height) { FlowFrame(upright = width < height) }
         fun framed(shown: FlowDoc) = fitView(shown, frame, width, height, top, bottom)
         val board = view?.takeIf { upright == frame.upright } ?: framed(doc)
@@ -306,7 +310,7 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
         // The board's own controls, clear of the chat bar; they make room for what the bar has to say.
         val barSpeaks = memory.busy || memory.reply != null
         if (!barSpeaks) Column(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = ShellPageMargin, bottom = 82.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = ShellPageMargin, bottom = clear),
             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End,
         ) {
             Row(Modifier.hermesGlassSurface(RoundedCornerShape(50), shadowRadius = 10.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,7 +322,7 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
             }
         }
         if (!barSpeaks) Row(
-            Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = ShellPageMargin, bottom = 82.dp)
+            Modifier.align(Alignment.BottomStart).padding(start = ShellPageMargin, bottom = clear)
                 .clip(RoundedCornerShape(50)).clickable { adding = AddRequest(selected?.takeIf { id -> doc.node(id)?.kind?.visual == false } ?: lastStep(doc), null) }
                 .hermesGlassSurface(RoundedCornerShape(50), shadowRadius = 10.dp).padding(horizontal = 14.dp, vertical = 11.dp).testTag("HermesWorkflowAdd"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -351,16 +355,7 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
         )
     }
     if (panel != null) {
-        ModalBottomSheet(
-            onDismissRequest = { panel = null; selected = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.78f).dp).imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 40.dp).testTag("HermesWorkflowPanel"),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
+        ShellSheet({ panel = null; selected = null }, "HermesWorkflowPanel", Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.78f).dp)) {
                 val node = selected?.let(doc::node)
                 if (node != null) {
                     NodeInspector(
@@ -372,7 +367,7 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
                         onDelete = { editor.edit { it.removeNode(node.id) }; selected = null; panel = null },
                     )
                 } else {
-                    ShellSegmentedTabs(listOf(words.settings, words.runs, words.versions), panel ?: 0, { panel = it }, testTagPrefix = "HermesWorkflowTab")
+                    ShellTextTabs(listOf(words.settings, words.runs, words.versions), panel ?: 0, { panel = it }, testTagPrefix = "HermesWorkflowTab")
                     when (panel) {
                         1 -> {
                             if (openRun != null) SwitchRow(words.showOnCanvas, "", overlay, { overlay = it }, "HermesWorkflowOverlay")
@@ -382,7 +377,6 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
                         else -> WorkflowInspector(doc, problems, onEdit = { next, step -> editor.edit(step) { next } }, onPickNode = { selected = it })
                     }
                 }
-            }
         }
     }
     if (renaming) {
@@ -448,40 +442,30 @@ private fun SmallTool(icon: ImageVector, label: String, tag: String, enabled: Bo
 }
 
 /** What can come next: the steps, linked right after the one the dot belongs to, and what only stands on the canvas. */
-@OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 private fun AddStepSheet(after: String?, canLink: Boolean, onDismiss: () -> Unit, onLink: () -> Unit, onPick: (NodeKind) -> Unit) {
     val words = LocalAutomationWords.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 20.dp).testTag("HermesWorkflowAddSheet"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (after != null) Text(words.linkedAfter(after), style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-            if (canLink) KindRow(Icons.Outlined.CallMade, MaterialTheme.colorScheme.primary, words.linkPickExisting, words.linkHint, "HermesWorkflowLinkExisting", onLink)
-            AddLabel(words.addSteps)
-            NodeKind.Steps.forEach { kind -> KindRow(kindIcon(kind), kindTone(kind), words.kind(kind), words.kindHint(kind), "HermesWorkflowAdd_${kind.key}") { onPick(kind) } }
-            AddLabel(words.addVisual)
-            NodeKind.Visuals.forEach { kind -> KindRow(kindIcon(kind), kindTone(kind), words.kind(kind), words.kindHint(kind), "HermesWorkflowAdd_${kind.key}") { onPick(kind) } }
+    ShellSheet(onDismiss, "HermesWorkflowAddSheet") {
+        ShellSheetHeader(words.addStep, note = if (after != null) words.linkedAfter(after) else "")
+        if (canLink) {
+            ShellGroupCard { KindRow(Icons.Outlined.CallMade, words.linkPickExisting, words.linkHint, "HermesWorkflowLinkExisting", onLink) }
+        }
+        listOf(words.addSteps to NodeKind.Steps, words.addVisual to NodeKind.Visuals).forEach { (title, kinds) ->
+            ShellSectionLabel(title)
+            ShellGroupCard {
+                kinds.forEachIndexed { index, kind ->
+                    if (index > 0) ShellRowDivider(startInset = ShellRowDividerInset)
+                    KindRow(kindIcon(kind), words.kind(kind), words.kindHint(kind), "HermesWorkflowAdd_${kind.key}") { onPick(kind) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AddLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = LocalHermesGlassTokens.current.mutedText, modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp))
-}
-
-@Composable
-private fun KindRow(icon: ImageVector, tone: androidx.compose.ui.graphics.Color, title: String, hint: String, tag: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        KindTile(icon, tone, 36.dp)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
-        }
-    }
-}
+private fun KindRow(icon: ImageVector, title: String, hint: String, tag: String, onClick: () -> Unit) =
+    ShellListRow(title = title, subtitle = hint, modifier = Modifier.testTag(tag), onClick = onClick, leading = { ShellRowIcon(rememberVectorPainter(icon)) })
 
 /** Every kept version, newest first, with what it changed against the one before it, and a way back to it. */
 @Composable
@@ -506,7 +490,7 @@ private fun VersionsPanel(workflowId: String, onRestored: (FlowDoc) -> Unit) {
                 Text(changesText(version.diff, words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 if (shown == version.version) version.doc.nodes.filterNot { it.kind.visual }.forEach { node: FlowNode ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KindTile(node.icon(), kindTone(node.kind), 24.dp)
+                        KindTile(node.icon(), 24.dp)
                         Text(words.label(node), style = MaterialTheme.typography.bodySmall)
                     }
                 }

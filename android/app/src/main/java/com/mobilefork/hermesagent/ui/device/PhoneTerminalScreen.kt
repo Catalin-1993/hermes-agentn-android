@@ -16,7 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellActionItem
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
 import com.mobilefork.hermesagent.ui.terminal.TerminalScreen
 import com.mobilefork.hermesagent.ui.terminal.TerminalViewModel
 
@@ -31,7 +31,7 @@ fun PhoneTerminalScreen(
     val shell = LocalShellStrings.current
     var tab by rememberSaveable { mutableIntStateOf(if (startOnTerminal) 1 else 0) }
     Column(modifier = modifier.fillMaxSize()) {
-        ShellSegmentedTabs(
+        ShellTextTabs(
             options = listOf(shell.settingsSystem, shell.terminalTitle),
             selectedIndex = tab,
             onSelect = { tab = it },

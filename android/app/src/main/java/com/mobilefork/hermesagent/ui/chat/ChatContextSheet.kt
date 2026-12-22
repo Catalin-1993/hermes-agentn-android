@@ -1,30 +1,21 @@
 package com.mobilefork.hermesagent.ui.chat
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,37 +27,52 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.BuildConfig
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.approval.ChangePermissions
 import com.mobilefork.hermesagent.approval.PermissionMode
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.ProviderPreset
 import com.mobilefork.hermesagent.data.ProviderPresets
-import com.mobilefork.hermesagent.data.SecureSecretsStore
+import com.mobilefork.hermesagent.freemodels.FreeModels
+import com.mobilefork.hermesagent.ui.i18n.FreeWords
+import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellChoiceRow
+import com.mobilefork.hermesagent.ui.shell.ShellEmptyState
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
+import com.mobilefork.hermesagent.ui.shell.ShellRowBleed
 import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
-import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
-import com.mobilefork.hermesagent.ui.shell.ShellIconTileSize
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.shell.ShellRowRadius
+import com.mobilefork.hermesagent.ui.shell.ShellRowValue
+import com.mobilefork.hermesagent.ui.shell.ShellSheetBody
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
+import com.mobilefork.hermesagent.ui.shell.ShellSheetPages
+import com.mobilefork.hermesagent.ui.shell.ShellSwitchRow
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.shell.bleed
 import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.Checkbox
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.TextButton
-import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
-import com.mobilefork.hermesagent.ui.theme.hermesGlass
-import com.mobilefork.hermesagent.ui.theme.hermesPressScale
+import com.mobilefork.hermesagent.ui.theme.chosenInk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,7 +132,11 @@ internal data class ChatContextActions(
     val onDismiss: () -> Unit,
 )
 
-private enum class ContextPage { Home, Model, Quick, Agents, Library, Permissions, Teach }
+internal enum class ContextPage { Home, Model, Quick, Agents, Library, Permissions, Teach }
+
+/** The free models lead the list, under their name in the app's language. */
+internal fun List<com.mobilefork.hermesagent.data.ProviderPreset>.freeFirst(languageTag: String) =
+    filter { it.id == FreeModels.PROVIDER }.map { it.copy(label = FreeWords(languageTag).title) } + filter { it.id != FreeModels.PROVIDER }
 
 /** The label shown for the model an agent will answer with, as "Provider · model". */
 internal fun contextModelSummary(provider: String, model: String): String {
@@ -139,25 +149,12 @@ internal fun contextModelSummary(provider: String, model: String): String {
 internal fun ChatContextSheet(
     state: ChatContextState,
     actions: ChatContextActions,
+    startPage: ContextPage = ContextPage.Home,
 ) {
     ModalBottomSheet(
         onDismissRequest = actions.onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = contextSheetCanvas(),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        ChatContextContent(state, actions)
-    }
-}
-
-/** The sheet's own canvas: one quiet step below the cards, so grouped rows read as cards on it. */
-@Composable
-internal fun contextSheetCanvas(): androidx.compose.ui.graphics.Color {
-    val scheme = MaterialTheme.colorScheme
-    return if (LocalHermesGlassTokens.current.lightCanvas) {
-        androidx.compose.ui.graphics.lerp(scheme.surfaceContainerLowest, scheme.surfaceContainerHighest, 0.55f)
-    } else {
-        scheme.surfaceContainerLow
+        ChatContextContent(state, actions, startPage)
     }
 }
 
@@ -166,225 +163,135 @@ internal fun contextSheetCanvas(): androidx.compose.ui.graphics.Color {
 internal fun ChatContextContent(
     state: ChatContextState,
     actions: ChatContextActions,
+    startPage: ContextPage = ContextPage.Home,
 ) {
-    val shell = LocalShellStrings.current
-    var page by rememberSaveable { mutableStateOf(ContextPage.Home) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)
-            .testTag("HermesChatContextSheet"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        when (page) {
-            ContextPage.Home -> ContextHome(
-                state = state,
-                actions = actions,
-                onOpenModel = { page = ContextPage.Model },
-                onOpenQuick = { page = ContextPage.Quick },
-                onOpenAgents = { page = ContextPage.Agents },
-                onOpenLibrary = { page = ContextPage.Library },
-                onOpenPermissions = { page = ContextPage.Permissions },
-                onOpenTeach = { page = ContextPage.Teach },
-            )
-            ContextPage.Teach -> ContextTeach(actions = actions, onBack = { page = ContextPage.Home })
-            ContextPage.Permissions -> ContextPermissions(onBack = { page = ContextPage.Home })
-            ContextPage.Agents -> ContextAgents(
-                state = state,
-                actions = actions,
-                onBack = { page = ContextPage.Home },
-            )
-            ContextPage.Library -> ContextLibrary(
-                state = state,
-                actions = actions,
-                onBack = { page = ContextPage.Home },
-            )
-            ContextPage.Quick -> ContextQuickActions(
-                state = state,
-                actions = actions,
-                onBack = { page = ContextPage.Home },
-            )
-            ContextPage.Model -> ContextModelPicker(
-                state = state,
-                actions = actions,
-                title = shell.modelPickerTitle,
-                onBack = { page = ContextPage.Home },
-            )
+    var page by rememberSaveable { mutableStateOf(startPage) }
+    val home = { page = ContextPage.Home }
+    ShellSheetBody(testTag = "HermesChatContextSheet") {
+        ShellSheetPages(page, depth = { if (it == ContextPage.Home) 0 else 1 }) { open ->
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                when (open) {
+                    ContextPage.Home -> ContextHome(state, actions, onOpen = { page = it })
+                    ContextPage.Teach -> ContextTeach(actions, home)
+                    ContextPage.Permissions -> ContextPermissions(home)
+                    ContextPage.Agents -> ContextAgents(state, actions, home)
+                    ContextPage.Library -> ContextLibrary(state, actions, home)
+                    ContextPage.Quick -> ContextQuickActions(state, actions, home)
+                    ContextPage.Model -> ContextModelPicker(state, actions, LocalShellStrings.current.modelPickerTitle, home)
+                }
+            }
         }
     }
 }
 
+/** The small menu at the plus button: what is used most, and More, which opens the whole sheet. */
+@Composable
+internal fun ChatQuickMenu(
+    expanded: Boolean,
+    isGroup: Boolean,
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onPhotos: () -> Unit,
+    onFiles: () -> Unit,
+    onOpenSheet: (ContextPage) -> Unit,
+) {
+    val shell = LocalShellStrings.current
+    val words = LocalChatStrings.current
+    fun leaving(act: () -> Unit): () -> Unit = { onDismiss(); act() }
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.testTag("HermesChatQuickMenu")) {
+        MenuRow(shell.tileCamera, R.drawable.ic_action_camera, "HermesChatQuickCamera", onClick = leaving(onCamera))
+        MenuRow(shell.tilePhotos, R.drawable.ic_action_image, "HermesChatQuickPhotos", onClick = leaving(onPhotos))
+        MenuRow(words.tileFiles, R.drawable.ic_action_file, "HermesChatQuickFiles", onClick = leaving(onFiles))
+        MenuRow(words.tileLibrary, R.drawable.ic_tab_library, "HermesChatQuickLibrary", onClick = leaving { onOpenSheet(ContextPage.Library) })
+        if (!isGroup) MenuRow(shell.contextModel, R.drawable.ic_set_model, "HermesChatQuickModel", onClick = leaving { onOpenSheet(ContextPage.Model) })
+        MenuDivider()
+        MenuRow(shell.more, R.drawable.ic_ui_more_horiz, "HermesChatQuickMore", onClick = leaving { onOpenSheet(ContextPage.Home) })
+    }
+}
+
+/**
+ * The first page: what can be sent with the message, then how it is answered, then what the agent may and
+ * can do. The sheet is the only frame; space sets the three apart, and each notion keeps the icon of its own page.
+ */
 @Composable
 private fun ContextHome(
     state: ChatContextState,
     actions: ChatContextActions,
-    onOpenModel: () -> Unit,
-    onOpenQuick: () -> Unit,
-    onOpenAgents: () -> Unit,
-    onOpenLibrary: () -> Unit,
-    onOpenPermissions: () -> Unit = {},
-    onOpenTeach: () -> Unit = {},
+    onOpen: (ContextPage) -> Unit,
 ) {
     val shell = LocalShellStrings.current
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
+    val words = LocalChatStrings.current
     val permissionMode by ChangePermissions.mode.collectAsState()
     val appContext = LocalContext.current
     LaunchedEffect(Unit) { ChangePermissions.load(appContext) }
-    // Camera, photos, files and the library: one row, so the four fit side by side.
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ContextTile(
-            iconRes = R.drawable.ic_action_camera,
-            label = shell.tileCamera,
-            modifier = Modifier.weight(1f).testTag("HermesChatCameraButton"),
-            onClick = {
-                actions.onDismiss()
-                actions.onCamera()
-            },
-        )
-        ContextTile(
-            iconRes = R.drawable.ic_action_image,
-            label = shell.tilePhotos,
-            modifier = Modifier.weight(1f).testTag("HermesChatAttachImageButton"),
-            onClick = {
-                actions.onDismiss()
-                actions.onPhotos()
-            },
-        )
-        ContextTile(
-            iconRes = R.drawable.ic_action_file,
-            label = words.tileFiles,
-            modifier = Modifier.weight(1f).testTag("HermesChatAttachFileButton"),
-            onClick = {
-                actions.onDismiss()
-                actions.onFiles()
-            },
-        )
-        ContextTile(
-            iconRes = R.drawable.ic_tab_library,
-            label = words.tileLibrary,
-            modifier = Modifier.weight(1f).testTag("HermesChatAttachLibraryButton"),
-            onClick = onOpenLibrary,
-        )
+    fun leaving(act: () -> Unit): () -> Unit = { actions.onDismiss(); act() }
+    Row(Modifier.bleed(ShellRowBleed).fillMaxWidth()) {
+        ContextThing(R.drawable.ic_action_camera, shell.tileCamera, "HermesChatCameraButton", Modifier.weight(1f), leaving(actions.onCamera))
+        ContextThing(R.drawable.ic_action_image, shell.tilePhotos, "HermesChatAttachImageButton", Modifier.weight(1f), leaving(actions.onPhotos))
+        ContextThing(R.drawable.ic_action_file, words.tileFiles, "HermesChatAttachFileButton", Modifier.weight(1f), leaving(actions.onFiles))
+        ContextThing(R.drawable.ic_tab_library, words.tileLibrary, "HermesChatAttachLibraryButton", Modifier.weight(1f)) { onOpen(ContextPage.Library) }
     }
-    // One line per row, grouped in two cards: what shapes this message, then how the agent works.
-    val rowPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-    val divider: @Composable () -> Unit = { ShellRowDivider(startInset = ShellRowDividerInset) }
-    Column(modifier = Modifier.testTag("HermesChatComposerActions"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    ContextGroup {
-        ShellListRow(
-            title = words.permissionsTitle,
-            modifier = Modifier.testTag("HermesChatPermissionsRow"),
-            contentPadding = rowPadding,
-            onClick = onOpenPermissions,
-            leading = { ContextRowIcon(R.drawable.ic_set_shield) },
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = permissionLabel(permissionMode, words),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LocalHermesGlassTokens.current.mutedText,
-                        modifier = Modifier.testTag("HermesChatPermissionsValue"),
-                    )
-                    ShellChevron()
-                }
-            },
-        )
-        divider()
-        ShellListRow(
-            title = words.researchTitle,
-            modifier = Modifier.testTag("HermesChatResearchRow"),
-            contentPadding = rowPadding,
-            onClick = { actions.onSetResearch(!state.research) },
-            leading = { ContextRowIcon(R.drawable.ic_action_research) },
-            trailing = {
-                com.mobilefork.hermesagent.ui.theme.Switch(
-                    checked = state.research,
-                    onCheckedChange = actions.onSetResearch,
-                    modifier = Modifier.testTag("HermesChatResearchSwitch"),
-                )
-            },
-        )
-        if (!state.isGroup) DesktopModeRow(sessionId = state.conversationId, rowPadding = rowPadding)
-        if (!state.isGroup) {
-            divider()
-            ShellListRow(
-                title = shell.contextModel,
-                modifier = Modifier.testTag("HermesChatModelRow"),
-                contentPadding = rowPadding,
-                onClick = onOpenModel,
-                leading = { ContextRowIcon(R.drawable.ic_set_model) },
-                trailing = { ShellChevron() },
+    Column(modifier = Modifier.testTag("HermesChatComposerActions"), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        ShellGroup {
+            if (!state.isGroup) ContextRow(shell.contextModel, R.drawable.ic_set_model, "HermesChatModelRow", value = modelInUse(state)) { onOpen(ContextPage.Model) }
+            ThinkingRow(level = state.thinkingLevel, onChange = actions.onSetThinking)
+            ShellSwitchRow(
+                title = words.researchTitle, subtitle = words.researchBody, checked = state.research, onChange = actions.onSetResearch,
+                modifier = Modifier.testTag("HermesChatResearchRow"), switchTag = "HermesChatResearchSwitch", contentPadding = ContextRowPadding,
+                leading = { ShellRowIcon(R.drawable.ic_action_research) },
             )
+            ShellSwitchRow(
+                title = words.workUntilDoneTitle, subtitle = words.workUntilDoneBody, checked = state.workUntilDone, onChange = actions.onSetWorkUntilDone,
+                modifier = Modifier.testTag("HermesChatWorkUntilDoneRow"), switchTag = "HermesChatWorkUntilDoneSwitch", contentPadding = ContextRowPadding,
+                leading = { ShellRowIcon(R.drawable.ic_ui_check) },
+            )
+            if (!state.isGroup) DesktopModeRow(sessionId = state.conversationId)
         }
-        if (!state.isGroup && state.skillsActive != null) {
-            divider()
-            ShellListRow(
-                title = shell.extra.capTitle,
-                modifier = Modifier.testTag("HermesChatSkillsRow"),
-                contentPadding = rowPadding,
-                onClick = {
-                    actions.onDismiss()
-                    actions.onOpenSkills()
-                },
-                leading = { ContextRowIcon(R.drawable.ic_set_bolt) },
-                trailing = { ShellChevron() },
-            )
+        ShellGroup {
+            ContextRow(
+                words.permissionsTitle, R.drawable.ic_set_shield, "HermesChatPermissionsRow",
+                value = permissionLabel(permissionMode, words), valueTag = "HermesChatPermissionsValue",
+            ) { onOpen(ContextPage.Permissions) }
+            ContextRow(words.agentsTitle, R.drawable.ic_app_people, "HermesChatAgentsRow") { onOpen(ContextPage.Agents) }
+            ContextRow(words.teachTitle, R.drawable.ic_action_teach, "HermesChatTeachRow") { onOpen(ContextPage.Teach) }
+            if (!state.isGroup && state.skillsActive != null) ContextRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesChatSkillsRow", onClick = leaving(actions.onOpenSkills))
+            if (!BuildConfig.HERMES_PLAY_EDITION) ContextRow(shell.contextQuickActions, R.drawable.ic_set_sliders, "HermesChatQuickActionsRow") { onOpen(ContextPage.Quick) }
         }
     }
-    ContextGroup {
-        ShellListRow(
-            title = words.teachTitle,
-            modifier = Modifier.testTag("HermesChatTeachRow"),
-            contentPadding = rowPadding,
-            onClick = onOpenTeach,
-            leading = { ContextRowIcon(R.drawable.ic_set_memory) },
-            trailing = { ShellChevron() },
-        )
-        divider()
-        ShellListRow(
-            title = words.workUntilDoneTitle,
-            modifier = Modifier.testTag("HermesChatWorkUntilDoneRow"),
-            contentPadding = rowPadding,
-            onClick = { actions.onSetWorkUntilDone(!state.workUntilDone) },
-            leading = { ContextRowIcon(R.drawable.ic_ui_check) },
-            trailing = {
-                com.mobilefork.hermesagent.ui.theme.Switch(
-                    checked = state.workUntilDone,
-                    onCheckedChange = actions.onSetWorkUntilDone,
-                    modifier = Modifier.testTag("HermesChatWorkUntilDoneSwitch"),
-                )
-            },
-        )
-        divider()
-        ShellListRow(
-            title = words.agentsTitle,
-            modifier = Modifier.testTag("HermesChatAgentsRow"),
-            contentPadding = rowPadding,
-            onClick = onOpenAgents,
-            leading = { ContextRowIcon(R.drawable.ic_app_people) },
-            trailing = { ShellChevron() },
-        )
-        if (!com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
-            divider()
-            ShellListRow(
-                title = shell.contextQuickActions,
-                modifier = Modifier.testTag("HermesChatQuickActionsRow"),
-                contentPadding = rowPadding,
-                onClick = onOpenQuick,
-                leading = { ContextRowIcon(R.drawable.ic_set_sliders) },
-                trailing = { ShellChevron() },
-            )
+}
+
+private val ContextRowPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+
+/** One line of the first page that opens something, with what it is set to now. */
+@Composable
+private fun ContextRow(
+    title: String,
+    @DrawableRes iconRes: Int,
+    testTag: String,
+    value: String = "",
+    valueTag: String = "",
+    onClick: () -> Unit,
+) = ShellListRow(
+    title = title,
+    modifier = Modifier.testTag(testTag),
+    contentPadding = ContextRowPadding,
+    onClick = onClick,
+    leading = { ShellRowIcon(iconRes) },
+    trailing = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (value.isNotBlank()) Box(Modifier.testTag(valueTag)) { ShellRowValue(value) }
+            ShellChevron()
         }
-    }
-    ContextGroup {
-        ThinkingBar(level = state.thinkingLevel, onChange = actions.onSetThinking)
-    }
-    }
+    },
+)
+
+/** The model that will answer, by its own short name: "claude-sonnet-4.6" for "anthropic/claude-sonnet-4.6". */
+@Composable
+private fun modelInUse(state: ChatContextState): String {
+    val own = state.agent.provider.isNotBlank()
+    val provider = if (own) state.agent.provider else state.globalProvider
+    if (provider == FreeModels.PROVIDER) return FreeWords(LocalShellStrings.current.extra.mkLanguage).title
+    return (if (own) state.agent.model else state.globalModel).substringAfterLast('/').ifBlank { ProviderPresets.find(provider)?.label.orEmpty() }
 }
 
 /** The short name of a permission mode, as the row shows it. */
@@ -397,104 +304,57 @@ internal fun permissionLabel(mode: PermissionMode, words: com.mobilefork.hermesa
 /** Picks how much the agent may change without asking; the choice applies to its very next change. */
 @Composable
 private fun ContextPermissions(onBack: () -> Unit) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
+    val words = LocalChatStrings.current
     val context = LocalContext.current
     val mode by ChangePermissions.mode.collectAsState()
     LaunchedEffect(Unit) { ChangePermissions.load(context) }
-    ContextPageHeader(title = words.permissionsTitle, note = words.permissionsNote, onBack = onBack)
-    val options = listOf(
-        Triple(PermissionMode.Full, words.permissionFullTitle, words.permissionFullBody),
-        Triple(PermissionMode.Auto, words.permissionAutoTitle, words.permissionAutoBody),
-        Triple(PermissionMode.Ask, words.permissionAskTitle, words.permissionAskBody),
-    )
-    ContextGroup(modifier = Modifier.testTag("HermesChatPermissionList")) {
-        options.forEachIndexed { index, (option, title, body) ->
-            if (index > 0) ShellRowDivider(startInset = 16.dp)
-            ShellListRow(
-                title = title,
-                subtitle = body,
+    ShellSheetHeader(words.permissionsTitle, note = words.permissionsNote, onBack = onBack, backTag = CONTEXT_BACK)
+    ShellGroup(modifier = Modifier.testTag("HermesChatPermissionList")) {
+        listOf(PermissionMode.Ask, PermissionMode.Auto, PermissionMode.Full).forEach { option ->
+            ShellChoiceRow(
+                title = permissionLabel(option, words),
+                subtitle = when (option) {
+                    PermissionMode.Full -> words.permissionFullBody
+                    PermissionMode.Auto -> words.permissionAutoBody
+                    PermissionMode.Ask -> words.permissionAskBody
+                },
+                selected = option == mode,
+                onSelect = { ChangePermissions.set(context, option) },
                 modifier = Modifier.testTag("HermesChatPermission-${option.key}"),
-                onClick = { ChangePermissions.set(context, option) },
-                trailing = {
-                    if (option == mode) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_check),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp).testTag("HermesChatPermissionSelected"),
-                        )
-                    }
+                selectedTag = "HermesChatPermissionSelected",
+                leading = {
+                    ShellRowIcon(
+                        when (option) {
+                            PermissionMode.Full -> R.drawable.ic_set_bolt
+                            PermissionMode.Auto -> R.drawable.ic_agent_automation
+                            PermissionMode.Ask -> R.drawable.ic_set_shield
+                        },
+                    )
                 },
             )
         }
     }
 }
 
-/** How hard the agent should think: drag along the bar, from the provider's own default to the most. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** How hard the agent should think, from the provider's own default to the most. */
 @Composable
-private fun ThinkingBar(level: Int, onChange: (Int) -> Unit) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
-    val glass = LocalHermesGlassTokens.current
-    val levels = words.thinkingLevels
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp).testTag("HermesChatThinkingCard"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ContextRowIcon(R.drawable.ic_action_brain)
-            Text(
-                text = words.thinkingTitle,
-                modifier = Modifier.weight(1f).padding(start = 14.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = levels.getOrElse(level) { levels.first() },
-                style = MaterialTheme.typography.labelLarge,
-                color = glass.mutedText,
-                modifier = Modifier.testTag("HermesChatThinkingValue"),
-            )
-        }
-        val sliderColors = androidx.compose.material3.SliderDefaults.colors(
-            activeTrackColor = MaterialTheme.colorScheme.primary,
-            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-            activeTickColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-            inactiveTickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f),
+private fun ThinkingRow(level: Int, onChange: (Int) -> Unit) {
+    val words = LocalChatStrings.current
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).testTag("HermesChatThinkingCard")) {
+        ShellListRow(
+            title = words.thinkingTitle,
+            modifier = Modifier.heightIn(max = 44.dp),
+            contentPadding = ContextRowPadding,
+            leading = { ShellRowIcon(R.drawable.ic_action_brain) },
         )
-        androidx.compose.material3.Slider(
-            value = level.toFloat(),
-            onValueChange = { onChange(it.roundToInt().coerceIn(0, levels.lastIndex)) },
-            valueRange = 0f..levels.lastIndex.toFloat(),
-            steps = (levels.size - 2).coerceAtLeast(0),
-            modifier = Modifier.fillMaxWidth().testTag("HermesChatThinkingSlider"),
-            colors = sliderColors,
-            track = { sliderState ->
-                androidx.compose.material3.SliderDefaults.Track(
-                    sliderState = sliderState,
-                    modifier = Modifier.height(6.dp),
-                    colors = sliderColors,
-                    drawStopIndicator = null,
-                    thumbTrackGapSize = 0.dp,
-                )
-            },
-            thumb = {
-                // A round white thumb with a soft shadow, the shape every other control in the app uses.
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .hermesGlass(
-                            shape = androidx.compose.foundation.shape.CircleShape,
-                            fillTop = androidx.compose.ui.graphics.Color.White,
-                            fillBottom = androidx.compose.ui.graphics.Color.White,
-                            rimTop = androidx.compose.ui.graphics.Color.White,
-                            rimBottom = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                            shadowColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.18f),
-                            shadowRadius = 6.dp,
-                            shadowOffsetY = 2.dp,
-                        ),
-                )
-            },
+        ShellTextTabs(
+            options = words.thinkingLevels,
+            selectedIndex = level.coerceIn(0, words.thinkingLevels.lastIndex),
+            onSelect = onChange,
+            // The words start under the row's title.
+            modifier = Modifier.padding(start = ShellRowDividerInset - 4.dp, end = ShellRowBleed).testTag("HermesChatThinkingLevels"),
+            testTagPrefix = "HermesChatThinking",
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -505,50 +365,32 @@ private fun ContextAgents(
     actions: ChatContextActions,
     onBack: () -> Unit,
 ) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
-    val glass = LocalHermesGlassTokens.current
+    val words = LocalChatStrings.current
     // The agents already in the conversation are not offered again.
     val open = remember(state.agents, state.groupMemberIds, state.agent) {
         val inChat = if (state.isGroup) state.groupMemberIds.toSet() else setOf(state.agent.id)
         state.agents.filter { it.id !in inChat }
     }
     var picked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    ContextPageHeader(title = words.agentsTitle, note = words.agentsPick, onBack = onBack)
-    if (open.isEmpty()) {
-        Text(words.agentsNone, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
-    } else {
-        ContextGroup(modifier = Modifier.testTag("HermesChatAgentList")) {
-            open.forEachIndexed { index, agent ->
-                if (index > 0) ShellRowDivider(startInset = 62.dp)
-                val on = agent.id in picked
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { picked = if (on) picked - agent.id else picked + agent.id }
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("HermesChatInvite-${agent.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = agent, size = 40.dp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(agent.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        if (agent.title.isNotBlank()) {
-                            Text(agent.title, style = MaterialTheme.typography.bodySmall, color = glass.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    androidx.compose.material3.Checkbox(checked = on, onCheckedChange = { picked = if (it) picked + agent.id else picked - agent.id })
-                }
-            }
+    ShellSheetHeader(words.agentsTitle, note = if (open.isEmpty()) "" else words.agentsPick, onBack = onBack, backTag = CONTEXT_BACK)
+    if (open.isEmpty()) return ShellEmptyState(R.drawable.ic_app_people, words.agentsNone)
+    ShellGroup(modifier = Modifier.testTag("HermesChatAgentList")) {
+        open.forEach { agent ->
+            val on = agent.id in picked
+            ShellListRow(
+                title = agent.name,
+                subtitle = agent.title,
+                modifier = Modifier.testTag("HermesChatInvite-${agent.id}"),
+                contentPadding = PaddingValues(start = 16.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                onClick = { picked = if (on) picked - agent.id else picked + agent.id },
+                leading = { com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = agent, size = 40.dp) },
+                trailing = { Checkbox(checked = on, onCheckedChange = { picked = if (it) picked + agent.id else picked - agent.id }) },
+            )
         }
-        Button(
-            onClick = {
-                actions.onInviteAgents(picked.toList())
-                actions.onDismiss()
-            },
-            enabled = picked.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().testTag("HermesChatInviteApply"),
-        ) { Text(if (state.isGroup) words.agentsAddToGroup else words.agentsStartGroup) }
+    }
+    ShellMainButton(if (state.isGroup) words.agentsAddToGroup else words.agentsStartGroup, Modifier.testTag("HermesChatInviteApply"), enabled = picked.isNotEmpty()) {
+        actions.onInviteAgents(picked.toList())
+        actions.onDismiss()
     }
 }
 
@@ -558,32 +400,34 @@ private fun ContextLibrary(
     actions: ChatContextActions,
     onBack: () -> Unit,
 ) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
-    val glass = LocalHermesGlassTokens.current
-    ContextPageHeader(title = words.libraryPickTitle, note = "", onBack = onBack)
-    if (state.libraryPicks.isEmpty()) {
-        Text(words.libraryEmpty, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
-    } else {
-        ContextGroup(modifier = Modifier.testTag("HermesChatLibraryList")) {
-            state.libraryPicks.take(60).forEachIndexed { index, pick ->
-                if (index > 0) ShellRowDivider(startInset = ShellRowDividerInset)
-                ShellListRow(
-                    title = pick.title,
-                    subtitle = when (pick.kind) {
-                        LibraryPickKind.Note -> words.libraryKindNote
-                        LibraryPickKind.Document -> words.libraryKindDocument
-                        LibraryPickKind.Image -> words.libraryKindImage
-                    },
-                    modifier = Modifier.testTag("HermesChatLibraryPick-${pick.id}"),
-                    onClick = {
-                        actions.onDismiss()
-                        actions.onPickFromLibrary(pick)
-                    },
-                    leading = {
-                        ContextRowIcon(if (pick.kind == LibraryPickKind.Image) R.drawable.ic_action_image else R.drawable.ic_action_file)
-                    },
-                )
-            }
+    val words = LocalChatStrings.current
+    ShellSheetHeader(words.libraryPickTitle, onBack = onBack, backTag = CONTEXT_BACK)
+    if (state.libraryPicks.isEmpty()) return ShellEmptyState(R.drawable.ic_tab_library, words.libraryEmpty)
+    ShellGroup(modifier = Modifier.testTag("HermesChatLibraryList")) {
+        state.libraryPicks.take(60).forEach { pick ->
+            ShellListRow(
+                title = pick.title,
+                subtitle = when (pick.kind) {
+                    LibraryPickKind.Note -> words.libraryKindNote
+                    LibraryPickKind.Document -> words.libraryKindDocument
+                    LibraryPickKind.Image -> words.libraryKindImage
+                },
+                modifier = Modifier.testTag("HermesChatLibraryPick-${pick.id}"),
+                contentPadding = ContextRowPadding,
+                onClick = {
+                    actions.onDismiss()
+                    actions.onPickFromLibrary(pick)
+                },
+                leading = {
+                    ShellRowIcon(
+                        when (pick.kind) {
+                            LibraryPickKind.Note -> R.drawable.ic_tab_note
+                            LibraryPickKind.Document -> R.drawable.ic_action_file
+                            LibraryPickKind.Image -> R.drawable.ic_action_image
+                        },
+                    )
+                },
+            )
         }
     }
 }
@@ -594,11 +438,8 @@ private fun ContextQuickActions(
     actions: ChatContextActions,
     onBack: () -> Unit,
 ) {
-    val shell = LocalShellStrings.current
-    val glass = LocalHermesGlassTokens.current
-    ContextPageHeader(title = shell.contextQuickActions, note = "", onBack = onBack)
+    ShellSheetHeader(LocalShellStrings.current.contextQuickActions, onBack = onBack, backTag = CONTEXT_BACK)
     SignalIntelligenceQuickActionGrid(
-        compact = true,
         enabled = state.quickActionsEnabled,
         onSignalQuickAction = { action ->
             actions.onDismiss()
@@ -606,89 +447,29 @@ private fun ContextQuickActions(
         },
     )
     if (state.showCommandsTip) {
-        val strings = com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings.current
-        QuietMetaText(text = strings.chatCommandsTip(state.isListening), color = glass.mutedText)
-    }
-}
-
-@Composable
-private fun ContextPageHeader(title: String, note: String, onBack: () -> Unit) {
-    val shell = LocalShellStrings.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ShellRoundButton(
-            iconRes = R.drawable.ic_ui_back,
-            contentDescription = shell.back,
-            onClick = onBack,
-            size = 40.dp,
-            testTag = "HermesChatContextBack",
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            if (note.isNotBlank()) {
-                Text(note, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
-            }
+        val strings = LocalHermesStrings.current
+        Box(Modifier.padding(horizontal = 4.dp)) {
+            QuietMetaText(text = strings.chatCommandsTip(state.isListening), color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
 
-/** The quiet fill of a group in this sheet: no shadow or rim, only enough tone to hold rows together. */
-@Composable
-private fun contextGroupFill(): androidx.compose.ui.graphics.Color =
-    if (LocalHermesGlassTokens.current.lightCanvas) MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+private const val CONTEXT_BACK = "HermesChatContextBack"
 
+/** One thing to send with the message: its icon over its name. */
 @Composable
-private fun ContextGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(modifier = modifier.fillMaxWidth().clip(shape).background(contextGroupFill())) { content() }
-}
-
-/** A row's icon on its own, with no tile behind it. */
-@Composable
-private fun ContextRowIcon(@DrawableRes iconRes: Int) {
-    Box(modifier = Modifier.size(ShellIconTileSize), contentAlignment = Alignment.Center) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-            modifier = Modifier.size(21.dp),
-        )
-    }
-}
-
-@Composable
-private fun ContextTile(
-    @DrawableRes iconRes: Int,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(20.dp)
-    val interaction = remember { MutableInteractionSource() }
+private fun ContextThing(@DrawableRes iconRes: Int, label: String, testTag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
-            .height(84.dp)
-            .hermesPressScale(interaction)
-            .clip(shape)
-            .background(contextGroupFill())
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clip(RoundedCornerShape(ShellRowRadius))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 14.dp)
+            .testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        Icon(painterResource(iconRes), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -707,9 +488,9 @@ private fun ContextModelPicker(
     val providers = remember(agent.isMain) {
         ProviderPresets.defaults.filter {
             (agent.isMain || usesDirectOpenAiCompatibleTransport(it.id)) &&
-                (!com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION ||
+                (!BuildConfig.HERMES_PLAY_EDITION ||
                     com.mobilefork.hermesagent.play.PlayNetworkPolicy.supportsProvider(it.id))
-        }
+        }.freeFirst(shell.extra.mkLanguage)
     }
     val ownModel = agent.provider.isNotBlank()
     var provider by rememberSaveable { mutableStateOf(if (ownModel) agent.provider else state.globalProvider) }
@@ -717,171 +498,117 @@ private fun ContextModelPicker(
     var keyReady by remember(provider) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(provider) {
         keyReady = withContext(Dispatchers.IO) {
-            runCatching { SecureSecretsStore(context).loadApiKey(provider).isNotBlank() }.getOrDefault(false)
+            runCatching { FreeModels.ready(context, provider) }.getOrDefault(false)
         }
     }
     val preset = ProviderPresets.find(provider)
 
-    ContextPageHeader(
+    ShellSheetHeader(
         title = title,
         note = if (agent.isMain) shell.contextModelGlobalNote else shell.contextModelAgentNote(agent.name),
         onBack = onBack,
+        backTag = CONTEXT_BACK,
     )
-    Text(
-        text = shell.modelProviderLabel,
-        style = MaterialTheme.typography.labelLarge,
-        color = glass.mutedText,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.testTag("HermesChatProviderChips"),
-    ) {
-        items(providers, key = { it.id }) { item ->
-            ProviderChip(
-                preset = item,
-                selected = item.id == provider,
-                onClick = {
-                    if (item.id != provider) {
-                        provider = item.id
-                        model = item.modelHint
-                    }
-                },
-            )
-        }
-    }
-    Text(
-        text = shell.modelNameField,
-        style = MaterialTheme.typography.labelLarge,
-        color = glass.mutedText,
-        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-    )
-    OutlinedTextField(
-        value = model,
-        onValueChange = { model = it },
-        modifier = Modifier.fillMaxWidth().testTag("HermesChatModelInput"),
-        singleLine = true,
-        placeholder = { Text(preset?.modelHint.orEmpty().ifBlank { shell.modelNameField }, color = glass.mutedText) },
-        shape = RoundedCornerShape(16.dp),
-        trailingIcon = when (keyReady) {
-            true -> {
-                {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ui_check),
-                        contentDescription = shell.modelKeyReady,
-                        tint = glass.success,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+    // The names run to the sheet's edges, so one that is cut there says there are more.
+    ShellTextTabs(
+        options = providers.map { it.label },
+        selectedIndex = providers.indexOfFirst { it.id == provider }.coerceAtLeast(0),
+        onSelect = {
+            val item = providers[it]
+            if (item.id != provider) {
+                provider = item.id
+                model = item.modelHint
             }
-            else -> null
         },
+        modifier = Modifier.testTag("HermesChatProviderChips"),
+        testTagPrefix = "HermesChatProvider_",
+        style = MaterialTheme.typography.bodyLarge,
     )
-    val hint = preset?.modelHint.orEmpty()
-    if (hint.isNotBlank() && hint != model.trim()) {
-        // The provider's suggested model, one tap to use it.
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(contextGroupFill())
-                .clickable { model = hint }
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(shell.modelSuggested, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    if (provider == FreeModels.PROVIDER) {
+        val free by FreeModels.state.collectAsState()
+        Text(
+            FreeWords(shell.extra.mkLanguage).automatic(free.lastAnswer?.let { "${it.model} · ${it.service.label}" }),
+            style = MaterialTheme.typography.bodyMedium, color = glass.mutedText, modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    } else {
+        OutlinedTextField(
+            value = model,
+            onValueChange = { model = it },
+            modifier = Modifier.fillMaxWidth().testTag("HermesChatModelInput"),
+            singleLine = true,
+            label = { Text(shell.modelNameField) },
+            placeholder = { Text(preset?.modelHint.orEmpty()) },
+            trailingIcon = when (keyReady) {
+                true -> {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_check),
+                            contentDescription = shell.modelKeyReady,
+                            tint = glass.success,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                else -> null
+            },
+        )
+        val hint = preset?.modelHint.orEmpty()
+        if (hint.isNotBlank() && hint != model.trim()) {
+            // The provider's suggested model, one tap to use it.
+            TextButton(onClick = { model = hint }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                Text("${shell.modelSuggested}  ", color = glass.mutedText)
+                Text(hint, color = chosenInk(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
     if (keyReady == false) {
-        ContextGroup {
+        ShellGroup {
             ShellListRow(
                 title = shell.modelKeyMissing,
                 modifier = Modifier.testTag("HermesChatModelAddKey"),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = ContextRowPadding,
                 onClick = {
                     actions.onDismiss()
-                    actions.onOpenConnectors()
+                    if (provider == FreeModels.PROVIDER) actions.onOpenModels() else actions.onOpenConnectors()
                 },
-                leading = { ContextRowIcon(R.drawable.ic_set_shield) },
+                leading = { ShellRowIcon(R.drawable.ic_ui_lock) },
                 trailing = {
-                    Text(shell.modelAddKey, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(shell.modelAddKey, style = MaterialTheme.typography.labelLarge, color = chosenInk())
                 },
             )
         }
     }
-    Button(
-        onClick = {
-            actions.onPickModel(provider, model.trim())
-            actions.onDismiss()
-        },
-        enabled = model.isNotBlank() && provider.isNotBlank(),
-        shape = RoundedCornerShape(50),
-        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("HermesChatModelApply"),
-    ) { Text(shell.modelUseThis, style = MaterialTheme.typography.labelLarge) }
-    ContextGroup {
+    ShellMainButton(shell.modelUseThis, Modifier.testTag("HermesChatModelApply"), enabled = model.isNotBlank() && provider.isNotBlank()) {
+        actions.onPickModel(provider, model.trim())
+        actions.onDismiss()
+    }
+    ShellGroup {
         if (actions.onUseMainModel != null && ownModel) {
             ShellListRow(
                 title = shell.modelUseMain,
                 modifier = Modifier.testTag("HermesChatModelUseMain"),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                contentPadding = ContextRowPadding,
                 onClick = {
                     actions.onUseMainModel.invoke()
                     actions.onDismiss()
                 },
-                leading = { ContextRowIcon(R.drawable.ic_ui_back) },
+                leading = { ShellRowIcon(R.drawable.ic_action_refresh) },
             )
-            ShellRowDivider(startInset = ShellRowDividerInset)
         }
         // The models that run on this phone live on their own page, one tap from here.
         ShellListRow(
-            title = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current.modelsTitle,
+            title = LocalChatStrings.current.modelsTitle,
             modifier = Modifier.testTag("HermesChatLocalModelsRow"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = ContextRowPadding,
             onClick = {
                 actions.onDismiss()
                 actions.onOpenModels()
             },
-            leading = { ContextRowIcon(R.drawable.ic_set_model) },
+            leading = { ShellRowIcon(R.drawable.ic_set_model) },
             trailing = { ShellChevron() },
         )
     }
 }
-
-@Composable
-internal fun ProviderChip(
-    preset: ProviderPreset,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val glass = LocalHermesGlassTokens.current
-    val shape = RoundedCornerShape(50)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = if (selected) glass.tabSelected else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-        ),
-        modifier = Modifier.testTag("HermesChatProvider_${preset.id}"),
-    ) {
-        Text(
-            text = preset.label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-        )
-    }
-}
-
 
 /**
  * Picks the voice that reads replies and the speech model that hears the person: the phone's own, an
@@ -889,7 +616,7 @@ internal fun ProviderChip(
  */
 @Composable
 internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
+    val words = LocalChatStrings.current
     val context = LocalContext.current
     val settings = remember { VoiceSettings(context) }
     var provider by rememberSaveable { mutableStateOf(settings.provider) }
@@ -897,9 +624,9 @@ internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
     var voice by rememberSaveable { mutableStateOf(settings.elevenLabsVoiceId) }
     val hasKey = remember { settings.elevenLabsKey.isNotBlank() }
     Text(words.voiceNote, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
-    if (!com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) LocalSpeechCard(settings)
-    com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs(
-        options = if (com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
+    if (!BuildConfig.HERMES_PLAY_EDITION) LocalSpeechCard(settings)
+    ShellTextTabs(
+        options = if (BuildConfig.HERMES_PLAY_EDITION) {
             listOf(words.voiceSystem, "ElevenLabs")
         } else {
             listOf(words.voiceSystem, "ElevenLabs", "On this phone")
@@ -919,7 +646,7 @@ internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
         },
         testTagPrefix = "HermesVoiceProvider",
     )
-    if (provider == VoiceSettings.LOCAL && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
+    if (provider == VoiceSettings.LOCAL && !BuildConfig.HERMES_PLAY_EDITION) {
         VoiceModelsCard(settings)
     }
     if (provider == VoiceSettings.ELEVENLABS) {
@@ -929,7 +656,6 @@ internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
             modifier = Modifier.fillMaxWidth().testTag("HermesVoiceKey"),
             singleLine = true,
             label = { Text(if (hasKey) words.voiceKeySaved else "API key") },
-            shape = RoundedCornerShape(16.dp),
         )
         OutlinedTextField(
             value = voice,
@@ -937,7 +663,6 @@ internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
             modifier = Modifier.fillMaxWidth().testTag("HermesVoiceId"),
             singleLine = true,
             label = { Text(words.voiceId) },
-            shape = RoundedCornerShape(16.dp),
         )
         Button(
             onClick = {
@@ -953,7 +678,7 @@ internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
 /** Download, switch and remove for the speech model that runs on this phone. */
 @Composable
 private fun LocalSpeechCard(settings: VoiceSettings) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
+    val words = LocalChatStrings.current
     val glass = LocalHermesGlassTokens.current
     val context = LocalContext.current
     val status by com.mobilefork.hermesagent.voice.LocalSpeechModelStore.status.collectAsState()
@@ -969,7 +694,7 @@ private fun LocalSpeechCard(settings: VoiceSettings) {
                     Text(words.localSpeechReady, style = MaterialTheme.typography.bodyMedium, color = glass.success)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(words.localSpeechUse, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        com.mobilefork.hermesagent.ui.theme.Switch(
+                        Switch(
                             checked = useLocal,
                             onCheckedChange = {
                                 useLocal = it
@@ -984,7 +709,7 @@ private fun LocalSpeechCard(settings: VoiceSettings) {
                     ) { Text(words.localSpeechRemove) }
                 }
                 com.mobilefork.hermesagent.voice.SpeechModelPhase.Downloading -> {
-                    androidx.compose.material3.LinearProgressIndicator(
+                    LinearProgressIndicator(
                         progress = { status.progress / 100f },
                         modifier = Modifier.fillMaxWidth().testTag("HermesLocalSpeechProgress"),
                     )
@@ -1016,46 +741,39 @@ private fun LocalSpeechCard(settings: VoiceSettings) {
 
 /** Turns this conversation to the linked desktop's agent, or back to the one on the phone. Hidden with no desktop linked. */
 @Composable
-private fun DesktopModeRow(sessionId: String, rowPadding: androidx.compose.foundation.layout.PaddingValues) {
+private fun DesktopModeRow(sessionId: String) {
     val context = LocalContext.current
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
+    val words = LocalChatStrings.current
     val store = remember { com.mobilefork.hermesagent.desktop.DesktopLinkStore(context) }
     val link = remember { store.link() }
     if (sessionId.isBlank() || link == null) return
     var onDesktop by remember(sessionId) {
         mutableStateOf(store.modeOf(sessionId) == com.mobilefork.hermesagent.desktop.ConversationMode.Desktop)
     }
-    fun choose(value: Boolean) {
-        onDesktop = value
-        store.setMode(
-            sessionId,
-            if (value) com.mobilefork.hermesagent.desktop.ConversationMode.Desktop else com.mobilefork.hermesagent.desktop.ConversationMode.Local,
-        )
-    }
-    ShellRowDivider(startInset = ShellRowDividerInset)
-    ShellListRow(
+    ShellSwitchRow(
         title = words.desktopModeTitle,
         subtitle = if (onDesktop) link.name.ifBlank { link.url } else words.desktopModeLocal,
-        modifier = Modifier.testTag("HermesChatDesktopRow"),
-        contentPadding = rowPadding,
-        onClick = { choose(!onDesktop) },
-        leading = { ContextRowIcon(R.drawable.ic_nav_device) },
-        trailing = {
-            com.mobilefork.hermesagent.ui.theme.Switch(
-                checked = onDesktop,
-                onCheckedChange = ::choose,
-                modifier = Modifier.testTag("HermesChatDesktopSwitch"),
+        checked = onDesktop,
+        onChange = {
+            onDesktop = it
+            store.setMode(
+                sessionId,
+                if (it) com.mobilefork.hermesagent.desktop.ConversationMode.Desktop else com.mobilefork.hermesagent.desktop.ConversationMode.Local,
             )
         },
+        modifier = Modifier.testTag("HermesChatDesktopRow"),
+        switchTag = "HermesChatDesktopSwitch",
+        contentPadding = ContextRowPadding,
+        leading = { ShellRowIcon(R.drawable.ic_agent_monitor) },
     )
 }
 
 /** Two ways to teach the agent something: talk it through, or do it once in a browser. */
 @Composable
 private fun ContextTeach(actions: ChatContextActions, onBack: () -> Unit) {
-    val words = com.mobilefork.hermesagent.ui.i18n.LocalChatStrings.current
-    ContextPageHeader(title = words.teachTitle, note = words.teachNote, onBack = onBack)
-    ContextGroup(modifier = Modifier.testTag("HermesChatTeachList")) {
+    val words = LocalChatStrings.current
+    ShellSheetHeader(words.teachTitle, note = words.teachNote, onBack = onBack, backTag = CONTEXT_BACK)
+    ShellGroup(modifier = Modifier.testTag("HermesChatTeachList")) {
         ShellListRow(
             title = words.teachTalkTitle,
             subtitle = words.teachTalkBody,
@@ -1064,9 +782,9 @@ private fun ContextTeach(actions: ChatContextActions, onBack: () -> Unit) {
                 actions.onDismiss()
                 actions.onTeachByTalking()
             },
+            leading = { ShellRowIcon(R.drawable.ic_tab_chat) },
             trailing = { ShellChevron() },
         )
-        ShellRowDivider(startInset = 16.dp)
         ShellListRow(
             title = words.teachRecordTitle,
             subtitle = words.teachRecordBody,
@@ -1075,6 +793,7 @@ private fun ContextTeach(actions: ChatContextActions, onBack: () -> Unit) {
                 actions.onDismiss()
                 actions.onTeachInBrowser()
             },
+            leading = { ShellRowIcon(R.drawable.ic_set_globe) },
             trailing = { ShellChevron() },
         )
     }

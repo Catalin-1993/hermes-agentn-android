@@ -5,9 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,13 +21,12 @@ import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
 import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 
 @Composable
 internal fun EditReplySheet(text: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
@@ -41,7 +38,6 @@ internal fun EditReplySheet(text: String, onDismiss: () -> Unit, onSave: (String
             onValueChange = { draft = it },
             modifier = Modifier.fillMaxWidth().testTag("HermesEditReplyInput"),
             textStyle = MaterialTheme.typography.bodyLarge,
-            shape = RoundedCornerShape(16.dp),
             minLines = 6,
             maxLines = 14,
         )
@@ -66,9 +62,8 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, onDismiss: () -> Unit
             return@ShellEntrySheet
         }
         Text(words.sourcesUsed, style = MaterialTheme.typography.bodyMedium, color = muted)
-        ShellGroupCard {
-            sources.forEachIndexed { index, source ->
-                if (index > 0) ShellRowDivider(startInset = ShellRowDividerInset)
+        ShellGroup {
+            sources.forEach { source ->
                 val isPage = source.url.isNotBlank()
                 ShellListRow(
                     title = source.title,
@@ -82,7 +77,8 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, onDismiss: () -> Unit
     }
 }
 
-private fun openPage(context: Context, url: String) {
+/** Opens a page in the phone's browser. */
+internal fun openPage(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 

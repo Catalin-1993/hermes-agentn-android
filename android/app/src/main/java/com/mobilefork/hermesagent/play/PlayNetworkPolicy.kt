@@ -19,7 +19,7 @@ internal object PlayNetworkPolicy {
 
     fun supportsProvider(provider: String): Boolean = provider == "custom" ||
         (com.mobilefork.hermesagent.ui.chat.usesDirectOpenAiCompatibleTransport(provider) &&
-            provider !in setOf("codex", "qwen-oauth", "xai-oauth"))
+            provider !in setOf("codex", "qwen-oauth", "xai-oauth", "free"))
 
     fun validateRemoteSettings(provider: String, baseUrl: String) {
         require(supportsProvider(provider)) { "Choose a supported API-key provider for the Play edition" }

@@ -1,15 +1,17 @@
 package com.example.ui.screens
 
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceCardHigh
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import com.example.ui.components.dock.dockBottomGradientFade
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,6 +20,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,16 +33,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,24 +65,10 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material.icons.filled.Close
-import com.example.ui.components.AppleGlassBackButton
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.ui.brain.WithAppLook
-import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
-import com.mobilefork.hermesagent.ui.chat.ChatComposer
-import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
-import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.ShellSearchField
-import com.mobilefork.hermesagent.ui.shell.shellPageSlide
-import com.example.ui.components.avatar.AvatarProfile
-import com.example.ui.components.avatar.StandaloneWorkspaceTopHeaderAvatar
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
@@ -88,8 +78,8 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
@@ -98,21 +88,16 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -129,16 +114,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChatSession
@@ -148,39 +145,42 @@ import com.example.data.model.WorkspaceMemoryScope
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskEntity
 import com.example.data.model.WorkspaceTaskStatus
+import com.example.ui.components.AppleGlassBackButton
+import com.example.ui.components.avatar.AvatarProfile
+import com.example.ui.components.avatar.StandaloneWorkspaceTopHeaderAvatar
+import com.example.ui.components.dock.dockBottomGradientFade
+import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.LocalHermesTheme
+import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SurfaceCardHigh
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.LocalHermesTheme
 import com.example.ui.theme.hermesPageBackground
 import com.example.utils.LocalAppStrings
 import com.example.utils.WorkspaceDisplayUtils
+import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.ui.brain.WithAppLook
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
+import com.mobilefork.hermesagent.ui.chat.ChatComposer
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellSearchField
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
+import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.shellPageSlide
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Switch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 
 
 // Adaptive aesthetic matching professional standards (Muse Light & Dark Hermes)
@@ -300,7 +300,7 @@ fun WorkspaceOverviewContent(
     // With the floating tab bar the box sits exactly where the chat page puts its own (the shell's
     // clearance for the bar and the keyboard); without it, just above the system bar.
     val dockRestingOffset: Dp = if (enableFloatingDock) {
-        com.mobilefork.hermesagent.ui.shell.ShellBottomClearance - CHAT_COMPOSER_LOWER_BY
+        shellBottomClearance() - CHAT_COMPOSER_LOWER_BY
     } else {
         navBarsBottomDp + 8.dp
     }
@@ -1273,7 +1273,7 @@ fun WorkspaceHubScreen(
                                 .dockBottomGradientFade(fadeHeight = 185.dp)
                                 .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 120.dp)
+                            contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp)
                         ) {
                             if (filteredWorkspaces.isEmpty()) {
                                 item {
@@ -1375,7 +1375,7 @@ fun WorkspaceHubScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .navigationBarsPadding()
-                                .padding(end = 18.dp, bottom = 102.dp)
+                                .padding(end = ShellPageMargin, bottom = shellBottomClearance() + 12.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { startCreate() }
                                 .testTag("create_workspace_fab")
@@ -1654,16 +1654,7 @@ fun WorkspaceHubScreen(
                         label = { Text("Task title", fontSize = 11.sp) },
                         placeholder = { Text("e.g. Code architecture review and optimisations", color = TextMuted, fontSize = 11.sp) },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BorderSubtle,
-                            unfocusedBorderColor = BorderSubtle,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = SurfaceCardHigh,
-                            unfocusedContainerColor = SurfaceCardHigh
-                        )
-                    )
+                        modifier = Modifier.fillMaxWidth(),)
 
                     OutlinedTextField(
                         value = newTaskInstructions,
@@ -1672,16 +1663,7 @@ fun WorkspaceHubScreen(
                         placeholder = { Text("Describe the steps and tools needed...", color = TextMuted, fontSize = 11.sp) },
                         minLines = 3,
                         maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BorderSubtle,
-                            unfocusedBorderColor = BorderSubtle,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = SurfaceCardHigh,
-                            unfocusedContainerColor = SurfaceCardHigh
-                        )
-                    )
+                        modifier = Modifier.fillMaxWidth(),)
 
                     Text("Rol Sub-Agent Alocat:", fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1732,10 +1714,7 @@ fun WorkspaceHubScreen(
                 ) {
                     Text("Cancel")
                 }
-            },
-            containerColor = SurfaceCardHigh,
-            shape = RoundedCornerShape(14.dp)
-        )
+            },)
     }
 
     // ==================== DIALOG: RUN SWARM WORKFLOW ====================
@@ -1759,16 +1738,7 @@ fun WorkspaceHubScreen(
                         placeholder = { Text("e.g. Build a secure sign-in module and review the code", color = TextMuted, fontSize = 11.sp) },
                         minLines = 3,
                         maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BorderSubtle,
-                            unfocusedBorderColor = BorderSubtle,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = SurfaceCardHigh,
-                            unfocusedContainerColor = SurfaceCardHigh
-                        )
-                    )
+                        modifier = Modifier.fillMaxWidth(),)
                 }
             },
             confirmButton = {
@@ -1794,10 +1764,7 @@ fun WorkspaceHubScreen(
                 ) {
                     Text("Cancel")
                 }
-            },
-            containerColor = SurfaceCardHigh,
-            shape = RoundedCornerShape(14.dp)
-        )
+            },)
     }
 
     // ==================== DIALOG: DELETE WORKSPACE ====================
@@ -1834,10 +1801,7 @@ fun WorkspaceHubScreen(
                 ) {
                     Text("Cancel")
                 }
-            },
-            containerColor = SurfaceCardHigh,
-            shape = RoundedCornerShape(14.dp)
-        )
+            },)
     }
 }
 

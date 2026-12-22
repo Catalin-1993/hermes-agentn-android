@@ -69,6 +69,7 @@ class AutomationWords(languageTag: String) {
     val fit = t("Fit", "Încadrează", "Einpassen")
     val zoomIn = t("Zoom in", "Mărește", "Vergrößern")
     val zoomOut = t("Zoom out", "Micșorează", "Verkleinern")
+    val addStep = t("Add a step", "Adaugă un pas", "Schritt hinzufügen")
     val addSteps = t("Steps", "Pași", "Schritte")
     val addVisual = t("On the canvas", "Pe canvas", "Auf der Arbeitsfläche")
     fun linkedAfter(name: String) = t("Linked after “$name”", "Se leagă după „$name”", "Verbunden nach „$name“")

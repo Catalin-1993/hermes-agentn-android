@@ -1,6 +1,7 @@
 package com.mobilefork.hermesagent.ui.settings
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,18 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,11 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,7 +32,10 @@ import com.mobilefork.hermesagent.data.FoundSkill
 import com.mobilefork.hermesagent.ui.auth.MarketAppIcon
 import com.mobilefork.hermesagent.ui.auth.MarketAppIconCheck
 import com.mobilefork.hermesagent.ui.i18n.MarketWords
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellNotice
+import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
+import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.theme.HermesEasing
 import com.mobilefork.hermesagent.ui.theme.HermesTileColors
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
@@ -98,17 +90,9 @@ internal fun ConnectorsGrid(connectors: List<Connector>, onOpen: (Connector) -> 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MarketSheet(tag: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp).animateContentSize().testTag(tag),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) { content() }
-    }
-}
+private fun MarketSheet(tag: String, onDismiss: () -> Unit, content: @Composable () -> Unit) =
+    ShellSheet(onDismiss, tag, Modifier.animateContentSize(tween(280, easing = HermesEasing))) { content() }
 
 @Composable
 internal fun ConnectorSheet(connector: Connector, state: MarketUiState, model: MarketViewModel, words: MarketWords, onWord: String, onDismiss: () -> Unit) {
@@ -124,22 +108,21 @@ internal fun ConnectorSheet(connector: Connector, state: MarketUiState, model: M
         val problem = state.problems[connector.id] ?: connector.problem
         when {
             signing != null -> {
-                StatusRow(
+                ShellNotice(
                     when (signing.phase) {
                         SignInPhase.Preparing -> words.preparing
                         SignInPhase.Browser -> words.inBrowser
                         SignInPhase.Finishing -> words.finishing
                     },
-                    leading = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) },
                 )
                 if (signing.phase == SignInPhase.Browser) DetailButton(words.openAgain, true, "HermesConnectorOpenAgain") { model.openAgain() }
                 if (signing.phase != SignInPhase.Finishing) QuietButton(words.cancel, "HermesConnectorCancel") { model.cancelSignIn() }
             }
             connector.added -> {
                 if (connector.connected) {
-                    StatusRow("${words.connected} · ${words.tools(connector.tools)}", leading = { StatusDot(HermesTileColors.green) })
+                    ShellNotice("${words.connected} · ${words.tools(connector.tools)}", tone = HermesTileColors.green)
                 } else if (connector.on && !working) {
-                    StatusRow(words.problem(problem), leading = { StatusDot(HermesTileColors.orange) })
+                    ShellNotice(words.problem(problem), tone = HermesTileColors.orange)
                 }
                 if (connector.on && problem == "sign_in" && !working) {
                     DetailButton(words.connectAgain, true, "HermesConnectorConnect-${connector.id}") { model.connect(connector, words) }
@@ -148,7 +131,7 @@ internal fun ConnectorSheet(connector: Connector, state: MarketUiState, model: M
                 if (!working) QuietButton(words.disconnect, "HermesConnectorDisconnect-${connector.id}", danger = true) { model.disconnect(connector) }
             }
             else -> {
-                if (problem.isNotBlank()) StatusRow(words.problem(problem), leading = { StatusDot(HermesTileColors.orange) })
+                if (problem.isNotBlank()) ShellNotice(words.problem(problem), tone = HermesTileColors.orange)
                 if (working) DetailProgress() else DetailButton(if (connector.account) words.connect else words.add, state.signingIn == null, "HermesConnectorConnect-${connector.id}") {
                     if (connector.account) model.connect(connector, words) else model.setOn(connector, true)
                 }
@@ -166,7 +149,7 @@ internal fun FoundSkillRow(skill: FoundSkill, words: MarketWords, installedWord:
     MarketRow(
         title = skill.name,
         body = listOf(if (skill.installed) installedWord else words.installs(skill.installs), if (skill.trusted) words.trusted else null, skill.repo).filterNotNull().joinToString(" · "),
-        look = lookFor(skill.name, R.drawable.ic_set_bolt, HermesTileColors.amber),
+        icon = iconFor(skill.name, R.drawable.ic_set_bolt),
         tag = "HermesFoundSkill-${skill.id}", onClick = onClick,
     )
 }
@@ -180,7 +163,7 @@ internal fun FoundSkillSheet(
     val checked = state.checked?.takeIf { it.first == skill.id }?.second
     MarketSheet("HermesFoundSkillDetail", onDismiss) {
         DetailHeading(
-            lookFor(skill.name, R.drawable.ic_set_bolt, HermesTileColors.amber), skill.name,
+            iconFor(skill.name, R.drawable.ic_set_bolt), skill.name,
             listOfNotNull(skill.repo, words.trusted.takeIf { skill.trusted }).joinToString(" · "),
         )
         if (checked != null) {
@@ -190,15 +173,15 @@ internal fun FoundSkillSheet(
                 "warn" -> words.warn to HermesTileColors.orange
                 else -> words.blocked to HermesTileColors.red
             }
-            StatusRow(text, detail = (listOf(words.contents(checked.files, checked.scripts)) + checked.findings.map { "• $it" }).joinToString("\n"), leading = { StatusDot(colour) })
+            ShellNotice(text, note = (listOf(words.contents(checked.files, checked.scripts)) + checked.findings.map { "• $it" }).joinToString("\n"), tone = colour)
             if (checked.source.startsWith("https://github.com/")) QuietButton(words.source, "HermesFoundSkillSource") { model.open(checked.source) }
         }
         val problem = state.problems[skill.id].orEmpty()
-        if (problem.isNotBlank()) StatusRow(words.problem(problem), leading = { StatusDot(HermesTileColors.orange) })
+        if (problem.isNotBlank()) ShellNotice(words.problem(problem), tone = HermesTileColors.orange)
         when {
-            state.checking == skill.id -> StatusRow(words.checking, leading = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) })
+            state.checking == skill.id -> ShellNotice(words.checking)
             state.installing -> DetailProgress()
-            skill.installed -> StatusRow(installedWord, leading = { StatusDot(HermesTileColors.green) })
+            skill.installed -> ShellNotice(installedWord, tone = HermesTileColors.green)
             checked == null -> DetailButton(words.check, true, "HermesFoundSkillCheck") { model.check(skill) }
             checked.verdict == "blocked" -> Unit
             else -> DetailButton(if (checked.verdict == "clean") words.install else words.installAnyway, true, "HermesFoundSkillInstall") { model.install(skill, onChanged) }
@@ -208,32 +191,5 @@ internal fun FoundSkillSheet(
 }
 
 @Composable
-private fun StatusDot(color: Color) = Box(Modifier.padding(5.dp).size(10.dp).background(color, CircleShape))
-
-/** What is going on, in one card: a sign, a line, and what there is to know about it. */
-@Composable
-private fun StatusRow(text: String, detail: String = "", leading: @Composable () -> Unit) {
-    ShellGroupCard {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = if (detail.isBlank()) Alignment.CenterVertically else Alignment.Top,
-        ) {
-            leading()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text, style = MaterialTheme.typography.bodyLarge)
-                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun QuietButton(label: String, tag: String, danger: Boolean = false, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick).testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-    }
-}
+internal fun QuietButton(label: String, tag: String, danger: Boolean = false, onClick: () -> Unit) =
+    ShellQuietButton(label, Modifier.testTag(tag), destructive = danger, onClick = onClick)

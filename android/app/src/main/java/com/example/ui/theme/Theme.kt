@@ -324,7 +324,7 @@ fun MyApplicationTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
-            content = content
+            content = { com.mobilefork.hermesagent.ui.theme.HermesTouch(content) }
         )
     }
 }

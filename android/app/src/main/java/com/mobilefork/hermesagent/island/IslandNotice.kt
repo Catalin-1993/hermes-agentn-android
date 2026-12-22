@@ -136,7 +136,7 @@ object IslandNotice {
         return NotificationCompat.Builder(context, WORK_CHANNEL)
             .setSmallIcon(R.drawable.ic_nav_agent)
             .setContentTitle(card?.title?.ifBlank { null } ?: words.running)
-            .setContentText(listOfNotNull(card?.line, words.more(others).takeIf { others > 0 }).joinToString(" · "))
+            .setContentText(listOfNotNull(card?.line, "+$others".takeIf { others > 0 }).joinToString(" · "))
             .setStyle(NotificationCompat.ProgressStyle().setProgressIndeterminate(true))
             .setOngoing(true)
             .setSilent(true)

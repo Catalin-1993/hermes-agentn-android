@@ -68,7 +68,7 @@ internal fun SettingsDisclosure(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-                    Text(summary, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
+                    if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
                 }
                 Icon(
                     painter = painterResource(R.drawable.ic_ui_chevron_right),

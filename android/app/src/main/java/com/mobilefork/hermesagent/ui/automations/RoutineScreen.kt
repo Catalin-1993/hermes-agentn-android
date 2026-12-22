@@ -26,13 +26,10 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,12 +59,16 @@ import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.TextButton
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 private val RoutineSaver = androidx.compose.runtime.saveable.Saver<Routine, String>(save = { it.toJson() }, restore = { Routine.fromJson(it) })
 
@@ -130,7 +131,7 @@ internal fun RoutineScreen(
                 if (!creating && stored != null) RoutineTools(stored, onDelete = { confirmDelete = true })
             }
             Column(
-                modifier = Modifier.weight(1f).verticalScroll(scroll).imePadding().padding(horizontal = ShellPageMargin).padding(bottom = 130.dp),
+                modifier = Modifier.weight(1f).verticalScroll(scroll).imePadding().padding(horizontal = ShellPageMargin).padding(bottom = assistClearance()),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 RoutineBoard(
@@ -141,7 +142,7 @@ internal fun RoutineScreen(
                     },
                 )
                 if (stored != null) RoutineFacts(stored, words)
-                ShellSegmentedTabs(
+                ShellTextTabs(
                     options = listOf(words.settings, words.runs), selectedIndex = tab, onSelect = { if (!creating || it == 0) tab = it },
                     testTagPrefix = "HermesRoutineTab",
                 )
@@ -149,7 +150,7 @@ internal fun RoutineScreen(
                     RoutineForm(draft, creating, agents, anchors, showErrors, onChange = { draft = it }, onOpenConversation = onOpenConversation)
                     if (creating) {
                         val ready = draft.task.isNotBlank() && draft.schedule.isNotBlank()
-                        com.mobilefork.hermesagent.ui.theme.Button(
+                        Button(
                             onClick = {
                                 if (!ready) showErrors = true
                                 else {
@@ -228,7 +229,7 @@ private fun RoutineBoard(routine: Routine, words: AutomationWords, agents: List<
                 modifier = Modifier.fillMaxWidth().testTag("HermesRoutineStep$index"),
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    KindTile(kindIcon(kind, "schedule"), kindTone(kind))
+                    KindTile(kindIcon(kind, "schedule"))
                     Column(Modifier.weight(1f)) {
                         Text(words.kind(kind).uppercase(words.locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = LocalHermesGlassTokens.current.mutedText)
                         Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -295,7 +296,7 @@ private fun RoutineForm(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(template.words(template.title, language), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                             Text(template.words(template.description, language), style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
-                            Text("${words.templateCategory(template.category)} · ${words.routineSchedule(template.time.schedule())}", style = MaterialTheme.typography.labelSmall, color = RoutineTone)
+                            Text("${words.templateCategory(template.category)} · ${words.routineSchedule(template.time.schedule())}", style = MaterialTheme.typography.labelSmall, color = LocalHermesGlassTokens.current.mutedText)
                         }
                     }
                 }

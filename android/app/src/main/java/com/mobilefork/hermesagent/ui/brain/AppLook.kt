@@ -23,6 +23,6 @@ internal val LocalAppLook = staticCompositionLocalOf<AppLook?> { null }
 internal fun WithAppLook(content: @Composable () -> Unit) {
     val look = LocalAppLook.current ?: return content()
     MaterialTheme(colorScheme = look.colors, typography = look.typography, shapes = look.shapes) {
-        CompositionLocalProvider(LocalDensity provides look.density, content = content)
+        CompositionLocalProvider(LocalDensity provides look.density) { com.mobilefork.hermesagent.ui.theme.HermesTouch(content) }
     }
 }

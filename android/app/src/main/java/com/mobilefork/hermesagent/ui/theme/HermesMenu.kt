@@ -55,7 +55,7 @@ internal fun DropdownMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset.Zero,
     shape: Shape = RoundedCornerShape(20.dp),
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = sheetCanvas(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = remember { MutableTransitionState(false) }

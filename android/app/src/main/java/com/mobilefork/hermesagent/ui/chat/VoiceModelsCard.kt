@@ -11,12 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +34,12 @@ import androidx.core.content.ContextCompat
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.OutlinedButton
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Slider
+import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.voice.LocalSpeechEngine
 import com.mobilefork.hermesagent.voice.LocalTtsEngine
@@ -378,7 +378,6 @@ private fun CloneRecording(spec: VoiceModelSpec, onChanged: () -> Unit) {
                 },
                 label = { Text("The words you said, exactly") },
                 modifier = Modifier.fillMaxWidth().testTag("HermesVoiceTranscript"),
-                shape = RoundedCornerShape(16.dp),
                 minLines = 2,
             )
             if (LocalSpeechEngine.isAvailable(context)) {

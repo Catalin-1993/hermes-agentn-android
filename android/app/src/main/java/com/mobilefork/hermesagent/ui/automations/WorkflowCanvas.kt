@@ -328,7 +328,6 @@ private fun StepCard(
 ) {
     val words = LocalAutomationWords.current
     val density = LocalDensity.current.density
-    val tone = kindTone(node.kind)
     val shape = RoundedCornerShape(16.dp)
     val onSurface = MaterialTheme.colorScheme.onSurface
     val muted = LocalHermesGlassTokens.current.mutedText
@@ -357,7 +356,7 @@ private fun StepCard(
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                KindTile(node.icon(), tone, 32.dp)
+                KindTile(node.icon(), 32.dp)
                 Column(Modifier.weight(1f)) {
                     Text(words.kind(node.kind).uppercase(words.locale), fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.6.sp, fontWeight = FontWeight.SemiBold, color = muted, maxLines = 1)
                     Text(words.label(node), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)

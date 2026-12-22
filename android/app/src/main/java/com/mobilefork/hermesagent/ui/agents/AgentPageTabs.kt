@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +56,9 @@ import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.delay
@@ -74,7 +75,7 @@ internal fun AgentApprovalsTab() {
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("HermesApprovalsList"),
-        contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, top = 6.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, top = 6.dp, bottom = shellBottomClearance() + 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(pending, key = { it.id }) { change ->
@@ -142,7 +143,7 @@ internal fun AgentAutomationsTab(agent: AgentProfile, onOpen: (target: String) -
     }
     CompositionLocalProvider(LocalAutomationWords provides words) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = ShellPageMargin)) {
-            ShellSegmentedTabs(
+            ShellTextTabs(
                 options = listOf(words.routines, words.workflows),
                 selectedIndex = part,
                 onSelect = { part = it },
@@ -156,7 +157,7 @@ internal fun AgentAutomationsTab(agent: AgentProfile, onOpen: (target: String) -
             if (items.isEmpty()) {
                 AgentPageEmpty(if (part == 0) words.agentRoutinesEmpty else words.agentWorkflowsEmpty, if (part == 0) words.routineHint else words.fullWorkflowHint)
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = shellBottomClearance() + 8.dp)) {
                     item {
                         ShellGroupCard {
                             items.forEachIndexed { index, item ->
@@ -194,6 +195,7 @@ internal fun AgentSetupTab(agent: AgentProfile, viewModel: AgentsViewModel, onOp
         isMain = agent.isMain,
         isNew = false,
         showAvatar = false,
+        bottomClearance = shellBottomClearance() + 8.dp,
         savedNow = saved,
         nameAvailable = viewModel.isNameAvailable(draft.name, draft.id),
         mainModelLine = if (agent.isMain) viewModel.mainModelLine() else "",

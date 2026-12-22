@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -146,6 +147,10 @@ class LiveInChatTest {
         settle(2)
     }
 
+    /** Said once in the chat. The side menu, closed beside it, names a conversation after its first words. */
+    private fun isInTheChat(words: String) =
+        compose.onNode(hasText(words, substring = true) and hasAnyAncestor(hasTestTag("nav_drawer")).not()).assertExists()
+
     @Test
     fun theCallStaysInTheChatAndTheMessageBoxKeepsItsSize() {
         openChat()
@@ -200,7 +205,7 @@ class LiveInChatTest {
         compose.onNodeWithTag("HermesLiveDone").performClick()
         hear { triggerOnResults(words("the end")) }
         shot("live-done")
-        compose.onNodeWithText("first part second part the end", substring = true).assertExists()
+        isInTheChat("first part second part the end")
         compose.onAllNodesWithTag("HermesLiveDone").assertCountEquals(0)
         compose.onNodeWithTag("HermesLiveEnd").assertIsDisplayed()
     }
@@ -215,7 +220,7 @@ class LiveInChatTest {
         settle(1)
         tap("HermesLiveMute")
         hear { triggerOnResults(words("all of it")) }
-        compose.onNodeWithText("all of it", substring = true).assertExists()
+        isInTheChat("all of it")
         compose.onAllNodes(hasText("Thinking", substring = true)).assertCountEquals(0)
     }
 
@@ -228,7 +233,7 @@ class LiveInChatTest {
         tap("HermesChatSendButton")
         shot("live-sent")
         compose.onNodeWithTag("HermesChatInput").assert(hasText("typed while live", substring = true).not())
-        compose.onNodeWithText("typed while live", substring = true).assertExists()
+        isInTheChat("typed while live")
         compose.onNodeWithTag("HermesLiveEnd").assertIsDisplayed()
     }
 
@@ -239,7 +244,7 @@ class LiveInChatTest {
         compose.onNodeWithTag("HermesChatInput").performTextInput("half a draft")
         settle()
         hear { triggerOnResults(words("spoken words")) }
-        compose.onNodeWithText("spoken words", substring = true).assertExists()
+        isInTheChat("spoken words")
         compose.onNodeWithText("half a draft").assertExists()
     }
 }

@@ -303,6 +303,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startOpenRouterOAuth(option: AuthOption): Boolean {
         val strings = currentStrings()
+        com.mobilefork.hermesagent.freemodels.FreeModels.dropClaim(getApplication())
         val state = UUID.randomUUID().toString()
         // Prefer custom-scheme callback so in-app WebView can return to Hermes without localhost.
         val customSchemeStart = OpenRouterOAuthClient.createStartRequest(state = state)

@@ -1,6 +1,5 @@
 package com.mobilefork.hermesagent.ui.chat
 
-import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
 import android.content.Context
 import com.mobilefork.hermesagent.api.ChatContentPart
 import com.mobilefork.hermesagent.api.ChatMessage
@@ -25,6 +24,10 @@ import com.mobilefork.hermesagent.device.HermesTermuxPackageManager
 import com.mobilefork.hermesagent.device.HermesWorkspaceFileBridge
 import com.mobilefork.hermesagent.device.NativeAndroidShellTool
 import com.mobilefork.hermesagent.device.publishValueIfActive
+import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
+import java.io.InterruptedIOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -32,9 +35,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.InterruptedIOException
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 class NativeToolCallingChatClient(
     context: Context,
@@ -5576,7 +5576,7 @@ class NativeToolCallingChatClient(
                     add("Only report UI or automation effects returned by the tool.")
                 }
                 if (NativeBrainTools.LIBRARY in toolNames || NativeBrainTools.CALENDAR in toolNames) {
-                    add("The person's Library (notes and pages) and Calendar in this app are read and changed only with brain_library and brain_calendar. To create a page, call brain_library with action create, a title and Markdown content; to add an event, call brain_calendar with action create, a title and a date. A change waits for the person's approval; if the tool answers that it was rejected, say so.")
+                    add("The person's Library (notes and pages) and Calendar in this app are read and changed only with brain_library and brain_calendar. To create a page, call brain_library with action create, a title and Markdown content; to add an event, call brain_calendar with action create, a title and a date. The app shows the person a card to edit, accept or reject any change, so call the tool right away and never ask in the chat too; if the tool answers that it was rejected, say so.")
                 }
                 if ("hy_memory_tool" in toolNames || toolNames.any { it.startsWith("memory_") }) {
                     add("Use memory tools only for the requested retain, recall, list, or delete operation.")

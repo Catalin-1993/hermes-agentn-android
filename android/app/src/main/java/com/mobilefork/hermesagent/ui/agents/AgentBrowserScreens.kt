@@ -27,11 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,8 +69,12 @@ import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
+import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
@@ -91,7 +92,7 @@ internal fun AgentBrowserTab(agent: AgentProfile, onTakeControl: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = ShellPageMargin)
-            .padding(top = 2.dp, bottom = 14.dp)
+            .padding(top = 2.dp, bottom = shellBottomClearance() + 4.dp)
             .testTag("HermesAgentBrowserTab"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

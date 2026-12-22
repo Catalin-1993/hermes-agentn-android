@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +58,7 @@ import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.i18n.AgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.shell.ShellEntryField
 import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
@@ -66,6 +66,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellTabContent
 import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
@@ -334,7 +335,7 @@ private fun shareAgent(context: Context, agent: AgentProfile, title: String) {
 @Composable
 internal fun AgentPageEmpty(title: String, note: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = 72.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = 32.dp).padding(bottom = ShellBottomClearance),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {

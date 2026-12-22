@@ -74,7 +74,7 @@ fun HermesTheme(
             colorScheme = resolved.colors,
             shapes = shapes,
             typography = typography,
-            content = content,
+            content = { HermesTouch(content) },
         )
     }
 }

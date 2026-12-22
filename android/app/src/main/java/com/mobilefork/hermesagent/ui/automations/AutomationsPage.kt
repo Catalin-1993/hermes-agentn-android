@@ -11,26 +11,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,11 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.automations.AutomationAssist
 import com.mobilefork.hermesagent.automations.Automations
@@ -62,19 +65,26 @@ import com.mobilefork.hermesagent.automations.starterFlow
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.shell.ShellBoxVeil
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
 import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
-import com.mobilefork.hermesagent.ui.shell.ShellVeil
+import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
+import com.mobilefork.hermesagent.ui.shell.shellBoxClearance
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
+import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.TextButton
 
 /**
  * Where an Automations page stands: its list, one routine (a new one carries the agent it is for), or one workflow.
@@ -141,7 +151,6 @@ internal data class AutomationItem(
     val name: String,
     val detail: String,
     val icon: ImageVector,
-    val tone: androidx.compose.ui.graphics.Color,
     val status: String,
     val recency: Long,
     val routine: Boolean,
@@ -163,7 +172,7 @@ internal fun rememberAutomationItems(words: AutomationWords): List<AutomationIte
                 key = AutomationTarget.routine(routine.id),
                 name = routine.name.ifBlank { words.untitled },
                 detail = words.routineSchedule(routine.schedule) + " · " + if (routine.paused) words.routineStatus("paused") else ago(routine.lastRunAt, words),
-                icon = Icons.Outlined.Schedule, tone = RoutineTone,
+                icon = Icons.Outlined.Schedule,
                 status = when (state) { "failed" -> "failed"; "running" -> "running"; else -> "" },
                 recency = maxOf(routine.lastRunAt, routine.updatedAt), routine = true,
                 agentIds = setOf(routine.agentId.ifBlank { AgentProfile.MAIN_ID }),
@@ -175,7 +184,7 @@ internal fun rememberAutomationItems(words: AutomationWords): List<AutomationIte
                 key = AutomationTarget.workflow(record.id),
                 name = record.doc.name.ifBlank { words.untitled },
                 detail = words.steps(record.doc.steps.size) + " · " + ago(last?.createdAt ?: 0L, words),
-                icon = kindIcon(NodeKind.Trigger, record.doc.trigger.text("type")), tone = WorkflowTone,
+                icon = kindIcon(NodeKind.Trigger, record.doc.trigger.text("type")),
                 status = last?.status?.name.orEmpty(),
                 recency = maxOf(record.updatedAt, last?.createdAt ?: 0L), routine = false,
                 agentIds = record.doc.nodes.filter { it.kind == NodeKind.Agent }.map { idOfName(it.text("agent")) }.toSet(),
@@ -215,8 +224,8 @@ private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NewButton(words.newRoutine, Icons.Outlined.Schedule, RoutineTone, "HermesAutomationsNewRoutine", Modifier.weight(1f)) { onOpen(AutomationTarget.newRoutine()) }
-            NewButton(words.newWorkflow, Icons.Outlined.AccountTree, WorkflowTone, "HermesAutomationsNewWorkflow", Modifier.weight(1f), ::newWorkflow)
+            NewButton(words.newRoutine, Icons.Outlined.Schedule, "HermesAutomationsNewRoutine", Modifier.weight(1f)) { onOpen(AutomationTarget.newRoutine()) }
+            NewButton(words.newWorkflow, Icons.Outlined.AccountTree, "HermesAutomationsNewWorkflow", Modifier.weight(1f), ::newWorkflow)
         }
         if (items.isEmpty()) {
             StartChoices(words, onRoutine = { onOpen(AutomationTarget.newRoutine()) }, onWorkflow = ::newWorkflow, modifier = Modifier.weight(1f))
@@ -232,7 +241,7 @@ private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (
             }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("HermesAutomationsList"),
-                contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, bottom = 120.dp),
+                contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, bottom = assistClearance()),
             ) {
                 if (shown.isEmpty()) item { Text(words.noMatch, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText, modifier = Modifier.padding(16.dp)) }
                 item {
@@ -250,7 +259,7 @@ private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (
 }
 
 @Composable
-private fun NewButton(text: String, icon: ImageVector, tone: androidx.compose.ui.graphics.Color, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun NewButton(text: String, icon: ImageVector, tag: String, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -259,7 +268,7 @@ private fun NewButton(text: String, icon: ImageVector, tone: androidx.compose.ui
         modifier = modifier.testTag(tag),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            KindTile(icon, tone, 28.dp)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
             Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -269,33 +278,33 @@ private fun NewButton(text: String, icon: ImageVector, tone: androidx.compose.ui
 @Composable
 private fun StartChoices(words: AutomationWords, onRoutine: () -> Unit, onWorkflow: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = ShellPageMargin).padding(bottom = 110.dp).testTag("HermesAutomationsStart"),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ShellPageMargin).padding(top = 24.dp, bottom = assistClearance()).testTag("HermesAutomationsStart"),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(words.startTitle, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
         Text(words.startHint, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        StartCard(words.routine, words.routineHint, Icons.Outlined.Schedule, RoutineTone, words.recommended, "HermesAutomationsStartRoutine", onRoutine)
-        StartCard(words.fullWorkflow, words.fullWorkflowHint, Icons.Outlined.AccountTree, WorkflowTone, "", "HermesAutomationsStartWorkflow", onWorkflow)
+        StartCard(words.routine, words.routineHint, Icons.Outlined.Schedule, words.recommended, "HermesAutomationsStartRoutine", onRoutine)
+        StartCard(words.fullWorkflow, words.fullWorkflowHint, Icons.Outlined.AccountTree, "", "HermesAutomationsStartWorkflow", onWorkflow)
     }
 }
 
 @Composable
-private fun StartCard(title: String, hint: String, icon: ImageVector, tone: androidx.compose.ui.graphics.Color, badge: String, tag: String, onClick: () -> Unit) {
+private fun StartCard(title: String, hint: String, icon: ImageVector, badge: String, tag: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-        border = BorderStroke(1.dp, if (badge.isNotEmpty()) tone.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        border = BorderStroke(1.dp, if (badge.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
         modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            KindTile(icon, tone, 42.dp)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
-                    if (badge.isNotEmpty()) Text(badge, style = MaterialTheme.typography.labelSmall, color = tone, modifier = Modifier.padding(top = 1.dp))
+                    if (badge.isNotEmpty()) Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 1.dp))
                 }
                 Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
             }
@@ -315,7 +324,7 @@ internal fun AutomationRow(item: AutomationItem, onOpen: () -> Unit) {
         subtitle = item.detail,
         onClick = onOpen,
         modifier = Modifier.testTag("HermesAutomationRow_${item.name}"),
-        leading = { KindTile(item.icon, item.tone) },
+        leading = { ShellRowIcon(rememberVectorPainter(item.icon)) },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (item.status.isNotEmpty()) StatusMark(item.status, 16.dp)
@@ -342,17 +351,21 @@ internal fun AutomationRow(item: AutomationItem, onOpen: () -> Unit) {
             title = { Text(if (item.routine) words.deleteRoutineConfirm else words.confirmDelete(item.name)) },
             text = { Text(if (item.routine) words.deleteRoutineHint else words.confirmDeleteHint) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     confirm = false
                     if (item.routine) Automations.deleteRoutine(context, id) else Automations.deleteWorkflow(context, id)
                 }, modifier = Modifier.testTag("HermesAutomationDeleteConfirm")) { Text(words.delete, color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(words.cancel) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(words.cancel) } },
         )
     }
 }
 
-/** The page's floating chat bar, over whatever is open: it makes a routine or a workflow, or changes the open one. */
+/** The bottom space these pages leave: they draw to the screen's edge, under the message box and the tab bar. */
+@Composable
+internal fun assistClearance(): Dp = shellBoxClearance() + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/** The page's message box, where the chat has its own: it makes a routine or a workflow, or changes the open one. */
 @Composable
 internal fun AssistBar(
     memory: AssistMemory,
@@ -365,9 +378,12 @@ internal fun AssistBar(
 ) {
     ShellFloatingBox()
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        // A list or a form fades out behind the bar; the canvas runs on under it, as on the Mac.
-        if (current == null) ShellVeil(height = 128.dp, solid = 52.dp)
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = ShellPageMargin, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // What is under it dissolves behind the box, and is gone before the tab bar.
+        ShellBoxVeil(system = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+        Column(
+            Modifier.fillMaxWidth().shellAboveBarAndKeyboardInsideSystemBars(lowerBy = CHAT_COMPOSER_LOWER_BY).padding(horizontal = ShellPageMargin).padding(bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             AssistReply(memory)
             AssistInput(memory, current, routine, onOpen, onUpdatedWorkflow, onUpdatedRoutine)
         }

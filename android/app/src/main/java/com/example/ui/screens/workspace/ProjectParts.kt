@@ -15,8 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,9 +23,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
 /**
@@ -54,7 +54,7 @@ internal fun ProjectEditPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ShellBottomClearance + 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = shellBottomClearance() + 8.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -118,7 +118,6 @@ internal fun ProjectField(
         minLines = minLines,
         maxLines = maxLines,
         singleLine = minLines == 1 && maxLines == 1,
-        shape = RoundedCornerShape(16.dp),
     )
 }
 
@@ -130,7 +129,7 @@ internal fun ProjectChoice(
     onSelect: (Int) -> Unit,
     tag: String,
 ) {
-    ShellSegmentedTabs(
+    ShellTextTabs(
         options = options,
         selectedIndex = selectedIndex.coerceAtLeast(0),
         onSelect = onSelect,

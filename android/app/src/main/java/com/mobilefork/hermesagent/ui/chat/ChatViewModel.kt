@@ -1,52 +1,57 @@
 package com.mobilefork.hermesagent.ui.chat
 
-import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
-import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
-import com.mobilefork.hermesagent.data.AgentProfile
-import com.mobilefork.hermesagent.island.ChatTurnNews
-import com.mobilefork.hermesagent.island.Island
-import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
-import java.util.concurrent.atomic.AtomicReference
-import com.mobilefork.hermesagent.data.AgentStore
-import com.mobilefork.hermesagent.data.StoredConversation
-import com.mobilefork.hermesagent.data.effectiveSettings
-import com.mobilefork.hermesagent.ui.i18n.chatStringsFor
-import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
-
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.text.format.DateFormat
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mobilefork.hermesagent.api.ChatCompletionRequest
 import com.mobilefork.hermesagent.api.ChatContentPart
 import com.mobilefork.hermesagent.api.ChatMessage
-import com.mobilefork.hermesagent.api.HermesEndpointUrl
 import com.mobilefork.hermesagent.api.HermesApiClient
+import com.mobilefork.hermesagent.api.HermesEndpointUrl
 import com.mobilefork.hermesagent.api.HermesSseClient
 import com.mobilefork.hermesagent.api.HermesToolActivity
 import com.mobilefork.hermesagent.backend.BackendKind
 import com.mobilefork.hermesagent.backend.HermesRuntimeManager
 import com.mobilefork.hermesagent.backend.LocalBackendStatus
 import com.mobilefork.hermesagent.backend.OnDeviceBackendManager
-import com.mobilefork.hermesagent.data.ConversationStore
+import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettings
 import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.data.ConversationStore
 import com.mobilefork.hermesagent.data.HermesNetworkPolicy
 import com.mobilefork.hermesagent.data.McpPromptCacheResendPolicy
 import com.mobilefork.hermesagent.data.McpSettingsStore
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.data.SecureSecretsStore
+import com.mobilefork.hermesagent.data.StoredConversation
 import com.mobilefork.hermesagent.data.StoredConversationAttachment
 import com.mobilefork.hermesagent.data.StoredConversationMessage
+import com.mobilefork.hermesagent.data.effectiveSettings
 import com.mobilefork.hermesagent.device.AutomationPublicationGate
+import com.mobilefork.hermesagent.island.ChatTurnNews
+import com.mobilefork.hermesagent.island.Island
+import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
+import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
+import com.mobilefork.hermesagent.ui.chat.rich.RICH_BLOCKS_PROMPT
+import com.mobilefork.hermesagent.ui.chat.rich.textWithoutRichBlocks
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
+import com.mobilefork.hermesagent.ui.i18n.chatStringsFor
 import com.mobilefork.hermesagent.ui.i18n.hermesStringsFor
+import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
 import com.mobilefork.hermesagent.ui.i18n.toolStreamInterrupted
-import kotlinx.coroutines.CoroutineStart
+import java.io.File
+import java.io.InterruptedIOException
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -58,7 +63,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import okhttp3.Call
@@ -74,12 +78,6 @@ import okio.ForwardingSource
 import okio.buffer
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.InterruptedIOException
-import java.net.URI
-import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicBoolean
 
 private val DIRECT_OPENAI_COMPATIBLE_PROVIDERS = setOf(
     "openrouter",
@@ -105,6 +103,7 @@ private val DIRECT_OPENAI_COMPATIBLE_PROVIDERS = setOf(
     "together",
     "fireworks",
     "deepinfra",
+    com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER,
 )
 internal val RESPONSES_API_PROVIDERS = setOf("openai", "codex")
 private const val STREAM_PERSIST_INTERVAL_MS = 400L
@@ -2732,6 +2731,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (!usesDirectOpenAiCompatibleTransport(provider) && !playCustomProvider) {
             return null
         }
+        if (provider == com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER) {
+            return ChatEndpoint(
+                baseUrl = HermesEndpointUrl.normalizeBaseUrl(com.mobilefork.hermesagent.freemodels.FreeModelsRouter.address(getApplication<Application>())),
+                apiKey = null,
+                modelName = com.mobilefork.hermesagent.freemodels.FreeModels.MODEL,
+                directProvider = true,
+                providerId = provider,
+            )
+        }
         val preset = ProviderPresets.find(provider)
         val baseUrl = settings.baseUrl.ifBlank { preset?.baseUrl.orEmpty() }
         val modelName = settings.model.ifBlank { preset?.modelHint.orEmpty() }
@@ -2868,7 +2876,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 id = summary.sessionId,
                 title = summary.title,
                 preview = summary.preview,
-                updatedLabel = DateFormat.format("MMM d, HH:mm", summary.updatedAtEpochMs).toString(),
+                updatedLabel = conversationMoment(summary.updatedAtEpochMs),
                 messageCount = summary.messageCount,
                 isDefaultTitle = summary.isDefaultTitle,
                 agentId = summary.primaryAgentId,

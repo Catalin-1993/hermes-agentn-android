@@ -1,20 +1,12 @@
 package com.mobilefork.hermesagent.ui.chat
 
 import android.app.Application
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -27,7 +19,9 @@ import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.data.SecureSecretsStore
 import com.mobilefork.hermesagent.device.HermesHyMemoryBridge
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.savedFactsLabel
+import com.mobilefork.hermesagent.ui.shell.ShellNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,7 +127,7 @@ class ChatReadinessViewModel internal constructor(
                 val hasDirectCredential = runCatching {
                     val secrets = SecureSecretsStore(app)
                     val providerId = settings.provider.ifBlank { "openrouter" }
-                    secrets.loadApiKey(providerId).isNotBlank() ||
+                    com.mobilefork.hermesagent.freemodels.FreeModels.ready(app, providerId) ||
                         secrets.loadApiKey("openrouter").isNotBlank() ||
                     settings.baseUrl.isNotBlank()
                 }.getOrDefault(settings.provider.isNotBlank())
@@ -182,25 +176,5 @@ fun ChatReadinessStrip(
     }
     // A ready agent needs no status line; the strip only speaks up when it cannot answer yet.
     if (uiState.ready) return
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("HermesChatReadinessStrip"),
-        color = if (uiState.ready) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        } else {
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
-        },
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(
-                text = uiState.line,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    ShellNotice(LocalShellStrings.current.extra.capWaiting, modifier.testTag("HermesChatReadinessStrip"), note = uiState.line)
 }

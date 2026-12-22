@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,7 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.BuildConfig
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.i18n.*
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.HermesTheme
+import com.mobilefork.hermesagent.ui.theme.TextButton
 
 class AccessibilityDisclosureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,8 +31,6 @@ class AccessibilityDisclosureActivity : ComponentActivity() {
             HermesTheme {
                 var failed by remember { mutableStateOf(false) }
                 AlertDialog(
-                    containerColor = com.mobilefork.hermesagent.ui.privacy.opaquePrivacyDialogColor(
-                        androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh),
                     modifier = Modifier.testTag("AccessibilityDisclosure"),
                     onDismissRequest = ::finish,
                     title = { Text(strings.accessibilityDisclosureTitle()) },

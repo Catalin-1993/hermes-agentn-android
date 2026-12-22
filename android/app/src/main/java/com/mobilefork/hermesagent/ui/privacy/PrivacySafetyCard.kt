@@ -4,18 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.ui.shell.ShellChevron
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
-import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
-import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,15 +16,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.privacy.AiContentReportClient
 import com.mobilefork.hermesagent.privacy.AiReportReceipt
 import com.mobilefork.hermesagent.privacy.AiReportReceiptStore
 import com.mobilefork.hermesagent.ui.i18n.HermesStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalPrivacyText
 import com.mobilefork.hermesagent.ui.i18n.PrivacyText
 import com.mobilefork.hermesagent.ui.i18n.privacyText
 import com.mobilefork.hermesagent.ui.i18n.revokeAccessibilityDisclosure
 import com.mobilefork.hermesagent.ui.i18n.revokeRemoteProcessing
-import com.mobilefork.hermesagent.ui.i18n.LocalPrivacyText
+import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +128,6 @@ fun PrivacySafetyCard(strings: HermesStrings) {
     }
     selected?.let { receipt ->
         AlertDialog(
-            containerColor = opaquePrivacyDialogColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             onDismissRequest = { if (!busy) selected = null },
             title = { Text(strings.privacyText(PrivacyText.DELETE)) },
             text = { Text(receipt.id) },

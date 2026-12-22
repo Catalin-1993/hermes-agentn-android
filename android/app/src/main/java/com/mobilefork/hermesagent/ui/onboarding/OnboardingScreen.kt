@@ -67,6 +67,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mobilefork.hermesagent.BuildConfig
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
@@ -77,11 +81,14 @@ import com.mobilefork.hermesagent.data.OnboardingAnswers
 import com.mobilefork.hermesagent.data.OnboardingStore
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.data.onboardingPersona
+import com.mobilefork.hermesagent.freemodels.FreeModels
 import com.mobilefork.hermesagent.data.personaAfterOnboarding
 import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.agents.AvatarPickerSheet
+import com.mobilefork.hermesagent.ui.i18n.FreeWords
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.UiLanguage
+import com.mobilefork.hermesagent.ui.settings.FreeServicesSection
 import com.mobilefork.hermesagent.ui.settings.SettingsViewModel
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
 import com.mobilefork.hermesagent.ui.shell.ShellEntryField
@@ -121,6 +128,8 @@ internal fun OnboardingScreen(
     var userAvatar by rememberSaveable { mutableStateOf(previous.userAvatar) }
     var providerChosen by rememberSaveable { mutableStateOf(false) }
     var choosingAvatar by remember { mutableStateOf(false) }
+    var brain by rememberSaveable { mutableStateOf<Brain?>(null) }
+    val free by FreeModels.state.collectAsState()
 
     fun finish() {
         val answers = OnboardingAnswers(userName, userAvatar, tone, purposes.toSet())
@@ -135,6 +144,8 @@ internal fun OnboardingScreen(
     }
 
     fun skipAll() {
+        // A service connected here is meant to be used, whatever is left for later.
+        if (settings.provider == FreeModels.PROVIDER) settingsViewModel.save()
         store.skip()
         onFinished()
     }
@@ -196,6 +207,12 @@ internal fun OnboardingScreen(
                         },
                     )
                     2 -> BrainStep(
+                        brain = brain,
+                        onBrain = { chosen ->
+                            brain = chosen
+                            if (chosen == Brain.Free && free.connected.isNotEmpty()) settingsViewModel.updateProvider(FreeModels.PROVIDER)
+                        },
+                        onFreeConnected = { settingsViewModel.updateProvider(FreeModels.PROVIDER) },
                         provider = settings.provider.takeIf { providerChosen }.orEmpty(),
                         apiKey = settings.apiKey,
                         onProvider = { id ->
@@ -376,9 +393,78 @@ private fun SelectRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** What the agent thinks with: free cloud models, a provider the person pays, or a model on the phone. */
+private enum class Brain { Free, Key, Phone }
+
 @Composable
 private fun BrainStep(
+    brain: Brain?,
+    onBrain: (Brain) -> Unit,
+    onFreeConnected: () -> Unit,
+    provider: String,
+    apiKey: String,
+    onProvider: (String) -> Unit,
+    onApiKey: (String) -> Unit,
+    onGetKey: (String, String) -> Unit,
+) {
+    val shell = LocalShellStrings.current
+    val words = remember(shell) { FreeWords(shell.extra.mkLanguage) }
+    val choices = if (FreeModels.available) Brain.entries else listOf(Brain.Key, Brain.Phone)
+    StepTitle(shell.extra.obBrainTitle, words.chooseBody)
+    ShellGroupCard {
+        choices.forEachIndexed { index, choice ->
+            if (index > 0) ShellRowDivider()
+            BrainRow(
+                title = when (choice) { Brain.Free -> words.free; Brain.Key -> words.ownKey; Brain.Phone -> words.onPhone },
+                body = when (choice) { Brain.Free -> words.freeSub; Brain.Key -> words.ownKeySub; Brain.Phone -> words.onPhoneSub },
+                badge = words.recommended.takeIf { choice == Brain.Free },
+                selected = brain == choice,
+                testTag = "HermesOnboardingBrain-${choice.name}",
+            ) { onBrain(choice) }
+        }
+    }
+    when (brain) {
+        Brain.Free -> FreeServicesSection(viewModel(), viewModel(), words, onFreeConnected)
+        Brain.Key -> KeyStep(provider, apiKey, onProvider, onApiKey, onGetKey)
+        Brain.Phone -> Text(words.onPhoneNext, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
+        null -> Unit
+    }
+}
+
+@Composable
+private fun BrainRow(title: String, body: String, badge: String?, selected: Boolean, testTag: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .testTag(testTag)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                if (badge != null) {
+                    Text(
+                        badge,
+                        modifier = Modifier
+                            .background(LocalHermesGlassTokens.current.successContainer, RoundedCornerShape(50))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = LocalHermesGlassTokens.current.success,
+                    )
+                }
+            }
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeyStep(
     provider: String,
     apiKey: String,
     onProvider: (String) -> Unit,
@@ -392,7 +478,7 @@ private fun BrainStep(
             !BuildConfig.HERMES_PLAY_EDITION || com.mobilefork.hermesagent.play.PlayNetworkPolicy.supportsProvider(it.id)
         }
     }
-    StepTitle(shell.extra.obBrainTitle, shell.extra.obBrainBody)
+    Text(shell.extra.obBrainBody, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.forEach { preset ->
             ShellChoiceChip(
@@ -433,7 +519,6 @@ private fun BrainStep(
             }
         }
     }
-    Text(shell.extra.obBrainLocal, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

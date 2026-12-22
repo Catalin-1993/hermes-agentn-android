@@ -21,6 +21,10 @@ data class RemoteProcessingTarget(val provider: String, val endpoint: String) {
             if (BackendKind.fromPersistedValue(settings.onDeviceBackend) != BackendKind.NONE) return null
             val provider = settings.provider.trim().lowercase()
             require(provider.isNotBlank()) { "Choose an AI provider before sending" }
+            if (provider == com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER) {
+                // Several services may answer: the person agrees to these, by name.
+                return RemoteProcessingTarget(provider, com.mobilefork.hermesagent.freemodels.FreeModels.recipients(com.mobilefork.hermesagent.HermesApplication.instance))
+            }
             val baseUrl = settings.baseUrl.trim().ifBlank { ProviderPresets.find(provider)?.baseUrl.orEmpty() }
             if (baseUrl.isBlank()) return RemoteProcessingTarget(provider, "Provider-managed endpoint")
             require(baseUrl.none(Char::isWhitespace) && '?' !in baseUrl && '#' !in baseUrl) {

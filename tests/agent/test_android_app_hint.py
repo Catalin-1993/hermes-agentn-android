@@ -32,6 +32,13 @@ def test_the_android_hint_points_library_and_calendar_requests_at_their_tools(mo
     assert "it was wrong" in hint
 
 
+def test_the_android_hint_leaves_the_asking_to_the_apps_card(monkeypatch):
+    monkeypatch.setenv("HERMES_ANDROID_BOOTSTRAP", "1")
+    hint = _platform_hint(_agent("api_server"))
+    # The app shows every change for approval, so a question in the chat would ask the person twice.
+    assert "asks them twice" in hint and "call the tool right away" in hint
+
+
 def test_the_android_hint_asks_for_short_clean_replies(monkeypatch):
     monkeypatch.setenv("HERMES_ANDROID_BOOTSTRAP", "1")
     hint = _platform_hint(_agent("api_server"))

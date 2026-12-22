@@ -1,30 +1,21 @@
 package com.mobilefork.hermesagent.ui.agents
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,27 +28,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.ProviderPresets
-import com.mobilefork.hermesagent.data.SecureSecretsStore
+import com.mobilefork.hermesagent.ui.chat.freeFirst
 import com.mobilefork.hermesagent.ui.chat.usesDirectOpenAiCompatibleTransport
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.settings.SettingsDisclosure
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
+import com.mobilefork.hermesagent.ui.shell.ShellNotice
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.theme.Button
-import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.OutlinedButton
+import com.mobilefork.hermesagent.ui.shell.ShellSwitchRow
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.theme.TonalButton
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /** The fields the editor edits, separate from saving so the form can be shown on its own. */
 internal data class AgentDraft(
@@ -260,24 +259,25 @@ internal fun AgentEditorForm(
     showAvatar: Boolean = true,
     /** The form stays open after saving on the agent's page, so the button says it was done. */
     savedNow: Boolean = false,
+    /** What the form leaves free at its end. */
+    bottomClearance: Dp = 28.dp,
 ) {
     val shell = LocalShellStrings.current
-    val fieldShape = RoundedCornerShape(16.dp)
-    var advancedOpen by rememberSaveable { mutableStateOf(draft.provider.isNotBlank() || draft.toolsEnabled) }
+    val nameTaken = !nameAvailable && draft.name.isNotBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
+            .padding(horizontal = ShellPageMargin)
+            .padding(bottom = bottomClearance)
             .testTag("AgentEditor"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (showAvatar) Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AgentAvatar(
                 agent = draft.toProfile(),
@@ -287,48 +287,38 @@ internal fun AgentEditorForm(
                     .clickable(onClickLabel = shell.extra.avatarChange, onClick = onChangeAvatar)
                     .testTag("AgentAvatarButton"),
             )
-            TextButton(onClick = onChangeAvatar, modifier = Modifier.testTag("AgentChangeAvatar")) {
-                Text(shell.extra.avatarChange)
-            }
+            TonalButton(onClick = onChangeAvatar, modifier = Modifier.testTag("AgentChangeAvatar")) { Text(shell.extra.avatarChange) }
         }
-        run {
-            OutlinedTextField(
-                value = draft.name,
-                onValueChange = { onChange(draft.copy(name = it.take(AgentProfile.MAX_NAME_CHARS))) },
-                modifier = Modifier.fillMaxWidth().testTag("AgentNameInput"),
-                shape = fieldShape,
-                singleLine = true,
-                label = { Text(shell.agentNameField) },
-                isError = !nameAvailable && draft.name.isNotBlank(),
-                supportingText = {
-                    if (!nameAvailable && draft.name.isNotBlank()) Text(shell.agentNameTaken)
-                },
-            )
-            OutlinedTextField(
-                value = draft.title,
-                onValueChange = { onChange(draft.copy(title = it.take(AgentProfile.MAX_TITLE_CHARS))) },
-                modifier = Modifier.fillMaxWidth().testTag("AgentTitleInput"),
-                shape = fieldShape,
-                singleLine = true,
-                label = { Text(shell.agentRoleField) },
-            )
-            OutlinedTextField(
-                value = draft.description,
-                onValueChange = { onChange(draft.copy(description = it.take(AgentProfile.MAX_DESCRIPTION_CHARS))) },
-                modifier = Modifier.fillMaxWidth().testTag("AgentDescriptionInput"),
-                shape = fieldShape,
-                minLines = 2,
-                maxLines = 3,
-                label = { Text(shell.agentDescriptionField) },
-            )
-        }
+        OutlinedTextField(
+            value = draft.name,
+            onValueChange = { onChange(draft.copy(name = it.take(AgentProfile.MAX_NAME_CHARS))) },
+            modifier = Modifier.fillMaxWidth().testTag("AgentNameInput"),
+            singleLine = true,
+            label = { Text(shell.agentNameField) },
+            isError = nameTaken,
+            supportingText = if (nameTaken) ({ Text(shell.agentNameTaken) }) else null,
+        )
+        OutlinedTextField(
+            value = draft.title,
+            onValueChange = { onChange(draft.copy(title = it.take(AgentProfile.MAX_TITLE_CHARS))) },
+            modifier = Modifier.fillMaxWidth().testTag("AgentTitleInput"),
+            singleLine = true,
+            label = { Text(shell.agentRoleField) },
+        )
+        OutlinedTextField(
+            value = draft.description,
+            onValueChange = { onChange(draft.copy(description = it.take(AgentProfile.MAX_DESCRIPTION_CHARS))) },
+            modifier = Modifier.fillMaxWidth().testTag("AgentDescriptionInput"),
+            minLines = 2,
+            maxLines = 3,
+            label = { Text(shell.agentDescriptionField) },
+        )
         OutlinedTextField(
             value = draft.persona,
             onValueChange = {
                 onChange(draft.copy(persona = if (isMain) it else it.take(AgentProfile.MAX_PERSONA_CHARS)))
             },
             modifier = Modifier.fillMaxWidth().testTag("AgentPersonaInput"),
-            shape = fieldShape,
             minLines = 3,
             maxLines = 8,
             label = { Text(shell.agentInstructionsField) },
@@ -336,50 +326,26 @@ internal fun AgentEditorForm(
                 { Text("${draft.persona.length} / ${AgentProfile.MAX_PERSONA_CHARS}") }
             },
         )
-        run {
-            ShellRowDivider()
-            ShellListRow(
-                title = shell.agentAdvanced,
-                modifier = Modifier.testTag("AgentAdvancedToggle"),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
-                onClick = { advancedOpen = !advancedOpen },
-                trailing = { ShellChevron() },
-            )
-            if (advancedOpen) {
-                if (isMain) {
-                    MainAdvancedFields(modelLine = mainModelLine, onOpenModels = onOpenModels)
-                } else {
-                    AgentAdvancedFields(draft = draft, onChange = onChange)
-                }
-            }
-        }
-        if (errorText.isNotBlank()) {
-            Text(
-                errorText,
-                modifier = Modifier.testTag("AgentEditorError"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Button(
-            onClick = onSave,
-            enabled = saveEnabled && draft.name.isNotBlank() && nameAvailable,
-            modifier = Modifier.fillMaxWidth().testTag("AgentSave"),
+        SettingsDisclosure(
+            "AgentAdvancedToggle",
+            shell.agentAdvanced,
+            if (isMain) mainModelLine else ProviderPresets.find(draft.provider)?.label ?: shell.agentSameAsMain,
+            initiallyExpanded = draft.provider.isNotBlank() || draft.toolsEnabled,
         ) {
-            if (savedNow) {
-                Icon(painterResource(R.drawable.ic_ui_check), contentDescription = shell.save, modifier = Modifier.size(20.dp))
-            } else {
-                Text(if (isNew) shell.agentCreate else shell.save)
+            ShellGroupCard {
+                if (isMain) MainAdvancedFields(modelLine = mainModelLine, onOpenModels = onOpenModels)
+                else AgentAdvancedFields(draft = draft, onChange = onChange)
             }
         }
-        if (!isMain && !isNew) {
-            OutlinedButton(
-                onClick = onDelete,
-                modifier = Modifier.fillMaxWidth().testTag("AgentDelete"),
-            ) {
-                Text(shell.deleteAgent, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
-            }
-        }
+        if (errorText.isNotBlank()) ShellNotice(errorText, Modifier.testTag("AgentEditorError"), tone = MaterialTheme.colorScheme.error)
+        ShellMainButton(
+            if (isNew) shell.agentCreate else shell.save,
+            Modifier.testTag("AgentSave"),
+            enabled = saveEnabled && draft.name.isNotBlank() && nameAvailable,
+            done = savedNow,
+            onClick = onSave,
+        )
+        if (!isMain && !isNew) ShellQuietButton(shell.deleteAgent, Modifier.testTag("AgentDelete"), destructive = true, onClick = onDelete)
     }
 }
 
@@ -387,27 +353,16 @@ internal fun AgentEditorForm(
 @Composable
 private fun MainAdvancedFields(modelLine: String, onOpenModels: (() -> Unit)?) {
     val shell = LocalShellStrings.current
-    val glass = LocalHermesGlassTokens.current
     ShellListRow(
         title = shell.agentModelField,
         subtitle = modelLine,
         modifier = Modifier.testTag("AgentMainModelRow"),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
         onClick = onOpenModels,
         trailing = if (onOpenModels != null) ({ ShellChevron() }) else null,
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(shell.agentToolsTitle, style = MaterialTheme.typography.bodyLarge)
-            Text(shell.agentToolsBody, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
-        }
-        // The main agent always has the phone's tools.
-        Switch(checked = true, enabled = false, onCheckedChange = null, modifier = Modifier.testTag("AgentMainToolsSwitch"))
-    }
+    ShellRowDivider(startInset = 16.dp)
+    // The main agent always has the phone's tools.
+    ShellSwitchRow(shell.agentToolsTitle, checked = true, onChange = {}, subtitle = shell.agentToolsBody, enabled = false, switchTag = "AgentMainToolsSwitch")
 }
 
 @Composable
@@ -416,10 +371,9 @@ private fun AgentAdvancedFields(
     onChange: (AgentDraft) -> Unit,
 ) {
     val shell = LocalShellStrings.current
-    val glass = LocalHermesGlassTokens.current
     val context = LocalContext.current
     val providers = remember {
-        ProviderPresets.defaults.filter { usesDirectOpenAiCompatibleTransport(it.id) }
+        ProviderPresets.defaults.filter { usesDirectOpenAiCompatibleTransport(it.id) }.freeFirst(shell.extra.mkLanguage)
     }
     val selected = providers.firstOrNull { it.id == draft.provider }
     var menuOpen by remember { mutableStateOf(false) }
@@ -428,7 +382,7 @@ private fun AgentAdvancedFields(
     LaunchedEffect(draft.provider) {
         if (draft.provider.isBlank()) return@LaunchedEffect
         keyMissing = withContext(Dispatchers.IO) {
-            runCatching { SecureSecretsStore(context).loadApiKey(draft.provider).isBlank() }.getOrDefault(false)
+            runCatching { !com.mobilefork.hermesagent.freemodels.FreeModels.ready(context, draft.provider) }.getOrDefault(false)
         }
     }
     Box {
@@ -436,7 +390,6 @@ private fun AgentAdvancedFields(
             title = shell.agentProviderField,
             subtitle = selected?.label ?: shell.agentSameAsMain,
             modifier = Modifier.testTag("AgentProviderPicker"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
             onClick = { menuOpen = true },
             trailing = { ShellChevron() },
         )
@@ -463,37 +416,27 @@ private fun AgentAdvancedFields(
     if (keyMissing && selected != null) {
         Text(
             shell.agentKeyMissing(selected.label),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
     }
-    if (draft.provider.isNotBlank()) {
+    if (draft.provider.isNotBlank() && draft.provider != com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER) {
         OutlinedTextField(
             value = draft.model,
             onValueChange = { onChange(draft.copy(model = it)) },
-            modifier = Modifier.fillMaxWidth().testTag("AgentModelInput"),
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).testTag("AgentModelInput"),
             singleLine = true,
             label = { Text(shell.agentModelField) },
         )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(shell.agentToolsTitle, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (draft.provider.isNotBlank()) shell.agentToolsPinnedNote else shell.agentToolsBody,
-                style = MaterialTheme.typography.bodySmall,
-                color = glass.mutedText,
-            )
-        }
-        Switch(
-            checked = draft.toolsEnabled && draft.provider.isBlank(),
-            enabled = draft.provider.isBlank(),
-            onCheckedChange = { onChange(draft.copy(toolsEnabled = it)) },
-            modifier = Modifier.testTag("AgentToolsSwitch"),
-        )
-    }
+    ShellRowDivider(startInset = 16.dp)
+    ShellSwitchRow(
+        shell.agentToolsTitle,
+        checked = draft.toolsEnabled && draft.provider.isBlank(),
+        onChange = { onChange(draft.copy(toolsEnabled = it)) },
+        subtitle = if (draft.provider.isNotBlank()) shell.agentToolsPinnedNote else shell.agentToolsBody,
+        enabled = draft.provider.isBlank(),
+        switchTag = "AgentToolsSwitch",
+    )
 }

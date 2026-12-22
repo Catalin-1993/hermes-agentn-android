@@ -2,96 +2,45 @@
 
 package com.mobilefork.hermesagent.ui.settings
 
-import com.mobilefork.hermesagent.ui.theme.canvasShader
-import com.mobilefork.hermesagent.ui.theme.hermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.readableOn
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.island.Island
-import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.i18n.ShellStrings
-import com.mobilefork.hermesagent.ui.i18n.UiLanguage
-import com.mobilefork.hermesagent.ui.i18n.normalizeUiLanguageTag
-import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
-import com.mobilefork.hermesagent.ui.shell.AppSection
-import com.mobilefork.hermesagent.ui.shell.ShellChevron
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
-import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
-import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
-import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
-import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-
-import com.mobilefork.hermesagent.ui.i18n.playEditionSummary
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.draw.rotate
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
-import com.mobilefork.hermesagent.ui.shell.ShellSegmentedTabs
-import com.mobilefork.hermesagent.ui.shell.shellPageSlide
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
-import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
-import com.mobilefork.hermesagent.ui.i18n.modelSettingsText
-import com.mobilefork.hermesagent.ui.theme.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import com.mobilefork.hermesagent.ui.theme.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import com.mobilefork.hermesagent.ui.theme.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,27 +48,71 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.api.HermesEndpointUrl
 import com.mobilefork.hermesagent.backend.BackendKind
 import com.mobilefork.hermesagent.data.AppSettings
 import com.mobilefork.hermesagent.data.ProviderPresets
+import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.i18n.ShellStrings
+import com.mobilefork.hermesagent.ui.i18n.UiLanguage
 import com.mobilefork.hermesagent.ui.i18n.hermesStringsFor
 import com.mobilefork.hermesagent.ui.i18n.llamaCppAdvancedText
+import com.mobilefork.hermesagent.ui.i18n.modelSettingsText
+import com.mobilefork.hermesagent.ui.i18n.normalizeUiLanguageTag
+import com.mobilefork.hermesagent.ui.i18n.playEditionSummary
+import com.mobilefork.hermesagent.ui.i18n.shellStringsFor
+import com.mobilefork.hermesagent.ui.shell.AppSection
 import com.mobilefork.hermesagent.ui.shell.ShellActionItem
-import kotlinx.coroutines.launch
+import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
+import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellRowValue
+import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
+import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
+import com.mobilefork.hermesagent.ui.shell.shellPageSlide
+import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
+import com.mobilefork.hermesagent.ui.theme.Slider
+import com.mobilefork.hermesagent.ui.theme.Switch
+import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.theme.canvasShader
+import com.mobilefork.hermesagent.ui.theme.hermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.readableOn
 import java.util.Locale
 
 /** Lets another screen open a given tab of the Models page. */
@@ -201,7 +194,7 @@ fun SettingsScreen(
     }
 
     CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell) {
-    MaterialTheme {
+    com.mobilefork.hermesagent.ui.theme.HermesTouch {
         Surface(
             modifier = modifier.fillMaxSize(),
             color = Color.Transparent,
@@ -240,7 +233,7 @@ fun SettingsScreen(
                     }
                     if (selectedPage == SettingsPage.Models) {
                         // Pinned above the list so switching tabs never needs a scroll back up.
-                        ShellSegmentedTabs(
+                        ShellTextTabs(
                             options = listOf(shell.modelsTabCloud, shell.modelsTabLocal, shell.modelsTabVoice, shell.modelsTabAdvanced),
                             selectedIndex = modelsTab,
                             onSelect = { modelsTab = it },
@@ -347,6 +340,21 @@ fun SettingsScreen(
                     }
                     if (selectedPage == SettingsPage.Models) {
                     if (modelsTab == 0) {
+                    if (com.mobilefork.hermesagent.freemodels.FreeModels.available) {
+                        item(key = "model-free") {
+                            FreeModelsCard(
+                                active = uiState.provider == com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER &&
+                                    uiState.onDeviceBackend == "none",
+                                languageTag = LocalShellStrings.current.extra.mkLanguage,
+                                model = androidx.lifecycle.viewmodel.compose.viewModel(),
+                                auth = androidx.lifecycle.viewmodel.compose.viewModel(),
+                                onUse = {
+                                    viewModel.updateProvider(com.mobilefork.hermesagent.freemodels.FreeModels.PROVIDER)
+                                    viewModel.save()
+                                },
+                            )
+                        }
+                    }
                     item(key = "model-provider") {
                         RemoteFallbackCard(
                             providerId = uiState.provider,
@@ -821,36 +829,35 @@ private fun SettingsHome(
 ) {
     val shell = LocalShellStrings.current
     val playEdition = com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION
-    // Every row opens a page, so every row carries the same disclosure chevron and a coloured category tile.
+    // Every row opens a page, so every row ends in the same chevron, after what the page is set to.
     @Composable
-    fun SettingsRow(
-        title: String,
-        iconRes: Int,
-        tag: String,
-        tint: androidx.compose.ui.graphics.Color,
-        onClick: () -> Unit,
-    ) {
-        ShellListRow(
-            title = title,
-            modifier = Modifier.testTag(tag),
-            onClick = onClick,
-            leading = { ShellRowIcon(iconRes, tint = tint) },
-            trailing = { ShellChevron() },
-        )
-    }
-    val tiles = com.mobilefork.hermesagent.ui.theme.HermesTileColors
+    fun SettingsRow(title: String, iconRes: Int, tag: String, value: String = "", onClick: () -> Unit) = ShellListRow(
+        title = title,
+        modifier = Modifier.heightIn(min = 60.dp).testTag(tag),
+        titleStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
+        onClick = onClick,
+        leading = { Icon(painterResource(iconRes), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(27.dp)) },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (value.isNotBlank()) ShellRowValue(value)
+                ShellChevron()
+            }
+        },
+    )
+    BoxWithConstraints(Modifier.widthIn(max = 920.dp).fillMaxSize()) {
     Column(
         modifier = Modifier
-            .widthIn(max = 920.dp)
-            .fillMaxSize()
+            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = ShellPageMargin)
-            .padding(top = 8.dp, bottom = extraBottomSpacing)
+            // On a tall screen the rows stand in the middle of the page; on a short one they scroll.
+            .heightIn(min = maxHeight)
+            .padding(horizontal = ShellPageMargin + 12.dp)
+            .padding(bottom = extraBottomSpacing)
             .testTag("HermesSettingsHome"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
-        // The top card: the app's name, then the person using it, with their own picture.
-        ShellGroupCard {
+        // The app's name, then the person using it, with their own picture.
+        ShellGroup {
             val context = androidx.compose.ui.platform.LocalContext.current
             val answers = remember { com.mobilefork.hermesagent.data.OnboardingStore(context).answers() }
             val revision by com.mobilefork.hermesagent.data.AgentStore.revision.collectAsState()
@@ -861,8 +868,8 @@ private fun SettingsHome(
                         .joinToString(" · ").ifBlank { shell.noModelSelected }
                 },
                 modifier = Modifier.testTag("HermesSettingsProfile"),
-                titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                titleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
+                subtitleStyle = MaterialTheme.typography.bodyLarge,
                 onClick = onOpenOnboarding,
                 leading = {
                     val own = answers.userAvatar
@@ -872,46 +879,26 @@ private fun SettingsHome(
                             id = "you", name = answers.userName.ifBlank { "?" }, avatarPath = own,
                         )
                     }
-                    com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = shown, size = 52.dp)
+                    com.mobilefork.hermesagent.ui.agents.AgentAvatar(agent = shown, size = 72.dp)
                 },
                 trailing = { ShellChevron() },
             )
         }
-        ShellGroupCard {
-            SettingsRow(shell.settingsModels, R.drawable.ic_set_globe, "HermesSettingsPage_Models", tiles.blue) {
-                onOpenPage(SettingsPage.Models)
-            }
-            ShellRowDivider(startInset = ShellRowDividerInset)
-            SettingsRow(shell.settingsPersonalization, R.drawable.ic_set_sliders, "HermesSettingsPage_Overview", tiles.orange) {
-                onOpenPage(SettingsPage.Overview)
-            }
+        ShellGroup {
+            SettingsRow(shell.settingsModels, R.drawable.ic_set_model, "HermesSettingsPage_Models", value = modelName.substringAfterLast('/')) { onOpenPage(SettingsPage.Models) }
+            SettingsRow(shell.settingsPersonalization, R.drawable.ic_set_sliders, "HermesSettingsPage_Overview") { onOpenPage(SettingsPage.Overview) }
             // Play has no memory tools, capabilities, device or terminal page.
-            if (!playEdition) {
-                ShellRowDivider(startInset = ShellRowDividerInset)
-                SettingsRow(shell.settingsMemory, R.drawable.ic_set_memory, "HermesSettingsMemory", tiles.pink) {
-                    onOpenMemory()
-                }
-            }
+            if (!playEdition) SettingsRow(shell.settingsMemory, R.drawable.ic_set_memory, "HermesSettingsMemory", onClick = onOpenMemory)
         }
         if (!playEdition) {
-            ShellGroupCard {
-                SettingsRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesSettingsPage_Tools", tiles.amber) {
-                    onOpenPage(SettingsPage.Tools)
-                }
-                ShellRowDivider(startInset = ShellRowDividerInset)
-                SettingsRow(shell.extra.setPhoneTerminal, R.drawable.ic_app_phone, "HermesSettingsSystem", tiles.slate) {
-                    onOpenSection(AppSection.Device)
-                }
+            ShellGroup {
+                SettingsRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesSettingsPage_Tools") { onOpenPage(SettingsPage.Tools) }
+                SettingsRow(shell.extra.setPhoneTerminal, R.drawable.ic_app_phone, "HermesSettingsSystem") { onOpenSection(AppSection.Device) }
             }
         }
-        ShellGroupCard {
-            SettingsRow(shell.settingsAppearance, R.drawable.ic_set_palette, "HermesSettingsPage_Theme", tiles.teal) {
-                onOpenPage(SettingsPage.Theme)
-            }
-            ShellRowDivider(startInset = ShellRowDividerInset)
-            SettingsRow(shell.settingsAccess, R.drawable.ic_set_shield, "HermesSettingsPage_Privacy", tiles.green) {
-                onOpenPage(SettingsPage.Privacy)
-            }
+        ShellGroup {
+            SettingsRow(shell.settingsAppearance, R.drawable.ic_set_palette, "HermesSettingsPage_Theme") { onOpenPage(SettingsPage.Theme) }
+            SettingsRow(shell.settingsAccess, R.drawable.ic_set_shield, "HermesSettingsPage_Privacy") { onOpenPage(SettingsPage.Privacy) }
         }
         // The Play edition updates through Google Play, so it has no updater of its own.
         if (!playEdition) {
@@ -928,6 +915,7 @@ private fun SettingsHome(
                 textAlign = TextAlign.Center,
             )
         }
+    }
     }
 }
 
@@ -977,7 +965,7 @@ private fun ModelGenerationConfigCard(
                 !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION || it != ModelConfigTab.ToolGuidance
             }
             // Short, one-line tabs: a segmented control instead of a wrapping tab row.
-            ShellSegmentedTabs(
+            ShellTextTabs(
                 options = configTabs.map { modelConfigTabLabel(language, it) },
                 selectedIndex = configTabs.indexOf(selectedTab).coerceAtLeast(0),
                 onSelect = { selectedTab = configTabs[it] },
@@ -1521,7 +1509,6 @@ private fun AgentPersonaCard(
                     modifier = Modifier.fillMaxWidth().testTag("AgentPersonaPrompt"),
                     minLines = 3,
                     maxLines = 8,
-                    shape = RoundedCornerShape(16.dp),
                 )
                 Text(
                     strings.characterCount(customSystemPrompt.length, AppSettings.MAX_CUSTOM_SYSTEM_PROMPT_CHARS),
@@ -2042,7 +2029,6 @@ private fun ProviderEditor(
                 placeholder = { Text("https://example.com/v1") },
                 modifier = Modifier.fillMaxWidth().testTag("HermesBaseUrlField"),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
             Text(strings.customEndpointConnectionHint(), style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
@@ -2061,7 +2047,6 @@ private fun ProviderEditor(
             label = { Text(strings.modelLabel()) },
             modifier = Modifier.fillMaxWidth().testTag("HermesModelField"),
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
         )
         preset.modelHint.takeIf { it.isNotBlank() && it != model.trim() }?.let { modelHint ->
             Row(
@@ -2078,7 +2063,6 @@ private fun ProviderEditor(
             label = { Text(strings.apiKeyLabel()) },
             modifier = Modifier.fillMaxWidth().testTag("HermesApiKeyField"),
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
@@ -2313,7 +2297,7 @@ private fun ThemeSwatch(preset: AppearanceThemePreset) {
     val accent = parseAppearanceColor(preset.primaryHex)
     Canvas(
         modifier = Modifier
-            .size(com.mobilefork.hermesagent.ui.shell.ShellIconTileSize)
+            .size(30.dp)
             .clip(RoundedCornerShape(9.dp))
             .border(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
     ) {
@@ -2328,7 +2312,7 @@ private fun ThemeSwatch(preset: AppearanceThemePreset) {
 /** "Aa" drawn at the size it stands for. */
 @Composable
 private fun TextSizeSample(scale: Float) {
-    Box(modifier = Modifier.size(com.mobilefork.hermesagent.ui.shell.ShellIconTileSize), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
         Text(
             text = "Aa",
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15f * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),

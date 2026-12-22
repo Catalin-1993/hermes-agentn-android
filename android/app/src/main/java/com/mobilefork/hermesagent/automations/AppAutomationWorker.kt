@@ -28,6 +28,8 @@ import com.mobilefork.hermesagent.data.HermesNetworkPolicy
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.data.SecureSecretsStore
 import com.mobilefork.hermesagent.data.effectiveSettings
+import com.mobilefork.hermesagent.freemodels.FreeModels
+import com.mobilefork.hermesagent.freemodels.FreeModelsRouter
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
 import com.mobilefork.hermesagent.ui.chat.RESPONSES_API_PROVIDERS
@@ -65,6 +67,9 @@ class AppAutomationWorker(private val context: Context, private val words: () ->
         val provider = settings.provider.trim().lowercase()
         val playCustom = BuildConfig.HERMES_PLAY_EDITION && provider == "custom"
         if (!usesDirectOpenAiCompatibleTransport(provider) && !playCustom) return null
+        if (provider == FreeModels.PROVIDER) {
+            return Endpoint(HermesEndpointUrl.normalizeBaseUrl(FreeModelsRouter.address(context)), null, FreeModels.MODEL, responses = false, agentLoop = false, settings)
+        }
         val preset = ProviderPresets.find(provider)
         val baseUrl = settings.baseUrl.ifBlank { preset?.baseUrl.orEmpty() }
         val model = settings.model.ifBlank { preset?.modelHint.orEmpty() }

@@ -1,19 +1,10 @@
 package com.example.ui.screens
 
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.SurfaceCard
-import com.example.ui.theme.SurfaceCardHigh
 import androidx.compose.foundation.BorderStroke
-import com.example.ui.components.dock.dockBottomGradientFade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import com.mobilefork.hermesagent.R
-import com.example.ui.components.UserAvatar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,14 +29,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,8 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.InterAgentMessageEntity
@@ -68,14 +59,23 @@ import com.example.data.model.WorkspaceMemoryScope
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskEntity
 import com.example.data.model.WorkspaceTaskStatus
+import com.example.ui.components.UserAvatar
+import com.example.ui.components.dock.dockBottomGradientFade
 import com.example.ui.screens.workspace.WorkspaceFilesScreen
 import com.example.ui.screens.workspace.WorkspaceInstructionsScreen
 import com.example.ui.screens.workspace.WorkspaceToolsScreen
+import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SurfaceCardHigh
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.theme.IconButton
+import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -747,16 +747,7 @@ fun WorkspaceCreateScreenContent(
                                 onValueChange = { if (it.length <= 2) onEmojiChange(it) },
                                 label = { Text("Emoji", fontSize = 11.sp) },
                                 singleLine = true,
-                                modifier = Modifier.width(80.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = SubtleBorderColor,
-                                    unfocusedBorderColor = SubtleBorderColor,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary,
-                                    focusedContainerColor = InputBackground,
-                                    unfocusedContainerColor = InputBackground
-                                )
-                            )
+                                modifier = Modifier.width(80.dp),)
 
                             OutlinedTextField(
                                 value = formName,
@@ -764,16 +755,7 @@ fun WorkspaceCreateScreenContent(
                                 label = { Text("Nume proiect", fontSize = 11.sp) },
                                 placeholder = { Text("ex. Dezvoltare Software", color = TextMuted, fontSize = 12.sp) },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = SubtleBorderColor,
-                                    unfocusedBorderColor = SubtleBorderColor,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary,
-                                    focusedContainerColor = InputBackground,
-                                    unfocusedContainerColor = InputBackground
-                                )
-                            )
+                                modifier = Modifier.weight(1f),)
                         }
 
                         OutlinedTextField(
@@ -782,16 +764,7 @@ fun WorkspaceCreateScreenContent(
                             label = { Text("Rol / Persona Sub-Agent", fontSize = 11.sp) },
                             placeholder = { Text("ex. Senior Full-Stack Architect", color = TextMuted, fontSize = 12.sp) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SubtleBorderColor,
-                                unfocusedBorderColor = SubtleBorderColor,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = InputBackground,
-                                unfocusedContainerColor = InputBackground
-                            )
-                        )
+                            modifier = Modifier.fillMaxWidth(),)
 
                         OutlinedTextField(
                             value = formPurpose,
@@ -799,16 +772,7 @@ fun WorkspaceCreateScreenContent(
                             label = { Text("Scop & Obiective Specializate", fontSize = 11.sp) },
                             placeholder = { Text("Descrie pe scurt ce realizează acest proiect...", color = TextMuted, fontSize = 12.sp) },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SubtleBorderColor,
-                                unfocusedBorderColor = SubtleBorderColor,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = InputBackground,
-                                unfocusedContainerColor = InputBackground
-                            )
-                        )
+                            modifier = Modifier.fillMaxWidth(),)
 
                         OutlinedTextField(
                             value = formInstructions,
@@ -817,16 +781,7 @@ fun WorkspaceCreateScreenContent(
                             placeholder = { Text("Reguli de comportament, constrângeri de cod, ton de comunicare...", color = TextMuted, fontSize = 12.sp) },
                             minLines = 4,
                             maxLines = 8,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SubtleBorderColor,
-                                unfocusedBorderColor = SubtleBorderColor,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = InputBackground,
-                                unfocusedContainerColor = InputBackground
-                            )
-                        )
+                            modifier = Modifier.fillMaxWidth(),)
 
                         Text("Model AI:", fontSize = 11.5.sp, color = TextSecondary, fontWeight = FontWeight.Medium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

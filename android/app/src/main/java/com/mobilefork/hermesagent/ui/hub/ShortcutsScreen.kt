@@ -13,69 +13,39 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import com.mobilefork.hermesagent.ui.theme.HermesTileColors
-import com.mobilefork.hermesagent.ui.theme.hermesPressScale
-import java.text.Collator
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,35 +53,67 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import com.example.data.model.CalendarEventItem
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.agents.AgentAvatar
 import com.mobilefork.hermesagent.ui.chat.ChatConversationSummary
-import com.mobilefork.hermesagent.ui.i18n.HubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
+import com.mobilefork.hermesagent.ui.shell.ShellAddMark
+import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
+import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
+import com.mobilefork.hermesagent.ui.shell.ShellSheetBody
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
+import com.mobilefork.hermesagent.ui.shell.ShellTile
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
+import com.mobilefork.hermesagent.ui.theme.HermesTileColors
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
+import com.mobilefork.hermesagent.ui.theme.hermesPressScale
+import java.text.Collator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The apps worth pinning, when they are on the phone. */
 internal val PinnableApps = listOf(
@@ -188,47 +190,10 @@ private fun rememberAppBitmap(packageName: String): ImageBitmap? {
     return bitmap
 }
 
-/** Each page of Hermes wears its own colour, as apps do on a home screen. */
-private fun DockItem.tint(): Color = when (this) {
-    DockItem.Chat -> HermesTileColors.blue
-    DockItem.Conversations -> HermesTileColors.teal
-    DockItem.Shortcuts -> HermesTileColors.slate
-    DockItem.Library -> HermesTileColors.orange
-    DockItem.Calendar -> HermesTileColors.red
-    DockItem.Projects -> HermesTileColors.violet
-    DockItem.Ideas -> HermesTileColors.amber
-    DockItem.Goals -> HermesTileColors.green
-    DockItem.Settings -> HermesTileColors.slate
-}
-
-private fun squircle(size: Dp) = RoundedCornerShape(size * 0.3f)
-
-/** A launcher icon in the system's own style: a lit gradient tile with a white glyph. */
-@Composable
-private fun GlyphTile(icon: Int, tint: Color, size: Dp) {
-    val shape = squircle(size)
-    Box(
-        modifier = Modifier
-            .size(size)
-            .shadow(6.dp, shape, ambientColor = tint.copy(alpha = 0.35f), spotColor = tint.copy(alpha = 0.45f))
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.18f), tint, lerp(tint, Color.Black, 0.12f)))),
-        contentAlignment = Alignment.Center,
-    ) {
-        // A soft highlight across the top, like light falling on glass.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.5f to Color.Transparent)),
-        )
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.48f))
-    }
-}
-
 @Composable
 private fun DrawerIcon(entry: DrawerEntry, size: Dp) {
     when (entry.kind) {
-        ShortcutKind.Page -> entry.item?.let { GlyphTile(it.iconRes, it.tint(), size) }
+        ShortcutKind.Page -> entry.item?.let { ShellTile(it.iconRes, size, raised = true) }
         ShortcutKind.Agent -> entry.agent?.let {
             AgentAvatar(
                 agent = it,
@@ -236,7 +201,7 @@ private fun DrawerIcon(entry: DrawerEntry, size: Dp) {
                 modifier = Modifier.shadow(6.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f)),
             )
         }
-        ShortcutKind.Chat -> GlyphTile(R.drawable.ic_tab_chat, HermesTileColors.blue, size)
+        ShortcutKind.Chat -> ShellTile(R.drawable.ic_tab_chat, size, raised = true)
         ShortcutKind.App -> AppIcon(LocalContext.current, entry.target, size)
     }
 }
@@ -699,7 +664,7 @@ internal fun AppIcon(context: Context, packageName: String, size: Dp) {
         Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.size(size))
     } else {
         Box(
-            modifier = Modifier.size(size).clip(squircle(size)).background(LocalHermesGlassTokens.current.accentContainer),
+            modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(LocalHermesGlassTokens.current.accentContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(R.drawable.ic_tab_apps), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size / 2))
@@ -707,7 +672,6 @@ internal fun AppIcon(context: Context, packageName: String, size: Dp) {
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun AddShortcutSheet(
     templates: Map<LibraryTemplate, TemplateState>,
@@ -717,12 +681,7 @@ private fun AddShortcutSheet(
     onAdd: (Shortcut) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
         AddShortcutContent(templates, agents, conversations, existing, onAdd)
     }
 }
@@ -737,102 +696,62 @@ internal fun AddShortcutContent(
     onAdd: (Shortcut) -> Unit,
 ) {
     val words = LocalHubStrings.current
-    val glass = LocalHermesGlassTokens.current
     val context = LocalContext.current
     val installed = remember { PinnableApps.filter { (_, pkg) -> context.packageManager.getLaunchIntentForPackage(pkg) != null } }
-    fun pinned(kind: ShortcutKind, target: String) = existing.any { it.kind == kind && it.target == target }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
-            .testTag("HermesShortcutSheet"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(words.shortcutsAdd, style = MaterialTheme.typography.titleLarge)
-        SheetSection(words.shortcutsPages)
-        DockItem.entries.filter { it != DockItem.Shortcuts && it.isAvailable(templates) }.forEach { item ->
-            PickRow(
-                title = item.title(words),
-                done = pinned(ShortcutKind.Page, item.key),
-                tag = "HermesShortcutPick-${item.key}",
-                leading = { ItemIcon(item) },
-                onClick = { onAdd(Shortcut(UUID.randomUUID().toString(), ShortcutKind.Page, item.key, "")) },
-            )
+    val pinned = existing.mapTo(HashSet()) { it.kind to it.target }
+    fun pick(kind: ShortcutKind, target: String, label: String) = onAdd(Shortcut(UUID.randomUUID().toString(), kind, target, label))
+    ShellSheetBody("HermesShortcutSheet") {
+        ShellSheetHeader(words.shortcutsAdd)
+        ShellSectionLabel(words.shortcutsPages)
+        ShellGroupCard {
+            DockItem.entries.filter { it != DockItem.Shortcuts && it.isAvailable(templates) }.forEachIndexed { index, item ->
+                PickRow(item.title(words), "HermesShortcutPick-${item.key}", index == 0, ShortcutKind.Page to item.key in pinned, { ShellRowIcon(item.iconRes) }) {
+                    pick(ShortcutKind.Page, item.key, "")
+                }
+            }
         }
-        SheetSection(words.shortcutsAgents)
-        agents.forEach { agent ->
-            PickRow(
-                title = agent.name,
-                done = pinned(ShortcutKind.Agent, agent.id),
-                tag = "HermesShortcutPickAgent-${agent.id}",
-                leading = { AgentAvatar(agent = agent, size = 40.dp) },
-                onClick = { onAdd(Shortcut(UUID.randomUUID().toString(), ShortcutKind.Agent, agent.id, agent.name)) },
-            )
+        ShellSectionLabel(words.shortcutsAgents)
+        ShellGroupCard {
+            agents.forEachIndexed { index, agent ->
+                PickRow(agent.name, "HermesShortcutPickAgent-${agent.id}", index == 0, ShortcutKind.Agent to agent.id in pinned, { AgentAvatar(agent = agent, size = 28.dp) }) {
+                    pick(ShortcutKind.Agent, agent.id, agent.name)
+                }
+            }
         }
         val chats = conversations.filterNot { it.isGroup }.take(8)
         if (chats.isNotEmpty()) {
-            SheetSection(words.shortcutsChats)
-            chats.forEach { chat ->
-                val title = chat.title.ifBlank { chat.preview }.ifBlank { words.dockChat }
-                PickRow(
-                    title = title,
-                    done = pinned(ShortcutKind.Chat, chat.id),
-                    tag = "HermesShortcutPickChat-${chat.id}",
-                    leading = {
-                        Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(glass.accentContainer), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_tab_chat), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                        }
-                    },
-                    onClick = { onAdd(Shortcut(UUID.randomUUID().toString(), ShortcutKind.Chat, chat.id, title)) },
-                )
+            ShellSectionLabel(words.shortcutsChats)
+            ShellGroupCard {
+                chats.forEachIndexed { index, chat ->
+                    val title = chat.title.ifBlank { chat.preview }.ifBlank { words.dockChat }
+                    PickRow(title, "HermesShortcutPickChat-${chat.id}", index == 0, ShortcutKind.Chat to chat.id in pinned, { ShellRowIcon(R.drawable.ic_tab_chat) }) {
+                        pick(ShortcutKind.Chat, chat.id, title)
+                    }
+                }
             }
         }
-        SheetSection(words.shortcutsApps)
-        if (installed.isEmpty()) Text(words.shortcutsNoApps, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
-        installed.forEach { (name, pkg) ->
-            PickRow(
-                title = name,
-                done = pinned(ShortcutKind.App, pkg),
-                tag = "HermesShortcutPickApp-$pkg",
-                leading = { AppIcon(context, pkg, 40.dp) },
-                onClick = { onAdd(Shortcut(UUID.randomUUID().toString(), ShortcutKind.App, pkg, name)) },
-            )
+        ShellSectionLabel(words.shortcutsApps)
+        ShellGroupCard {
+            if (installed.isEmpty()) ShellListRow(title = words.shortcutsNoApps, leading = { ShellRowIcon(R.drawable.ic_tab_apps) })
+            installed.forEachIndexed { index, (name, pkg) ->
+                PickRow(name, "HermesShortcutPickApp-$pkg", index == 0, ShortcutKind.App to pkg in pinned, { AppIcon(context, pkg, 28.dp) }) {
+                    pick(ShortcutKind.App, pkg, name)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SheetSection(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(top = 10.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = LocalHermesGlassTokens.current.mutedText,
+private fun PickRow(title: String, tag: String, first: Boolean, done: Boolean, leading: @Composable () -> Unit, onClick: () -> Unit) {
+    val words = LocalHubStrings.current
+    if (!first) ShellRowDivider(startInset = ShellRowDividerInset)
+    ShellListRow(
+        title = title,
+        subtitle = if (done) words.shortcutsAlready else "",
+        modifier = Modifier.testTag(tag),
+        onClick = if (done) null else onClick,
+        leading = leading,
+        trailing = { ShellAddMark(done) },
     )
-}
-
-@Composable
-private fun PickRow(title: String, done: Boolean, tag: String, leading: @Composable () -> Unit, onClick: () -> Unit) {
-    val words: HubStrings = LocalHubStrings.current
-    val glass = LocalHermesGlassTokens.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = !done, role = Role.Button, onClick = onClick)
-            .padding(vertical = 6.dp)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        leading()
-        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (done) {
-            Text(words.shortcutsAlready, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
-        } else {
-            Icon(painterResource(R.drawable.ic_ui_plus), contentDescription = words.add, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-        }
-    }
 }

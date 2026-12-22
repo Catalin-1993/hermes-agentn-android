@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +43,7 @@ import com.mobilefork.hermesagent.automations.FlowRules
 import com.mobilefork.hermesagent.automations.NodeKind
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 /** The selected step's settings. [onPatch] changes its config; [record] false keeps typing one undo. */
@@ -64,7 +64,7 @@ internal fun NodeInspector(
     val muted = LocalHermesGlassTokens.current.mutedText
     Column(Modifier.fillMaxWidth().testTag("HermesWorkflowInspector"), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            KindTile(node.icon(), kindTone(node.kind), 42.dp)
+            KindTile(node.icon(), 42.dp)
             Column(Modifier.weight(1f)) {
                 Text(words.kind(node.kind), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                 Text(words.kindHint(node.kind), style = MaterialTheme.typography.bodySmall, color = muted)

@@ -9,6 +9,9 @@ import com.mobilefork.hermesagent.data.AuthSession
 import com.mobilefork.hermesagent.data.AuthSessionStore
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.data.SecureSecretsStore
+import com.mobilefork.hermesagent.freemodels.FreeModelCatalog
+import com.mobilefork.hermesagent.freemodels.FreeModels
+import com.mobilefork.hermesagent.freemodels.FreeService
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import com.mobilefork.hermesagent.models.PythonRuntimeWriteAuthority
 import com.mobilefork.hermesagent.models.RuntimeSelectionSupersededException
@@ -26,6 +29,13 @@ object AuthRuntimeApplier {
         }
 
         val appContext = context.applicationContext
+        if (session.runtimeProvider == FreeService.OpenRouter.id && FreeModels.isClaimed(appContext)) {
+            // An earlier sign-in read again while the new one is still open in the browser: every sign-in brings a key of its own.
+            if (session.apiKey.isBlank() || session.apiKey == FreeModels.key(appContext, FreeService.OpenRouter)) return
+            FreeModels.dropClaim(appContext)
+            FreeModels.connect(appContext, FreeService.OpenRouter, session.apiKey, FreeModelCatalog(appContext).check(FreeService.OpenRouter, session.apiKey).dailyLimit)
+            return
+        }
         val settingsStore = AppSettingsStore(appContext)
         val preset = ProviderPresets.find(session.runtimeProvider)
         val resolvedBaseUrl = session.baseUrl.ifBlank { preset?.baseUrl.orEmpty() }

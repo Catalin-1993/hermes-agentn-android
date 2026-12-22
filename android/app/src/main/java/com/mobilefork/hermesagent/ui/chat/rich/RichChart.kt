@@ -612,7 +612,7 @@ private fun SortableTable(spec: ChartSpec) {
                                 }
                             }
                             .padding(horizontal = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = glass.mutedText,
                         textAlign = if (numeric[index]) TextAlign.End else TextAlign.Start,
@@ -627,14 +627,14 @@ private fun SortableTable(spec: ChartSpec) {
                         .height(1.dp)
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                 )
-                Row(modifier = Modifier.padding(vertical = 7.dp)) {
+                Row(modifier = Modifier.padding(vertical = 10.dp)) {
                     row.forEachIndexed { index, cell ->
                         Text(
                             cell,
                             modifier = Modifier
                                 .width(columnWidth)
                                 .padding(horizontal = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             textAlign = if (numeric[index]) TextAlign.End else TextAlign.Start,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,

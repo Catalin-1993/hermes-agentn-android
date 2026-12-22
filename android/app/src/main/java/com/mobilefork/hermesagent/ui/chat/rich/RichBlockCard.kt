@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -69,23 +71,20 @@ internal fun RichBlockCard(
     }
     val cannotDraw = renderFailed || chart is ChartParse.Refused || ui is UiParse.Refused
     val drawsInFrame = block.closed && block.language != RichLanguage.Chart && block.language != RichLanguage.Ui
+    // What the app draws itself, and code on its own ground, stand straight on the page; a page made elsewhere needs a frame.
+    val framed = !block.closed || (drawsInFrame && !showCode && !cannotDraw)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(tween(durationMillis = 160))
             .testTag("HermesRichBlock_${block.language.fence}"),
-        color = glass.bubbleAgent,
+        color = if (framed) glass.bubbleAgent else Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RichCardShape,
+        shape = if (framed) RichCardShape else RectangleShape,
     ) {
         Column(
-            // A ```ui block is a small page of its own, so it gets a little more room to breathe.
-            modifier = if (block.language == RichLanguage.Ui) {
-                Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp)
-            } else {
-                Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
-            },
+            modifier = if (framed) Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp) else Modifier.padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             when {

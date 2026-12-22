@@ -82,5 +82,7 @@ data class ShellActionItem(
     val label: String,
     val description: String = "",
     @DrawableRes val iconRes: Int,
+    /** Takes something away for good, so it is written in the error colour. */
+    val destructive: Boolean = false,
     val onClick: () -> Unit,
 )

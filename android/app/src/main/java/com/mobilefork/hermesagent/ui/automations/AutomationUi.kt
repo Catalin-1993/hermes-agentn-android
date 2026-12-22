@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Webhook
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +60,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -73,25 +73,9 @@ import com.mobilefork.hermesagent.automations.FlowNode
 import com.mobilefork.hermesagent.automations.NodeKind
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
+import com.mobilefork.hermesagent.ui.shell.ShellTile
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-
-/** Each kind's colour, the same family Brain gives it on the Mac. */
-@Composable
-internal fun kindTone(kind: NodeKind): Color = when (kind) {
-    NodeKind.Trigger, NodeKind.Note -> Color(0xFFE0A526)
-    NodeKind.Agent -> Color(0xFF3F84F0)
-    NodeKind.Llm -> MaterialTheme.colorScheme.primary
-    NodeKind.Image -> Color(0xFFC0508F)
-    NodeKind.Video -> Color(0xFFE0603A)
-    NodeKind.Condition -> Color(0xFF9466EE)
-    NodeKind.Approval -> Color(0xFFEE8A2E)
-    NodeKind.Answer -> Color(0xFF1FA9BF)
-    NodeKind.Output -> Color(0xFF2E9E62)
-    NodeKind.Text, NodeKind.Shape -> LocalHermesGlassTokens.current.mutedText
-}
-
-internal val RoutineTone = Color(0xFFE0A526)
-internal val WorkflowTone = Color(0xFF9466EE)
+import com.mobilefork.hermesagent.ui.theme.Switch
 
 internal fun kindIcon(kind: NodeKind, trigger: String = ""): ImageVector = when (kind) {
     NodeKind.Trigger -> when (trigger) {
@@ -117,16 +101,9 @@ internal fun kindIcon(kind: NodeKind, trigger: String = ""): ImageVector = when 
 
 internal fun FlowNode.icon() = kindIcon(kind, text("type"))
 
-/** A kind's icon on a tile washed in its colour. */
+/** A kind's icon on the same quiet ground a skill or a tool has. */
 @Composable
-internal fun KindTile(icon: ImageVector, tone: Color, size: Dp = 34.dp) {
-    Box(
-        modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tone.copy(alpha = 0.16f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(size * 0.55f))
-    }
-}
+internal fun KindTile(icon: ImageVector, size: Dp = 34.dp) = ShellTile(rememberVectorPainter(icon), size)
 
 @Composable
 internal fun statusTone(status: String): Color = when (status) {
