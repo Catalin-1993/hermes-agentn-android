@@ -266,45 +266,55 @@ class LiveInChatTest {
     }
 
     @Test
-    fun theAgentGrowsFromACircleToAPanelToTheWholeScreenAndBack() {
+    fun theAgentGrowsAndEveryButtonStaysWhereItWas() {
         openChat()
+        val around = listOf("HermesChatMenuButton", "HermesChatPageActions", "HermesChatComposerFrame", "HermesNavHistory")
+        val before = around.map(::bounds)
+        val box = bounds("HermesChatComposerFrame")
+        fun nothingMoved(size: String) {
+            assertEquals(size, before, around.map(::bounds))
+            // The microphone and hanging up are in the message box, once, as they were before the picture had sizes.
+            for (tag in listOf("HermesLiveMute", "HermesLiveEnd")) {
+                compose.onAllNodesWithTag(tag).assertCountEquals(1)
+                val button = bounds(tag)
+                assertTrue("$tag, $size: $button", button.top >= box.top && button.bottom <= box.bottom && button.right <= box.right)
+            }
+            assertTrue(size, bounds("HermesChatAgentPicture").bottom < box.top)
+        }
         tap("HermesChatLiveButton")
         val screen = with(compose) { onAllNodes(isRoot())[0].getUnclippedBoundsInRoot() }
         val circle = bounds("HermesChatAgentPicture")
         assertTrue("a circle: $circle", circle.width == 125.dp && circle.height == 125.dp)
-        // Its name is under it, its buttons beside it, and the message box repeats none of them.
-        assertTrue(bounds("HermesLiveStatus").bottom > circle.bottom)
-        compose.onAllNodesWithTag("HermesLiveMute").assertCountEquals(1)
-        compose.onAllNodesWithTag("HermesLiveEnd").assertCountEquals(1)
-        compose.onAllNodesWithTag("HermesLiveCaptions").assertCountEquals(0)
+        assertTrue("its name is under it", bounds("HermesLiveStatus").bottom > circle.bottom)
+        nothingMoved("circle")
         shot("stage-small")
 
-        tap("HermesLiveSize")
+        tap("HermesChatAgentPicture")
         val panel = bounds("HermesChatAgentPicture")
         assertTrue("a panel: $panel", panel.top == 0.dp && panel.width == screen.width && panel.height > screen.height * 0.4f && panel.height < screen.height * 0.5f)
-        assertTrue("the message box stays", bounds("HermesChatComposerFrame").top > panel.bottom)
+        nothingMoved("panel")
         shot("stage-half")
 
-        // Its handle opens it over the whole screen, the app's bar included.
+        // Its handle opens it down to the message box.
         tap("HermesLiveHandle")
         val whole = bounds("HermesChatAgentPicture")
-        assertEquals(screen.height, whole.height)
-        compose.onNodeWithTag("HermesLiveCaptions").assertIsDisplayed()
-        compose.onAllNodesWithTag("HermesChatMenuButton").assertCountEquals(0)
+        assertTrue("down to the message box: $whole $box", whole.top == 0.dp && whole.bottom > box.top - 20.dp)
+        nothingMoved("whole")
         hear { triggerOnPartialResults(words("what is the weather like")) }
-        compose.onNodeWithTag("HermesLiveCaption").assert(hasText("what is the weather like"))
+        compose.onNodeWithText("what is the weather like").assertIsDisplayed()
         shot("stage-full")
-        tap("HermesLiveCaptions")
-        compose.onAllNodesWithTag("HermesLiveCaption").assertCountEquals(0)
+        // The buttons work there too.
+        tap("HermesLiveMute")
+        compose.onNodeWithTag("HermesLiveMute").assert(androidx.compose.ui.test.isSelected())
+        tap("HermesLiveMute")
 
         // Back makes it smaller; it does not hang up.
         compose.runOnUiThread { (view.context as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
         settle()
         assertEquals(panel.height, bounds("HermesChatAgentPicture").height)
-        tap("HermesLiveSize")
-        assertEquals(125.dp, bounds("HermesChatAgentPicture").width)
         tap("HermesLiveEnd")
-        compose.onAllNodesWithTag("HermesLiveSize").assertCountEquals(0)
+        compose.onAllNodesWithTag("HermesLiveHandle").assertCountEquals(0)
+        assertEquals(before, around.map(::bounds))
     }
 
     @Test
@@ -336,7 +346,7 @@ class LiveInChatTest {
             tap("HermesChatLiveButton")
             shot("$name-1")
             settle(5)
-            tap("HermesLiveSize")
+            tap("HermesChatAgentPicture")
             settle(2)
             shot("$name-2")
             tap("HermesLiveHandle")

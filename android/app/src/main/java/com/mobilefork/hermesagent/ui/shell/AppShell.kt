@@ -899,7 +899,7 @@ fun AppShellScreen(
                         .padding(horizontal = ShellPageMargin)
                         .padding(bottom = ShellTabBarBottomGap),
                 )
-                // Over the bar, so that on the whole screen nothing of the app is left around the agent.
+                // Over the chat and up to the window's edge, but never over the message box or the bar.
                 com.mobilefork.hermesagent.ui.chat.LiveStage(
                     stage = liveStage,
                     visible = currentSection == AppSection.Hermes && brainPageName == null && !overlayOpen,

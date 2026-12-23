@@ -12,8 +12,6 @@ class LiveStageWords(languageTag: String) {
     val larger = t("Make the picture larger", "Mărește avatarul", "Bild vergrößern")
     val smaller = t("Make the picture smaller", "Micșorează avatarul", "Bild verkleinern")
     val handle = t("Drag to change the size of the picture", "Trage ca să schimbi mărimea avatarului", "Ziehen, um die Bildgröße zu ändern")
-    val captionsOn = t("Show captions", "Arată subtitrarea", "Untertitel anzeigen")
-    val captionsOff = t("Hide captions", "Ascunde subtitrarea", "Untertitel ausblenden")
     val wave = t("Wave", "Salută", "Winken")
     val listening = t("Listening", "Te ascultă", "Hört zu")
     val speaking = t("Speaking", "Vorbește", "Spricht")

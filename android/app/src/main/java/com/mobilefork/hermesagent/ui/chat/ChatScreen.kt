@@ -890,17 +890,27 @@ fun ChatScreen(
                 else -> presence
             }
             val workLabel = if (uiState.isSending && workSteps.isNotEmpty()) liveWorkLabel(workSteps, shell, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings.current) else ""
+            val openActions: (() -> Unit)? = onOpenContextActions?.let { open ->
+                {
+                    dismissKeyboard()
+                    onContextActionsChanged(shellActions)
+                    open()
+                }
+            }
             if (liveStage != null) {
                 val cast = live.state?.takeIf { onStage }?.let { state ->
                     LiveCast(
                         agent = activeAgent, live = live, state = state, presence = livePresence,
                         task = stepInHand?.task() ?: AgentTask.General, setbacks = setbacks, workLabel = workLabel,
-                        sending = uiState.isSending, asks = waitingAsks.isNotEmpty(),
+                        asks = waitingAsks.isNotEmpty(),
                         saying = { viewModel.uiState.value.messages.lastOrNull { it.role == "assistant" }?.content.orEmpty() },
-                        onOpenMenu = onOpenMenu,
+                        onOpenMenu = onOpenMenu, onOpenActions = openActions,
                     )
                 }
-                SideEffect { liveStage.cast = cast }
+                SideEffect {
+                    liveStage.cast = cast
+                    liveStage.floor = composerTopInRoot
+                }
                 DisposableEffect(liveStage) { onDispose { liveStage.cast = null } }
             }
             Box(
@@ -1043,15 +1053,7 @@ fun ChatScreen(
                         onOpenAgentProfile?.let { open -> { open(activeAgent) } }
                     },
                     stage = liveStage.takeIf { onStage },
-                    onOpenActions = if (onOpenContextActions != null) {
-                        {
-                            dismissKeyboard()
-                            onContextActionsChanged(shellActions)
-                            onOpenContextActions()
-                        }
-                    } else {
-                        null
-                    },
+                    onOpenActions = openActions,
                 )
                 if (participants.isGroup) com.mobilefork.hermesagent.ui.shell.GroupIsland()
                 }
@@ -1119,7 +1121,6 @@ fun ChatScreen(
                     onVoiceSend = { sendAfterVoice = true; localVoice?.finish() },
                     onLive = live.start,
                     live = live,
-                    liveOnStage = onStage,
                     onSend = ::handleSend,
                     onStop = viewModel::stopCurrentTask,
                     mentionCandidates = if (participants.isGroup) participants.members else emptyList(),
@@ -1225,7 +1226,7 @@ private fun ChatTopBar(
     saying: () -> String,
     onOpenProfile: (() -> Unit)?,
     onOpenActions: (() -> Unit)?,
-    /** Where the picture and its buttons are in a live conversation; the header then only leaves their place free. */
+    /** Where the picture and the two buttons beside it are in a live conversation; the header then only leaves their place free. */
     stage: LiveStageState?,
 ) {
     if (stage != null) {
@@ -2088,8 +2089,6 @@ internal fun ChatComposer(
     onLive: () -> Unit = {},
     /** The live conversation going on in the chat: its buttons and its light belong to the message box. */
     live: ChatLive? = null,
-    /** The microphone and hanging up are beside the agent's picture, so the message box does not repeat them. */
-    liveOnStage: Boolean = false,
     onSend: () -> Unit,
     onStop: () -> Unit = {},
     mentionCandidates: List<AgentProfile> = emptyList(),
@@ -2280,7 +2279,6 @@ internal fun ChatComposer(
                         ComposerMoment.Live -> if (live != null && liveNow != null) LiveComposerButtons(
                             live = live,
                             state = liveNow,
-                            onStage = liveOnStage,
                             isSending = isSending,
                             canSend = canSend,
                             sendLabel = shell.send,

@@ -2,16 +2,11 @@ package com.mobilefork.hermesagent.ui.chat
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -27,9 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,7 +31,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +38,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -56,7 +49,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -64,13 +56,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,8 +94,6 @@ import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.StatusStyle
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.hermesFloatingSurface
-import com.mobilefork.hermesagent.ui.theme.hermesPressScale
-import com.mobilefork.hermesagent.ui.theme.rememberHermesWash
 import com.mobilefork.hermesagent.voice.VoiceMouth
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -123,30 +113,37 @@ internal class LiveCast(
     val setbacks: Int,
     /** The step in hand in words. */
     val workLabel: String,
-    val sending: Boolean,
     /** A question waits in the chat, which must then be in sight. */
     val asks: Boolean,
     val saying: () -> String,
     val onOpenMenu: (() -> Unit)?,
+    val onOpenActions: (() -> Unit)?,
 )
 
 private val CircleSize = 125.dp
 private val StageTop = 8.dp
 private val PanelRadius = 32.dp
 
+/** The buttons beside the picture stand where the chat's header has them. */
+private val ButtonDrop = 6.dp
+
 /** What the name takes under the circle. */
 private val NameRoom = 38.dp
 
 /**
- * The agent's picture in a live conversation: a circle over the chat, a panel over its upper part, or the whole
- * screen. The chat says who is on it ([cast]) and leaves [header] free; the shell draws it over its bar.
+ * The agent's picture in a live conversation: a circle over the chat, a panel over its upper part, or all of it
+ * down to the message box. The chat's own buttons stay where they are without it. The chat says who is on it
+ * ([cast]) and leaves [header] free; the shell draws it.
  */
 @Stable
 internal class LiveStageState {
     var cast by mutableStateOf<LiveCast?>(null)
         internal set
 
-    /** 0 the circle, 1 the panel, 2 the whole screen, and anything between while it is dragged. */
+    /** The upper edge of the message box in the window, in pixels: the picture never goes over it. */
+    internal var floor by mutableFloatStateOf(0f)
+
+    /** 0 the circle, 1 the panel, 2 down to the message box, and anything between while it is dragged. */
     internal val open = Animatable(0f)
     internal var half by mutableStateOf(0.dp)
     internal var top by mutableStateOf(0.dp)
@@ -157,15 +154,12 @@ internal class LiveStageState {
 
 internal val LocalLiveStage = staticCompositionLocalOf<LiveStageState?> { null }
 
-/** The size it had last time, and whether the words are shown: kept, as the volume of a player is. */
+/** The size it had last time, kept as the volume of a player is. */
 private class LiveStageTaste(context: Context) {
     private val kept = context.applicationContext.getSharedPreferences("hermes_live_stage", Context.MODE_PRIVATE)
     var size: LiveSize
         get() = LiveSize.entries.getOrElse(kept.getInt("size", 0)) { LiveSize.Small }
         set(value) = kept.edit().putInt("size", value.ordinal).apply()
-    var captions: Boolean
-        get() = kept.getBoolean("captions", true)
-        set(value) = kept.edit().putBoolean("captions", value).apply()
 }
 
 @Composable
@@ -195,25 +189,24 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
     val calls = LocalCallStrings.current
     val now by rememberUpdatedState(cast)
     val top = with(density) { WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(this).toDp() }
-    val low = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val half = (height * 0.46f).coerceAtLeast(top + 268.dp)
+    val whole = (with(density) { stage.floor.toDp() } - 10.dp).coerceIn(half + 1.dp, height.coerceAtLeast(half + 1.dp))
     stage.half = half
     stage.top = top
 
     var size by remember { mutableStateOf(taste.size) }
-    var captions by remember { mutableStateOf(taste.captions) }
     fun choose(next: LiveSize) {
-        if (next == LiveSize.Full) focus.clearFocus()
+        if (next != LiveSize.Small) focus.clearFocus()
         if (next != size) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         size = next
         taste.size = next
     }
-    // With the keyboard up the panel would leave no room to read what is being answered.
+    // With the keyboard up a larger picture would leave no room to read what is being answered.
     val typing = WindowInsets.isImeVisible
-    val shown = if (typing && size == LiveSize.Half) LiveSize.Small else size
+    val shown = if (typing) LiveSize.Small else size
     LaunchedEffect(Unit) { stage.open.snapTo(shown.ordinal.toFloat()) }
     LaunchedEffect(shown) { stage.open.animateTo(shown.ordinal.toFloat(), if (still) snap() else spring(dampingRatio = 0.84f, stiffness = 260f)) }
-    // A question is answered in the chat: the whole screen steps back so it can be seen.
+    // A question is answered in the chat: the largest picture steps back so it can be seen.
     LaunchedEffect(cast.asks) { if (cast.asks && size == LiveSize.Full) size = LiveSize.Half }
     BackHandler(enabled = on && size == LiveSize.Full) { choose(LiveSize.Half) }
 
@@ -222,16 +215,16 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
     val second = (p - 1f).coerceIn(0f, 1f)
     val circleTop = top + StageTop
     val panelWidth = lerp(CircleSize, width, first)
-    val panelHeight = lerp(lerp(CircleSize, half, first), height, second)
+    val panelHeight = lerp(lerp(CircleSize, half, first), whole, second)
     val panelTop = lerp(circleTop, 0.dp, first)
     val upper = lerp(CircleSize / 2, 0.dp, first)
-    val lower = lerp(lerp(CircleSize / 2, PanelRadius, first), 0.dp, second)
+    val lower = lerp(CircleSize / 2, PanelRadius, first)
     val shape = RoundedCornerShape(topStart = upper, topEnd = upper, bottomStart = lower, bottomEnd = lower)
 
     // Dragged, it follows the finger; let go, it settles on the nearest size, or the next one when thrown.
     fun edge(at: Float): Float = with(density) {
         val small = (circleTop + CircleSize).toPx()
-        if (at <= 1f) small + (half.toPx() - small) * at else half.toPx() + (height.toPx() - half.toPx()) * (at - 1f)
+        if (at <= 1f) small + (half.toPx() - small) * at else half.toPx() + (whole.toPx() - half.toPx()) * (at - 1f)
     }
     fun openAt(edge: Float): Float {
         val small = edge(0f)
@@ -308,6 +301,13 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                         else -> life.puppet.greet()
                     }
                 }
+                .semantics {
+                    // The sizes, for those who cannot drag.
+                    customActions = buildList {
+                        if (size != LiveSize.Full) add(CustomAccessibilityAction(words.larger) { choose(LiveSize.entries[size.ordinal + 1]); true })
+                        if (size != LiveSize.Small) add(CustomAccessibilityAction(words.smaller) { choose(LiveSize.entries[size.ordinal - 1]); true })
+                    }
+                }
                 .testTag("HermesChatAgentPicture"),
         ) {
             val light = MaterialTheme.colorScheme.onSurface.copy(alpha = if (glass.lightCanvas) 0.055f else 0.16f)
@@ -316,7 +316,7 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                     look = look, life = life,
                     open = { stage.open.value },
                     headroom = { with(density) { (circleTop + 56.dp).toPx() } },
-                    footroom = { with(density) { (low + if (captions) 164.dp else 84.dp).toPx() } },
+                    footroom = { with(density) { 132.dp.toPx() } },
                     light = light,
                     modifier = Modifier.fillMaxSize().semantics { contentDescription = cast.agent.name; heading() },
                 )
@@ -328,43 +328,34 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                 )
             }
             if (first > 0.3f) {
+                if (second > 0.5f) {
+                    Captions(cast, Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 38.dp).graphicsLayer { alpha = (second - 0.5f) * 2f })
+                }
                 Handle(
                     if (size == LiveSize.Full) words.smaller else words.larger, words.handle,
                     onClick = { choose(if (size == LiveSize.Full) LiveSize.Half else LiveSize.Full) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = low * second).graphicsLayer { alpha = (first - 0.3f) / 0.7f },
+                    modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = (first - 0.3f) / 0.7f },
                 )
             }
         }
-        if (second > 0.5f) {
-            Column(
-                Modifier.align(Alignment.BottomCenter).zIndex(2f).fillMaxWidth().graphicsLayer { alpha = (second - 0.5f) * 2f }
-                    .padding(start = 24.dp, end = 24.dp, bottom = low + 34.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AnimatedVisibility(captions, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { Captions(cast) }
-                // The message box is out of sight, so what it would offer at this moment is here.
-                when {
-                    cast.sending -> ComposerCircleButton(R.drawable.ic_ui_stop, LocalShellStrings.current.stop, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface, "HermesLiveStop", cast.live::stopTurn)
-                    cast.state.holding -> ComposerCircleButton(R.drawable.ic_voice_check, calls.liveDone, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, "HermesLiveStageDone", cast.live::done)
-                }
-            }
-        }
-        if (cast.onOpenMenu != null && second < 0.9f) {
+        if (cast.onOpenMenu != null) {
             ShellRoundButton(
                 iconRes = R.drawable.ic_ui_menu,
                 contentDescription = LocalShellStrings.current.extra.openMenu,
                 onClick = cast.onOpenMenu,
-                modifier = Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = ShellPageMargin, top = circleTop).graphicsLayer { alpha = 1f - second },
+                modifier = Modifier.align(Alignment.TopStart).zIndex(3f).padding(start = ShellPageMargin, top = circleTop + ButtonDrop),
                 testTag = "HermesChatMenuButton",
             )
         }
-        Controls(
-            cast, words, size, captions,
-            onSize = ::choose,
-            onCaptions = { captions = !captions; taste.captions = captions },
-            modifier = Modifier.align(Alignment.TopEnd).zIndex(3f).padding(end = ShellPageMargin, top = circleTop),
-        )
+        if (cast.onOpenActions != null) {
+            ShellRoundButton(
+                iconRes = R.drawable.ic_ui_more_horiz,
+                contentDescription = LocalShellStrings.current.more,
+                onClick = cast.onOpenActions,
+                modifier = Modifier.align(Alignment.TopEnd).zIndex(3f).padding(end = ShellPageMargin, top = circleTop + ButtonDrop),
+                testTag = "HermesChatPageActions",
+            )
+        }
     }
 }
 
@@ -412,51 +403,6 @@ private fun StageName(cast: LiveCast, words: LiveStageWords, top: Dp, modifier: 
     }
 }
 
-/** One capsule at the end of the header: hanging up, the microphone, the size; larger, the loudspeaker and the captions. */
-@Composable
-private fun Controls(cast: LiveCast, words: LiveStageWords, size: LiveSize, captions: Boolean, onSize: (LiveSize) -> Unit, onCaptions: () -> Unit, modifier: Modifier) {
-    val calls = LocalCallStrings.current
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(22.dp)
-    val state = cast.state
-    Column(modifier.hermesFloatingSurface(shape, shadowRadius = 14.dp).clip(shape).animateContentSize()) {
-        ControlButton(R.drawable.ic_call_end, calls.liveEnd, LiveEndColor, "HermesLiveEnd", onClick = cast.live::end)
-        ControlButton(
-            if (state.muted) R.drawable.ic_ui_mic_off else R.drawable.ic_ui_mic, if (state.muted) calls.unmute else calls.mute,
-            if (state.muted) LiveEndColor else scheme.onSurface, "HermesLiveMute", chosen = state.muted, onClick = cast.live::toggleMute,
-        )
-        val grows = size == LiveSize.Small
-        ControlButton(
-            if (grows) R.drawable.ic_live_expand else R.drawable.ic_live_shrink, if (grows) words.larger else words.smaller,
-            scheme.onSurface, "HermesLiveSize",
-        ) { onSize(if (size == LiveSize.Half) LiveSize.Small else LiveSize.Half) }
-        if (size == LiveSize.Small) return@Column
-        ControlButton(
-            R.drawable.ic_call_volume, if (state.speakerOn) calls.liveToEarpiece else calls.liveToSpeaker,
-            if (state.speakerOn) scheme.onSurface else LocalHermesGlassTokens.current.mutedText, "HermesLiveSpeaker", chosen = state.speakerOn, onClick = cast.live::toggleSpeaker,
-        )
-        if (size == LiveSize.Full) {
-            ControlButton(
-                R.drawable.ic_live_captions, if (captions) words.captionsOff else words.captionsOn,
-                if (captions) scheme.onSurface else LocalHermesGlassTokens.current.mutedText, "HermesLiveCaptions", chosen = captions, onClick = onCaptions,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ControlButton(icon: Int, label: String, tint: Color, tag: String, chosen: Boolean? = null, onClick: () -> Unit) {
-    val touch = remember { MutableInteractionSource() }
-    Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .clickable(touch, indication = rememberHermesWash(), role = Role.Button, onClick = onClick)
-            .semantics { if (chosen != null) selected = chosen }
-            .testTag(tag)
-            .hermesPressScale(touch, pressedScale = 0.9f),
-        contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(22.dp)) }
-}
-
 @Composable
 private fun Handle(action: String, label: String, onClick: () -> Unit, modifier: Modifier) = Box(
     modifier.size(width = 120.dp, height = 28.dp)
@@ -466,9 +412,9 @@ private fun Handle(action: String, label: String, onClick: () -> Unit, modifier:
     contentAlignment = Alignment.Center,
 ) { Box(Modifier.size(width = 40.dp, height = 5.dp).background(LocalHermesGlassTokens.current.mutedText.copy(alpha = 0.55f), CircleShape)) }
 
-/** What is being said: the person's words as they are heard, or the sentence the agent is saying. */
+/** The sentence the agent is saying, as the transcript is behind it; the person's own words are in the message box. */
 @Composable
-private fun Captions(cast: LiveCast) {
+private fun Captions(cast: LiveCast, modifier: Modifier) {
     val state = cast.state
     val said by produceState("", state.phase, state.reply) {
         while (state.phase == CallPhase.Speaking) {
@@ -477,15 +423,14 @@ private fun Captions(cast: LiveCast) {
         }
         value = ""
     }
-    val mine = state.phase != CallPhase.Speaking
-    val words = if (mine) state.heard else said.ifBlank { sanitizeChatDisplayText(state.reply) }
+    if (state.phase != CallPhase.Speaking) return
     Text(
-        words,
+        said.ifBlank { sanitizeChatDisplayText(state.reply) },
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-        color = if (mine) LocalHermesGlassTokens.current.mutedText else MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
         maxLines = 3,
-        overflow = if (mine) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 520.dp).testTag("HermesLiveCaption"),
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.widthIn(max = 520.dp).testTag("HermesLiveCaption"),
     )
 }
