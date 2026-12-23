@@ -155,8 +155,10 @@ class LivingAvatarTest {
     fun theArmsAnswerToWhatIsGoingOn() {
         fun arms(presence: AgentPresence, mouth: MouthShape? = null) = FacePuppet(4).apply { live(2f, presence, mouth) }.pose.let { it.armLeft to it.armRight }
         val (_, rest) = arms(AgentPresence.Idle)
-        assertTrue("hand at the ear", arms(AgentPresence.Listening).second > rest + 90f)
-        assertTrue("chin on the hand", arms(AgentPresence.Thinking).second < rest - 60f)
+        fun elbow(presence: AgentPresence) = FacePuppet(4).apply { live(1.2f, presence) }.pose.elbowRight
+        assertTrue("at rest it hangs: $rest", rest in 5f..25f && kotlin.math.abs(elbow(AgentPresence.Idle)) < 25f)
+        assertTrue("hands together while it listens", elbow(AgentPresence.Listening) in -100f..-60f)
+        assertTrue("chin on the hand", elbow(AgentPresence.Thinking) < -120f)
         val cheer = FacePuppet(4).apply { live(2f, AgentPresence.Writing); live(0.35f, AgentPresence.Idle) }.pose
         assertTrue("arms up: ${cheer.armLeft}", cheer.armLeft > 70f && cheer.armRight > 70f)
     }
@@ -191,6 +193,76 @@ class LivingAvatarTest {
             }
         }
         java.io.File(dir, "plush.png").outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    /** Everyone whole, in the postures and gestures of a conversation, for looking at. */
+    @Test
+    fun figureSheet() {
+        val dir = System.getenv("HERMES_SHOTS") ?: return
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val open = com.mobilefork.hermesagent.voice.mouthShapeOf('a')
+        fun FacePuppet.talk(seconds: Float, mood: VoiceMood = VoiceMood.Calm) = repeat((seconds * 60).toInt()) { i ->
+            step(1f / 60f, AgentPresence.Speaking, if (i / 9 % 2 == 0) open else MouthShape(0.12f, 0.3f, 0f, 0f), mood)
+        }
+        val moments = listOf<FacePuppet.() -> Unit>(
+            { live(3f, AgentPresence.Idle) },
+            { live(1f, AgentPresence.Idle); greet(); live(0.8f, AgentPresence.Idle) },
+            { live(2f, AgentPresence.Listening) },
+            { live(2f, AgentPresence.Thinking) },
+            { talk(1.1f) },
+            { talk(3.6f) },
+            { talk(6.3f) },
+            { talk(9.1f) },
+            { talk(1.2f, VoiceMood(1f, 0f, 0f)) },
+            { talk(1.2f, VoiceMood(0f, 0f, 1f)) },
+            { repeat(120) { step(1f / 60f, AgentPresence.Working, null, VoiceMood.Calm, task = AgentTask.Searching) } },
+            { live(2f, AgentPresence.Writing); live(0.5f, AgentPresence.Idle) },
+        )
+        val w = 400
+        val h = 560
+        AvatarPreset.entries.forEach { character ->
+            val image = ImageBitmap(w * 6, h * 2)
+            val canvas = Canvas(image)
+            moments.forEachIndexed { i, act ->
+                val pose = FacePuppet(4 + i).apply(act).pose
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(w * 6f, h * 2f)) {
+                    val at = androidx.compose.ui.geometry.Offset(i % 6 * w.toFloat(), i / 6 * h.toFloat())
+                    drawRect(androidx.compose.ui.graphics.Color(if (i % 2 == 0) 0xFFECECEF else 0xFFF6F6F8), at, Size(w.toFloat(), h.toFloat()))
+                    drawContext.transform.translate(at.x, at.y)
+                    val stage = Size(w.toFloat(), h.toFloat())
+                    drawCharacter(character, character.ownColor, pose, PlushArt.of(app, character, large = true), standing(character, stage, 2f, 10f, 20f), whole = 1f)
+                }
+            }
+            java.io.File(dir, "figure-${character.id}.png").outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        }
+    }
+
+    /** Some seconds of a conversation, frame by frame, for looking at how it moves. */
+    @Test
+    fun figureFilm() {
+        val dir = System.getenv("HERMES_FILM") ?: return
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val who = AvatarPreset.fromId(System.getenv("HERMES_WHO") ?: "puf")!!
+        val line = com.mobilefork.hermesagent.voice.SpokenLine("Salut! Mă bucur să te aud. Mâine ai două întâlniri, una la zece și alta la patru. Vrei să îți amintesc cu o oră înainte?", 0L)
+        val puppet = FacePuppet(7)
+        val stage = Size(480f, 560f)
+        for (i in 0 until 780) {
+            val t = i / 60f
+            if (i == 30) puppet.greet()
+            val at = ((t - 3f) * 1000).toLong()
+            when {
+                t < 3f -> puppet.step(1f / 60f, AgentPresence.Listening, null, VoiceMood.Calm, listening = if (i % 90 < 50) 0.6f else 0f)
+                t < 11.2f -> puppet.step(1f / 60f, AgentPresence.Speaking, line.shapeAt(at), line.moodAt(at))
+                else -> puppet.step(1f / 60f, AgentPresence.Listening, null, VoiceMood.Calm)
+            }
+            if (i % 3 != 0) continue
+            val image = ImageBitmap(480, 560)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), stage) {
+                drawRect(androidx.compose.ui.graphics.Color(0xFFF4F4F6))
+                drawCharacter(who, who.ownColor, puppet.pose, PlushArt.of(app, who, large = true), standing(who, stage, 2f, 10f, 20f), whole = 1f)
+            }
+            java.io.File(dir, "f%04d.png".format(i / 3)).outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        }
     }
 
     @Test

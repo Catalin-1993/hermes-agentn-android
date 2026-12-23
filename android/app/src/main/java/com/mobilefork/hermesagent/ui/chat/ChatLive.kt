@@ -224,6 +224,8 @@ internal fun LiveFieldHint(state: VoiceCallState, idleHint: String) {
 internal fun LiveComposerButtons(
     live: ChatLive,
     state: VoiceCallState,
+    /** The agent is on its stage, with the microphone and hanging up beside it. */
+    onStage: Boolean,
     isSending: Boolean,
     canSend: Boolean,
     sendLabel: String,
@@ -233,7 +235,7 @@ internal fun LiveComposerButtons(
     val words = LocalCallStrings.current
     val scheme = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = live::toggleMute, modifier = Modifier.size(44.dp).semantics { selected = state.muted }.testTag("HermesLiveMute")) {
+        if (!onStage) IconButton(onClick = live::toggleMute, modifier = Modifier.size(44.dp).semantics { selected = state.muted }.testTag("HermesLiveMute")) {
             Icon(
                 painter = painterResource(if (state.muted) R.drawable.ic_ui_mic_off else R.drawable.ic_ui_mic),
                 contentDescription = if (state.muted) words.unmute else words.mute,
@@ -254,7 +256,7 @@ internal fun LiveComposerButtons(
                 Icon(painterResource(R.drawable.ic_ui_ear), contentDescription = words.liveHold, tint = scheme.onSurface, modifier = Modifier.size(24.dp))
             }
         }
-        ComposerCircleButton(R.drawable.ic_call_end, words.liveEnd, LiveEndColor, Color.White, "HermesLiveEnd", live::end)
+        if (!onStage) ComposerCircleButton(R.drawable.ic_call_end, words.liveEnd, LiveEndColor, Color.White, "HermesLiveEnd", live::end)
     }
 }
 

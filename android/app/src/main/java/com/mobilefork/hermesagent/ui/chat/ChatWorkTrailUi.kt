@@ -71,6 +71,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +137,8 @@ internal fun WorkTrailLine(trail: WorkTrail, modifier: Modifier = Modifier) {
     val glass = LocalHermesGlassTokens.current
     val reduced = rememberReducedMotion()
     val canOpen = trail.steps.isNotEmpty()
+    // Said under the agent's picture, the step is not said a second time: here only the dots go on.
+    val saidAbove = trail.live && com.mobilefork.hermesagent.ui.shell.LocalTopIsland.current?.news?.own == true
     val liveTarget = liveWorkLabel(trail.steps, shell, stages)
     val liveLabel = rememberHeld(liveTarget, if (reduced) 0L else LIVE_LABEL_MIN_MILLIS)
     val failed = !trail.live && trail.steps.any { it.failed }
@@ -151,6 +155,7 @@ internal fun WorkTrailLine(trail: WorkTrail, modifier: Modifier = Modifier) {
             )
             .heightIn(min = 32.dp)
             .padding(horizontal = 4.dp, vertical = 4.dp)
+            .semantics { if (saidAbove) contentDescription = liveLabel }
             .testTag("HermesWorkTrail"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -166,7 +171,7 @@ internal fun WorkTrailLine(trail: WorkTrail, modifier: Modifier = Modifier) {
             )
         }
         val text = if (trail.live) liveLabel else workSummary(trail.steps, shell.extra)
-        AnimatedContent(
+        if (!saidAbove) AnimatedContent(
             targetState = text,
             transitionSpec = {
                 val change = if (reduced) {
@@ -190,7 +195,7 @@ internal fun WorkTrailLine(trail: WorkTrail, modifier: Modifier = Modifier) {
                 modifier = Modifier.testTag("HermesWorkTrailLabel"),
             )
         }
-        if (canOpen) {
+        if (canOpen && !saidAbove) {
             Icon(
                 painter = painterResource(R.drawable.ic_ui_chevron_right),
                 contentDescription = null,

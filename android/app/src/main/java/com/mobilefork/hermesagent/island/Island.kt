@@ -3,10 +3,10 @@ package com.mobilefork.hermesagent.island
 import android.content.Context
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
 import com.mobilefork.hermesagent.automations.Automations
+import com.mobilefork.hermesagent.browser.AgentBrowser
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.i18n.IslandWords
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,11 +15,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * What the agents are doing, gathered in one place for the island around the camera and for its sign in the
+ * What the agents are doing, gathered in one place for the island under the agent's picture and for its sign in the
  * status bar: the chat's turn, the changes that wait for the person, and the runs of the automations.
  * What ended while the person was elsewhere stays until they open or dismiss it.
  */
@@ -42,7 +44,8 @@ object Island {
     private val chat = MutableStateFlow<ChatTurnNews?>(null)
     private val runs = MutableStateFlow<List<IslandCard>>(emptyList())
     private val finished = MutableStateFlow<List<IslandCard>>(emptyList())
-    private val firstSeen = ConcurrentHashMap<String, Long>()
+    /** Questions of an automation the person put off; they wait on its page. */
+    private val putOff = MutableStateFlow<Set<String>>(emptySet())
     private var job: Job? = null
 
     fun words(context: Context) = IslandWords(AppSettingsStore(context).load().languageTag)
@@ -57,15 +60,18 @@ object Island {
         val app = context.applicationContext
         if (job?.isActive == true) return
         _enabled.value = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
+        ChangeApprovalCenter.load(app)
+        val browserAsks = AgentBrowser.state.map { state -> state.request?.let { it to System.currentTimeMillis() } }.distinctUntilChanged { a, b -> a?.first == b?.first }
+        val ended = combine(finished, putOff) { cards, off -> cards to off }
         job = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             launch { followRuns(app) }
-            combine(chat, ChangeApprovalCenter.pending, runs, finished) { turn, changes, running, ended ->
+            combine(chat, ChangeApprovalCenter.pending, runs, browserAsks, ended) { turn, changes, running, browser, (over, off) ->
                 val words = words(app)
-                firstSeen.keys.retainAll(changes.map { it.id }.toSet())
                 arrangeCards(
                     changes.map { change ->
-                        approvalCard(change, words, firstSeen.getOrPut(change.id) { System.currentTimeMillis() }, turn?.agentId ?: AgentProfile.MAIN_ID)
-                    } + listOfNotNull(turn?.card()) + running + ended,
+                        approvalCard(change, words, turn?.agentId ?: AgentProfile.MAIN_ID)
+                    } + listOfNotNull(turn?.card(), browser?.let { (reason, since) -> browserCard(reason, since, turn, words) }) +
+                        running.filterNot { it.mood == IslandMood.NeedsYou && it.id in off } + over,
                 )
             }.collect { _cards.value = it }
         }
@@ -87,6 +93,7 @@ object Island {
     /** The chat's turn as it goes; null once nothing is being answered. */
     fun chatWorks(news: ChatTurnNews?) {
         chat.value = news
+        ChangeApprovalCenter.turnConversation = news?.conversationId.orEmpty()
         if (news != null) dismiss("chat-${news.conversationId}")
     }
 
@@ -94,6 +101,7 @@ object Island {
     fun chatEnded(context: Context, news: ChatTurnNews, failed: Boolean, detail: String) {
         val words = words(context)
         chat.value = null
+        ChangeApprovalCenter.turnConversation = ""
         finish(
             news.card().copy(
                 mood = if (failed) IslandMood.Failed else IslandMood.Done, line = if (failed) words.failed else words.done,
@@ -106,6 +114,10 @@ object Island {
 
     fun dismiss(cardId: String) = finished.update { old -> old.filterNot { it.id == cardId } }
 
+    /** An automation's question waits on its own page from now on. */
+    fun putOff(cardId: String) = putOff.update { it + cardId }
+
+    /** An answer given outside the conversation, on the notification. It never lets money go. */
     fun answer(context: Context, handle: IslandHandle, yes: Boolean) {
         when (handle) {
             is IslandHandle.Change -> if (yes) ChangeApprovalCenter.accept(handle.changeId) else ChangeApprovalCenter.reject(handle.changeId)
@@ -120,8 +132,10 @@ object Island {
         job?.cancel()
         job = null
         chat.value = null
+        ChangeApprovalCenter.turnConversation = ""
         runs.value = emptyList()
         finished.value = emptyList()
+        putOff.value = emptySet()
         _cards.value = emptyList()
         openRequests.value = null
         talkingLive.value = false

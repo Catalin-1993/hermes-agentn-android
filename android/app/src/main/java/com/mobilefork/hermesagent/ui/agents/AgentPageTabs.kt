@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.approval.ChangeApprovalCard
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
+import com.mobilefork.hermesagent.approval.rememberApprovalWords
 import com.mobilefork.hermesagent.automations.Automations
 import com.mobilefork.hermesagent.automations.starterFlow
 import com.mobilefork.hermesagent.data.AgentProfile
@@ -57,7 +58,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.TextButton
@@ -67,6 +68,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun AgentApprovalsTab() {
     val words = LocalAgentHubStrings.current
+    val approval = rememberApprovalWords()
     val pending by ChangeApprovalCenter.pending.collectAsState()
     val answered by ChangeApprovalCenter.answered.collectAsState()
     if (pending.isEmpty() && answered.isEmpty()) {
@@ -75,16 +77,11 @@ internal fun AgentApprovalsTab() {
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("HermesApprovalsList"),
-        contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, top = 6.dp, bottom = shellBottomClearance() + 8.dp),
+        contentPadding = PaddingValues(start = ShellPageMargin, end = ShellPageMargin, top = 6.dp, bottom = ShellBottomClearance + 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(pending, key = { it.id }) { change ->
-            ChangeApprovalCard(
-                change = change,
-                waitingAfter = 0,
-                onAccept = { edits -> ChangeApprovalCenter.accept(change.id, edits) },
-                onReject = { ChangeApprovalCenter.reject(change.id) },
-            )
+            ChangeApprovalCard(change)
         }
         if (answered.isNotEmpty()) {
             item(key = "answered") {
@@ -94,7 +91,7 @@ internal fun AgentApprovalsTab() {
                         answered.forEachIndexed { index, change ->
                             if (index > 0) ShellRowDivider(startInset = 16.dp)
                             ShellListRow(
-                                title = change.title,
+                                title = approval.title(change.tool, change.kind, change.title, change.target),
                                 subtitle = listOf(
                                     change.target,
                                     DateUtils.formatDateTime(LocalContext.current, change.atEpochMs, DateUtils.FORMAT_SHOW_TIME),
@@ -157,7 +154,7 @@ internal fun AgentAutomationsTab(agent: AgentProfile, onOpen: (target: String) -
             if (items.isEmpty()) {
                 AgentPageEmpty(if (part == 0) words.agentRoutinesEmpty else words.agentWorkflowsEmpty, if (part == 0) words.routineHint else words.fullWorkflowHint)
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = shellBottomClearance() + 8.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ShellBottomClearance + 8.dp)) {
                     item {
                         ShellGroupCard {
                             items.forEachIndexed { index, item ->
@@ -195,7 +192,7 @@ internal fun AgentSetupTab(agent: AgentProfile, viewModel: AgentsViewModel, onOp
         isMain = agent.isMain,
         isNew = false,
         showAvatar = false,
-        bottomClearance = shellBottomClearance() + 8.dp,
+        bottomClearance = ShellBottomClearance + 8.dp,
         savedNow = saved,
         nameAvailable = viewModel.isNameAvailable(draft.name, draft.id),
         mainModelLine = if (agent.isMain) viewModel.mainModelLine() else "",

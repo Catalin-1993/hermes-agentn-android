@@ -119,7 +119,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.hermesPageBackground
 import com.example.utils.LocalAppStrings
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
@@ -594,7 +594,7 @@ fun CalendarScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = ShellPageMargin, bottom = shellBottomClearance() + 12.dp)
+                .padding(end = ShellPageMargin, bottom = ShellBottomClearance + 12.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .clickable {
                     defaultHourForNewEvent = 10
@@ -1860,7 +1860,7 @@ fun AgendaViewSection(
         Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
-            contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp),
+            contentPadding = PaddingValues(bottom = ShellBottomClearance + 76.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             itemsIndexed(filteredEvents, key = { index, item -> "${item.id}_$index" }) { index, item ->

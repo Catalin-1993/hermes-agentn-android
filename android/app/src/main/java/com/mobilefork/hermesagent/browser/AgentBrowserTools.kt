@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.mobilefork.hermesagent.HermesApplication
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
-import com.mobilefork.hermesagent.approval.ChangePermissions
+import com.mobilefork.hermesagent.approval.PAYMENT_KIND
 import com.mobilefork.hermesagent.data.HermesNetworkPolicy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -117,13 +117,20 @@ internal class AgentBrowserTools(private val context: Context) {
     private fun askBeforePress(target: BrowserTarget, submits: Boolean): JSONObject? {
         val kind = browserPressKind(target.label, submits) ?: return null
         val now = AgentBrowser.state.value
+        val label = target.label.ifBlank { "Submit" }
+        val fields = JSONObject()
+        if (kind == PAYMENT_KIND) {
+            val text = runCatching { AgentBrowser.evaluate(PAGE_TEXT_JS) }.getOrDefault("")
+            fields.put("amount", paymentAmount(label, text)).put("merchant", hostOf(now.url)).put("card", paymentCard(text))
+        }
+        fields.put("button", label).put("page", now.title.ifBlank { now.url })
         val proposal = JSONObject()
             .put("tool", TOOL)
             .put("kind", kind)
-            .put("title", "Press “${target.label.ifBlank { "Submit" }}”")
+            .put("title", "Press “$label”")
             .put("target", hostOf(now.url))
-            .put("note", if (kind == ChangePermissions.PAYMENT_KIND) "This looks like a payment or an order. Check the page before you accept." else "")
-            .put("fields", JSONObject().put("page", now.title.ifBlank { now.url }))
+            .put("note", if (kind == PAYMENT_KIND) "This looks like a payment or an order. Check the page before you accept." else "")
+            .put("fields", fields)
         val decision = JSONObject(ChangeApprovalCenter.request(proposal.toString()))
         if (decision.optString("decision") == "accept") return null
         return failure("The person did not allow this press, so nothing was sent. Do not retry it unless they ask.").put("rejected", true)
@@ -188,7 +195,7 @@ internal fun browserPressKind(label: String, submitsForm: Boolean): String? {
     // A button says what it does in a few words; a longer label is an article or a product to read.
     val length = label.trim().split(Regex("\\s+")).size
     return when {
-        length <= 8 && PAYMENT_WORDS.containsMatchIn(label) -> ChangePermissions.PAYMENT_KIND
+        length <= 8 && PAYMENT_WORDS.containsMatchIn(label) -> PAYMENT_KIND
         length <= 4 && DELETE_WORDS.containsMatchIn(label) -> "delete"
         submitsForm || (length <= 4 && SEND_WORDS.containsMatchIn(label)) -> "run"
         else -> null
@@ -204,6 +211,28 @@ object AgentBrowserBridge {
         return AgentBrowserTools(HermesApplication.instance.applicationContext).run(args).toString()
     }
 }
+
+private const val MONEY_SIGN = "€|\\$|£|(?:EUR|USD|RON|GBP|CHF|lei)(?![\\p{L}])"
+private const val MONEY_NUMBER = "(?<![\\d.,])(?:\\d{1,3}(?:[., \\u00a0]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)(?![.,]?\\d)"
+private val MONEY = Regex("(?:$MONEY_SIGN)[ \\u00a0]?(?:$MONEY_NUMBER)|(?:$MONEY_NUMBER)[ \\u00a0]?(?:$MONEY_SIGN)", RegexOption.IGNORE_CASE)
+private val TOTAL = Regex("(?<![\\p{L}-])(?:grand total|order total|total|gesamtsumme|gesamtbetrag|gesamt|summe|amount due|to pay|de pl[aă]t[aă]|zu zahlen)(?![\\p{L}])", RegexOption.IGNORE_CASE)
+private val CARD = Regex("(?:\\b(visa|mastercard|maestro|amex|american express)\\b[^\\n\\d]{0,24})?(?:[•*·●]{2,}[ \\u00a0]*|(?:ending in|endet auf|se termin[aă] [iî]n) )(\\d{4})(?!\\d)", RegexOption.IGNORE_CASE)
+
+/** A total that is not what will be paid. */
+private val SAVED = Regex("sav(?:ed|ings)|discount|economi|reducer|gespart|rabatt|ersparnis", RegexOption.IGNORE_CASE)
+
+/** The sum a payment page asks for: the one on the button, else the last one written after "total". Blank when it is not clear. */
+internal fun paymentAmount(button: String, page: String): String =
+    MONEY.find(button)?.value ?: TOTAL.findAll(page).mapNotNull { word ->
+        val after = page.substring(word.range.last + 1).take(60)
+        MONEY.find(after)?.takeIf { !SAVED.containsMatchIn(after.take(it.range.first)) }?.value
+    }.lastOrNull().orEmpty().trim()
+
+/** The card the page says it will charge, by its last four digits. */
+internal fun paymentCard(page: String): String =
+    CARD.find(page)?.let { "${it.groupValues[1]} •••• ${it.groupValues[2]}".trim() }.orEmpty()
+
+private const val PAGE_TEXT_JS = "(function(){return document.body?String(document.body.innerText||'').slice(0,40000):''})()"
 
 private const val LABEL_JS = """
 function lab(e){var t=(e.tagName||'').toLowerCase();var s='';

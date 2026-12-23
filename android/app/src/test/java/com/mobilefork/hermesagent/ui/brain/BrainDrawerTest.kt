@@ -145,11 +145,12 @@ class BrainDrawerTest {
         tap("HermesChatQuickMore")
         compose.onAllNodesWithTag("HermesChatQuickCamera").assertCountEquals(0)
         compose.onAllNodesWithTag("HermesChatThinkingCard").assertCountEquals(1)
-        compose.onAllNodesWithTag("HermesChatPermissionsRow").assertCountEquals(1)
+        // Every change is asked about: there is no mode that skips the question.
+        compose.onAllNodesWithTag("HermesChatPermissionsRow").assertCountEquals(0)
     }
 
     @Test
-    fun aConversationOpensAtItsLastLineAndStaysThereWhenTheLiveBarComes() {
+    fun aConversationOpensAtItsLastLineAndStaysThereWhenTheIslandComes() {
         val id = talk("Lisabona", 40)
         talk("Papanași", 1)
         open()
@@ -163,7 +164,7 @@ class BrainDrawerTest {
         val before = bounds("HermesChatComposerFrame").top
         Island.chatWorks(ChatTurnNews("other", "Papanași", "main", "Caută pe web", System.currentTimeMillis(), AgentTask.Searching))
         settle(); settle()
-        assertTrue(bounds("HermesChatComposerFrame").top < before)
+        org.junit.Assert.assertEquals("the message box does not move", before, bounds("HermesChatComposerFrame").top)
         lastLineIsSeen()
     }
 }

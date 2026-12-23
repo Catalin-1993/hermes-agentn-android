@@ -170,7 +170,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.shell.shellPageSlide
 import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
@@ -300,7 +300,7 @@ fun WorkspaceOverviewContent(
     // With the floating tab bar the box sits exactly where the chat page puts its own (the shell's
     // clearance for the bar and the keyboard); without it, just above the system bar.
     val dockRestingOffset: Dp = if (enableFloatingDock) {
-        shellBottomClearance() - CHAT_COMPOSER_LOWER_BY
+        ShellBottomClearance - CHAT_COMPOSER_LOWER_BY
     } else {
         navBarsBottomDp + 8.dp
     }
@@ -1273,7 +1273,7 @@ fun WorkspaceHubScreen(
                                 .dockBottomGradientFade(fadeHeight = 185.dp)
                                 .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp)
+                            contentPadding = PaddingValues(bottom = ShellBottomClearance + 76.dp)
                         ) {
                             if (filteredWorkspaces.isEmpty()) {
                                 item {
@@ -1375,7 +1375,7 @@ fun WorkspaceHubScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .navigationBarsPadding()
-                                .padding(end = ShellPageMargin, bottom = shellBottomClearance() + 12.dp)
+                                .padding(end = ShellPageMargin, bottom = ShellBottomClearance + 12.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable { startCreate() }
                                 .testTag("create_workspace_fab")

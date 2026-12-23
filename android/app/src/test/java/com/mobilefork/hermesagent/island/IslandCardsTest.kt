@@ -87,10 +87,19 @@ class IslandCardsTest {
         val agent = thread { answer = ChangeApprovalCenter.request("""{"tool":"terminal","kind":"run","title":"Rulează o comandă","fields":{"command":"ls"}}""", 10_000) }
         while (ChangeApprovalCenter.pending.value.isEmpty()) Thread.sleep(10)
         val change = ChangeApprovalCenter.pending.value.first()
-        assertEquals("ls", approvalCard(change, words, 1, "main").detail)
+        assertEquals("ls", approvalCard(change, words, "main").detail)
         IslandReceiver().onReceive(app, Intent(IslandReceiver.ACCEPT).putExtra(IslandReceiver.CHANGE, change.id))
         agent.join(10_000)
         assertEquals("accept", JSONObject(answer).getString("decision"))
+    }
+
+    @Test
+    fun aPaymentIsNeverAnsweredOnTheNotification() {
+        val pay = ChangeApprovalCenter.parse("""{"tool":"brain_browser","kind":"pay","title":"Press “Pay”","target":"shop.ro","fields":{"amount":"20 lei"}}""")!!
+        val card = approvalCard(pay.copy(conversationId = "c"), words, "main")
+        assertEquals("Confirmă plata", card.title)
+        assertEquals(IslandTarget.Chat("c"), card.target)
+        assertEquals(0, IslandNotice.askNotice(app, card, words).actions?.size ?: 0)
     }
 
     @Test

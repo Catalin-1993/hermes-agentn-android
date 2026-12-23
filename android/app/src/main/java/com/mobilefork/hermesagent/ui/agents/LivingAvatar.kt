@@ -72,14 +72,38 @@ fun LivingAvatar(
     saying: () -> String = { "" },
 ) {
     val plush = rememberPlushArt(look.character)
+    val life = rememberLife(presence, seed, heedsVoice, task, setbacks, listening, saying)
+    Canvas(modifier = modifier.size(size)) {
+        // Read here, so a new frame only draws again and nothing is laid out or recomposed.
+        life.frame.let { drawCharacter(look.character, look.color, life.puppet.pose, plush) }
+    }
+}
+
+/** A character's movement and the count of its frames, which whoever draws it reads while drawing. */
+internal class Life(val puppet: FacePuppet) {
+    var frame by mutableIntStateOf(0)
+        internal set
+}
+
+/** Keeps a character moving for as long as it is on screen. */
+@Composable
+internal fun rememberLife(
+    presence: AgentPresence,
+    seed: Int,
+    heedsVoice: Boolean = true,
+    task: AgentTask = AgentTask.General,
+    setbacks: Int = 0,
+    listening: () -> Float = { 0f },
+    saying: () -> String = { "" },
+): Life {
     val text by rememberUpdatedState(saying)
-    val puppet = remember(seed) { FacePuppet(seed) }
+    val life = remember(seed) { Life(FacePuppet(seed)) }
+    val puppet = life.puppet
     val act by rememberUpdatedState(presence)
     val loudness by rememberUpdatedState(listening)
     val job by rememberUpdatedState(task)
     val failed by rememberUpdatedState(setbacks)
     val still = rememberReducedMotion()
-    var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(puppet, still, heedsVoice) {
         val writing = WritingMouth()
         var last = withInfiniteAnimationFrameNanos { it }
@@ -99,13 +123,10 @@ fun LivingAvatar(
                 setbacks = failed,
             )
             last = now
-            frame++
+            life.frame++
         }
     }
-    Canvas(modifier = modifier.size(size)) {
-        // Read here, so a new frame only draws again and nothing is laid out or recomposed.
-        frame.let { drawCharacter(look.character, look.color, puppet.pose, plush) }
-    }
+    return life
 }
 
 /** The character at rest on a soft disc of its colour, for lists. */

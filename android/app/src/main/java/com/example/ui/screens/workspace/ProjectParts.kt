@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.Switch
@@ -54,7 +54,7 @@ internal fun ProjectEditPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = shellBottomClearance() + 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ShellBottomClearance + 8.dp),
         ) {
             Box(
                 modifier = Modifier

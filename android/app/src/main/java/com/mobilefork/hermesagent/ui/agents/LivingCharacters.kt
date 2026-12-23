@@ -34,17 +34,32 @@ internal val AvatarPreset.ownColor: Color
         AvatarPreset.Puf -> Color(0xFFE9A063)
     }
 
+/** Where a character stands on a canvas: [centre] is the middle of its picture and [half] half of that picture's side. */
+internal data class Standing(val centre: Offset, val half: Float) {
+    /** One unit of the measure the plush characters were modelled in. */
+    val unit: Float get() = half * 2f / PlushArt.SPAN
+}
+
 /**
- * Draws a character filling the canvas. The face lies on a ball that turns: eyes, mouth and cheeks move
- * across it and narrow towards its edge, and what stands behind or in front of it moves by its own depth.
- * [plush] holds the pictures of the two plush characters; the others are drawn whole.
+ * Draws a character, filling the canvas unless [at] says where it stands. The face lies on a ball that turns:
+ * eyes, mouth and cheeks move across it and narrow towards its edge, and what stands behind or in front of it
+ * moves by its own depth. [plush] holds the pictures of the two plush characters; the others are drawn whole.
+ * [whole] brings in what a small picture has no room for, 0..1: legs under the plush characters, a body under
+ * Volt, hands for Orbi and Volt, and their shadow on the floor.
  */
-internal fun DrawScope.drawCharacter(character: AvatarPreset, color: Color, pose: FacePose, plush: PlushArt? = null) {
-    val half = size.minDimension / 2f
+internal fun DrawScope.drawCharacter(character: AvatarPreset, color: Color, pose: FacePose, plush: PlushArt? = null, at: Standing? = null, whole: Float = 0f) {
+    val stands = at ?: Standing(Offset(size.width / 2f, size.height / 2f), size.minDimension / 2f)
+    val half = stands.half
     if (half <= 0f) return
-    val centre = Offset(size.width / 2f, size.height / 2f + pose.lift * -half)
+    val feet = stands.centre
+    val centre = Offset(feet.x + pose.sway * stands.unit, feet.y + pose.lift * -half)
+    val furry = character == AvatarPreset.Nox || character == AvatarPreset.Puf
+    if (whole > 0f) floorShadow(character, feet, half, pose, whole)
+    if (whole > 0f && furry && plush != null) legs(plush, feet, centre, stands.unit)
     withTransform({
-        rotate(Math.toDegrees(pose.roll.toDouble()).toFloat(), Offset(centre.x, centre.y + half * 0.6f))
+        // A plush one tips a little over its feet and bends the rest of the way in its neck; the others are all head.
+        val tipped = if (furry) 0.35f * pose.roll + pose.hips else pose.roll + 0.5f * pose.hips
+        rotate(Math.toDegrees(tipped.toDouble()).toFloat(), Offset(centre.x, centre.y + half * (if (furry) 0.85f else 0.6f)))
         scale(1f + pose.squash, 1f - pose.squash, Offset(centre.x, centre.y + half * 0.7f))
         val near = 1f + 0.035f * pose.lean
         scale(near, near, Offset(centre.x, centre.y + half * 0.5f))
@@ -53,8 +68,23 @@ internal fun DrawScope.drawCharacter(character: AvatarPreset, color: Color, pose
         when (character) {
             AvatarPreset.Orbi -> stage.orbi(color)
             AvatarPreset.Nox, AvatarPreset.Puf -> if (plush != null) stage.plush(plush)
-            AvatarPreset.Volt -> stage.volt(color)
+            AvatarPreset.Volt -> { if (whole > 0f) stage.voltBody(color, whole); stage.volt(color) }
         }
+        if (whole > 0f && !furry) stage.hands(color, glass = character == AvatarPreset.Orbi, shown = whole)
+    }
+}
+
+/** The floor under it, felt more than seen; it grows fainter as the character lifts off. */
+private fun DrawScope.floorShadow(character: AvatarPreset, feet: Offset, half: Float, pose: FacePose, whole: Float) {
+    val (down, wide) = when (character) {
+        AvatarPreset.Orbi -> 1.24f to 0.62f
+        AvatarPreset.Volt -> 1.78f to 0.52f
+        else -> 1.20f to 0.80f
+    }
+    val at = Offset(feet.x + pose.sway * half * 0.5f, feet.y + down * half)
+    val r = wide * half * (1f - 1.5f * pose.lift)
+    withTransform({ scale(1f, 0.13f, at) }) {
+        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.22f * whole), 0.6f to Color.Black.copy(alpha = 0.09f * whole), 1f to Color.Transparent, center = at, radius = r), r, at)
     }
 }
 

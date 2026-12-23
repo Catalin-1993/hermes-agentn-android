@@ -216,7 +216,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.ShellTabContent
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
 import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.Checkbox
@@ -537,7 +537,7 @@ fun LibraryScreen(
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp, top = 8.dp)
+                                contentPadding = PaddingValues(bottom = ShellBottomClearance + 76.dp, top = 8.dp)
                             ) {
                                 items(documentItems) { item ->
                                     MinimalDocumentCard(
@@ -581,7 +581,7 @@ fun LibraryScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp, top = 8.dp)
+                                contentPadding = PaddingValues(bottom = ShellBottomClearance + 76.dp, top = 8.dp)
                             ) {
                                 items(imageItems) { item ->
                                     ImageGalleryCard(
@@ -624,7 +624,7 @@ fun LibraryScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = shellBottomClearance() + 76.dp, top = 8.dp)
+                                contentPadding = PaddingValues(bottom = ShellBottomClearance + 76.dp, top = 8.dp)
                             ) {
                                 items(videoItems) { item ->
                                     VideoGalleryCard(
@@ -664,7 +664,7 @@ fun LibraryScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(bottom = shellBottomClearance() + 12.dp, end = ShellPageMargin),
+                .padding(bottom = ShellBottomClearance + 12.dp, end = ShellPageMargin),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -4453,7 +4453,7 @@ private fun NotionWorkspaceTreeView(
         LazyColumn(
             modifier = modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(bottom = shellBottomClearance() + 24.dp)
+            contentPadding = PaddingValues(bottom = ShellBottomClearance + 24.dp)
         ) {
             // Recents Square Cards Section (1:1 aspect ratio square cards matching Notion)
             if (recents.isNotEmpty() && searchQuery.isBlank()) {
@@ -4941,7 +4941,7 @@ fun TrashScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = shellBottomClearance() + 24.dp),
+                contentPadding = PaddingValues(bottom = ShellBottomClearance + 24.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(trashSessions) { session ->

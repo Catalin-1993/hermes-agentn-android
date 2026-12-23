@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -78,13 +79,25 @@ class LiveInChatTest {
 
     private fun settle(times: Int = 8) = repeat(times) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle() }
 
-    private fun openChat(dark: Boolean = false) {
+    private fun openChat(dark: Boolean = false, story: Boolean = false) {
         val app = RuntimeEnvironment.getApplication() as Application
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val service = ComponentName(app, "test.Recognition")
         shadowOf(app.packageManager).addServiceIfNotPresent(service)
         shadowOf(app.packageManager).addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
         app.getSharedPreferences("hermes_android_conversation", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        if (story) {
+            val chats = com.mobilefork.hermesagent.data.ConversationStore(app)
+            val said = System.currentTimeMillis()
+            chats.upsertMessages(
+                chats.createNewConversation("Papanași").sessionId,
+                listOf(
+                    com.mobilefork.hermesagent.data.StoredConversationMessage("u", "user", "Ce îmi trebuie pentru papanași?", said - 60_000),
+                    com.mobilefork.hermesagent.data.StoredConversationMessage("a", "assistant", "Pentru patru porții: 500 g brânză de vaci, 2 ouă, 150 g griș, smântână și dulceață de vișine.", said - 30_000),
+                ),
+            )
+            AppSettingsStore(app).update { it.copy(languageTag = "ro") }
+        }
         val settings = AppSettingsStore(app).update {
             if (dark) {
                 it.copy(themeBackgroundHex = "#000000", themeSurfaceHex = "#17171A", themeSurfaceVariantHex = "#2A2A2E")
@@ -246,5 +259,90 @@ class LiveInChatTest {
         hear { triggerOnResults(words("spoken words")) }
         isInTheChat("spoken words")
         compose.onNodeWithText("half a draft").assertExists()
+    }
+
+    private fun dress(preset: com.mobilefork.hermesagent.data.AvatarPreset) {
+        com.mobilefork.hermesagent.data.AgentStore(RuntimeEnvironment.getApplication()).saveMainAvatar(preset.storedValue)
+    }
+
+    @Test
+    fun theAgentGrowsFromACircleToAPanelToTheWholeScreenAndBack() {
+        openChat()
+        tap("HermesChatLiveButton")
+        val screen = with(compose) { onAllNodes(isRoot())[0].getUnclippedBoundsInRoot() }
+        val circle = bounds("HermesChatAgentPicture")
+        assertTrue("a circle: $circle", circle.width == 125.dp && circle.height == 125.dp)
+        // Its name is under it, its buttons beside it, and the message box repeats none of them.
+        assertTrue(bounds("HermesLiveStatus").bottom > circle.bottom)
+        compose.onAllNodesWithTag("HermesLiveMute").assertCountEquals(1)
+        compose.onAllNodesWithTag("HermesLiveEnd").assertCountEquals(1)
+        compose.onAllNodesWithTag("HermesLiveCaptions").assertCountEquals(0)
+        shot("stage-small")
+
+        tap("HermesLiveSize")
+        val panel = bounds("HermesChatAgentPicture")
+        assertTrue("a panel: $panel", panel.top == 0.dp && panel.width == screen.width && panel.height > screen.height * 0.4f && panel.height < screen.height * 0.5f)
+        assertTrue("the message box stays", bounds("HermesChatComposerFrame").top > panel.bottom)
+        shot("stage-half")
+
+        // Its handle opens it over the whole screen, the app's bar included.
+        tap("HermesLiveHandle")
+        val whole = bounds("HermesChatAgentPicture")
+        assertEquals(screen.height, whole.height)
+        compose.onNodeWithTag("HermesLiveCaptions").assertIsDisplayed()
+        compose.onAllNodesWithTag("HermesChatMenuButton").assertCountEquals(0)
+        hear { triggerOnPartialResults(words("what is the weather like")) }
+        compose.onNodeWithTag("HermesLiveCaption").assert(hasText("what is the weather like"))
+        shot("stage-full")
+        tap("HermesLiveCaptions")
+        compose.onAllNodesWithTag("HermesLiveCaption").assertCountEquals(0)
+
+        // Back makes it smaller; it does not hang up.
+        compose.runOnUiThread { (view.context as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+        settle()
+        assertEquals(panel.height, bounds("HermesChatAgentPicture").height)
+        tap("HermesLiveSize")
+        assertEquals(125.dp, bounds("HermesChatAgentPicture").width)
+        tap("HermesLiveEnd")
+        compose.onAllNodesWithTag("HermesLiveSize").assertCountEquals(0)
+    }
+
+    @Test
+    fun itsSizeFollowsTheFingerAndIsKeptForTheNextConversation() {
+        openChat()
+        tap("HermesChatLiveButton")
+        compose.onNodeWithTag("HermesChatAgentPicture").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, 120.dp.toPx())) }
+        settle(1)
+        val held = bounds("HermesChatAgentPicture")
+        assertTrue("between the two: $held", held.width > 140.dp && held.height > 140.dp)
+        compose.onNodeWithTag("HermesChatAgentPicture").performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, 100.dp.toPx())); advanceEventTime(300); up() }
+        settle()
+        val panel = bounds("HermesChatAgentPicture")
+        assertEquals(0.dp, panel.top)
+        tap("HermesLiveEnd")
+        tap("HermesChatLiveButton")
+        assertEquals(panel.height, bounds("HermesChatAgentPicture").height)
+    }
+
+    /** Every character on every size, light and dark, for looking at. */
+    @Test
+    fun stageSheet() {
+        System.getenv("HERMES_SHOTS") ?: return
+        val dark = System.getenv("HERMES_DARK") != null
+        for (who in listOf(System.getenv("HERMES_WHO") ?: "puf")) {
+            dress(com.mobilefork.hermesagent.data.AvatarPreset.fromId(who)!!)
+            openChat(dark, story = true)
+            val name = "stage-$who${if (dark) "-dark" else ""}"
+            tap("HermesChatLiveButton")
+            shot("$name-1")
+            settle(5)
+            tap("HermesLiveSize")
+            settle(2)
+            shot("$name-2")
+            tap("HermesLiveHandle")
+            hear { triggerOnPartialResults(words("Ce am mâine în program?")) }
+            settle(8)
+            shot("$name-3")
+        }
     }
 }

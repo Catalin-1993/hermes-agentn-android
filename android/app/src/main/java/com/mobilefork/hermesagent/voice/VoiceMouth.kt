@@ -79,6 +79,9 @@ object VoiceMouth {
         return shape.copy(open = shape.open * strength)
     }
 
+    /** The sentence being said, to be read along with the voice; empty where only the sound is known. */
+    fun sentence(): String = words?.line?.sentenceAt(SystemClock.elapsedRealtime()).orEmpty()
+
     fun mood(): VoiceMood = words?.line?.moodAt(SystemClock.elapsedRealtime()) ?: localMood
 }
 
@@ -145,12 +148,14 @@ class SpokenLine(private val text: String, startedAt: Long) {
         return here.toward(next, leaving * leaving * (if (here == MouthShape.Closed) 0.35f else 0.75f))
     }
 
-    fun moodAt(now: Long): VoiceMood {
-        if (sounds.isEmpty()) return VoiceMood.Calm
+    fun moodAt(now: Long): VoiceMood = if (sounds.isEmpty()) VoiceMood.Calm else moodOf(sentenceAt(now))
+
+    fun sentenceAt(now: Long): String {
+        if (sounds.isEmpty()) return ""
         val index = sounds[soundAt(place(now))].at
         val from = text.lastIndexOfAny(SENTENCE_ENDS, (index - 1).coerceAtLeast(0)).let { if (it < 0 || index == 0) 0 else it + 1 }
         val to = text.indexOfAny(SENTENCE_ENDS, index).let { if (it < 0) text.length else it + 1 }
-        return moodOf(text.substring(minOf(from, to), to))
+        return text.substring(minOf(from, to), to).trim()
     }
 
     private fun soundAt(at: Float): Int {

@@ -205,7 +205,7 @@ private fun ApprovalReply(runId: String, nodeId: String) {
 }
 
 @Composable
-private fun AnswerReply(runId: String, node: FlowNode) {
+internal fun AnswerReply(runId: String, node: FlowNode, onSent: () -> Unit = {}) {
     val words = LocalAutomationWords.current
     val context = LocalContext.current
     val values = remember(runId, node.id) { mutableStateMapOf<String, Any?>().apply { node.fields.forEach { put(it.key, if (it.type == "boolean") false else "") } } }
@@ -218,7 +218,7 @@ private fun AnswerReply(runId: String, node: FlowNode) {
             runCatching { plainJson(JSONObject(raw.ifBlank { "{}" })) as? Map<*, *> }.getOrNull()?.entries?.associate { it.key.toString() to it.value }
         } else values.toMap()
         if (payload == null) { error = words.badJson; return }
-        runCatching { Automations.reply(context, runId, node.id, values = payload) }.onFailure { error = it.message.orEmpty() }
+        runCatching { Automations.reply(context, runId, node.id, values = payload) }.onSuccess { onSent() }.onFailure { error = it.message.orEmpty() }
     }
     ChoiceRow(listOf(false, true), json, { if (it) "JSON" else words.form }, { json = it }, "HermesAnswerMode")
     if (json) {

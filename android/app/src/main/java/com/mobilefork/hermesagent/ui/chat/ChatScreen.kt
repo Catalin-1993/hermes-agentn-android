@@ -268,7 +268,10 @@ fun ChatScreen(
     // The step in hand, held long enough to be seen: the face, its badge and the live line all show this one.
     val stepInHand = rememberHeld(workSteps.lastOrNull { it.running }?.let(::workStepKind).takeIf { uiState.isSending }, LIVE_LABEL_MIN_MILLIS)
     val setbacks = remember(workSteps) { workSteps.count { it.failed } }
-    val awaitingPerson by com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending.collectAsState()
+    // What the agent asks, and what it asked, each under the message it belongs to.
+    val asks = rememberChatAsks(uiState.activeConversationId)
+    val waitingAsks = asks.filter { it.waits }.map { it.id }
+    val asksByMessage = remember(asks, visibleMessages) { placeChatAsks(visibleMessages, asks) }
     // What the agent is doing, for the avatar: waiting, thinking, using a tool, or writing the reply.
     val presence = remember(uiState.isSending, uiState.messages, workSteps) {
         presenceOf(
@@ -691,12 +694,13 @@ fun ChatScreen(
             .collect { anchorTailPx = it }
     }
     LaunchedEffect(listState) {
-        // What stands under the transcript grows and shrinks: the message box, the live bar, the keyboard. A
+        // The room of the transcript grows and shrinks: the message box, the keyboard, the island at the top. A
         // transcript that was at its last line stays there, instead of going under them.
-        var room = 0
+        var clear = 0
         snapshotFlow { listState.layoutInfo }.collect { info ->
-            val grew = info.afterContentPadding - room
-            room = info.afterContentPadding
+            val now = info.viewportEndOffset - info.afterContentPadding
+            val grew = clear - now
+            clear = now
             if (grew <= 0) return@collect
             val hidden = chatReplyOverflowPx(info)
             if (hidden > 0.5f && hidden <= grew + 1f) listState.dispatchRawDelta(hidden)
@@ -721,6 +725,17 @@ fun ChatScreen(
         // Replies with no question above them, such as command feedback, stay in view.
         if (anchorMessageId == null && visibleMessages.isNotEmpty() && isNearBottom) {
             listState.animateScrollToItem(visibleMessages.size)
+        }
+    }
+
+    LaunchedEffect(waitingAsks) {
+        // A question is never asked below the edge: the transcript goes to it as its card opens.
+        if (waitingAsks.isEmpty()) return@LaunchedEffect
+        followReply = true
+        repeat(CHAT_FOLLOW_SETTLE_FRAMES) {
+            withFrameNanos { }
+            val overflow = chatReplyOverflowPx(listState.layoutInfo)
+            if (overflow > 0.5f) listState.scrollBy(overflow * CHAT_FOLLOW_RATE)
         }
     }
 
@@ -864,6 +879,30 @@ fun ChatScreen(
             } else {
                 CHAT_COMPOSER_FALLBACK_CLEARANCE
             }
+            // Talking with one agent, its picture has a stage of its own over the chat; a group and a small window keep the header.
+            val liveStage = LocalLiveStage.current
+            val onStage = liveStage != null && live.state != null && !participants.isGroup && maxHeight >= 480.dp && maxWidth >= 300.dp
+            val livePresence = when {
+                live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking -> AgentPresence.Speaking
+                live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Listening && live.state.muted.not() -> AgentPresence.Listening
+                uiState.isSending && waitingAsks.isNotEmpty() -> AgentPresence.Waiting
+                uiState.isSending && stepInHand != null -> AgentPresence.Working
+                else -> presence
+            }
+            val workLabel = if (uiState.isSending && workSteps.isNotEmpty()) liveWorkLabel(workSteps, shell, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings.current) else ""
+            if (liveStage != null) {
+                val cast = live.state?.takeIf { onStage }?.let { state ->
+                    LiveCast(
+                        agent = activeAgent, live = live, state = state, presence = livePresence,
+                        task = stepInHand?.task() ?: AgentTask.General, setbacks = setbacks, workLabel = workLabel,
+                        sending = uiState.isSending, asks = waitingAsks.isNotEmpty(),
+                        saying = { viewModel.uiState.value.messages.lastOrNull { it.role == "assistant" }?.content.orEmpty() },
+                        onOpenMenu = onOpenMenu,
+                    )
+                }
+                SideEffect { liveStage.cast = cast }
+                DisposableEffect(liveStage) { onDispose { liveStage.cast = null } }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -873,7 +912,7 @@ fun ChatScreen(
                         pageTopInRoot = coordinates.positionInRoot().y
                     },
             ) {
-                if (uiState.messages.isEmpty()) {
+                if (uiState.messages.isEmpty() && asks.isEmpty()) {
                     EmptyChatHint(
                         body = shell.groupEmptyBody.takeIf { participants.isGroup },
                         modifier = Modifier
@@ -942,8 +981,10 @@ fun ChatScreen(
                                             latest = !uiState.isSending && index == visibleMessages.lastIndex && message.role != "user" && message.content.isNotBlank(),
                                         )
                                     }
+                                    asksByMessage[message.id]?.let { ChatAsks(it, uiState.activeConversationId) }
                                 }
                             }
+                            asksByMessage[""]?.let { item(key = "HermesChatAsks") { ChatAsks(it, uiState.activeConversationId) } }
                             item(key = CHAT_BOTTOM_ANCHOR_KEY) {
                                 Spacer(
                                     modifier = Modifier
@@ -983,19 +1024,14 @@ fun ChatScreen(
                             },
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                Column {
                 ChatTopBar(
                     agent = activeAgent,
                     participants = participants,
                     // In a live conversation its face hears the person and speaks.
-                    presence = when {
-                        live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Speaking -> AgentPresence.Speaking
-                        live.state?.phase == com.mobilefork.hermesagent.ui.calls.CallPhase.Listening && live.state.muted.not() -> AgentPresence.Listening
-                        uiState.isSending && awaitingPerson.isNotEmpty() -> AgentPresence.Waiting
-                        uiState.isSending && stepInHand != null -> AgentPresence.Working
-                        else -> presence
-                    },
+                    presence = livePresence,
                     stepInHand = stepInHand,
-                    workLabel = if (uiState.isSending && workSteps.isNotEmpty()) liveWorkLabel(workSteps, shell, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings.current) else "",
+                    workLabel = workLabel,
                     setbacks = setbacks,
                     live = live,
                     compact = tinyVerticalViewport,
@@ -1006,6 +1042,7 @@ fun ChatScreen(
                     } else {
                         onOpenAgentProfile?.let { open -> { open(activeAgent) } }
                     },
+                    stage = liveStage.takeIf { onStage },
                     onOpenActions = if (onOpenContextActions != null) {
                         {
                             dismissKeyboard()
@@ -1016,6 +1053,8 @@ fun ChatScreen(
                         null
                     },
                 )
+                if (participants.isGroup) com.mobilefork.hermesagent.ui.shell.GroupIsland()
+                }
                 if (!tinyRuntimeViewport) {
                     ChatReadinessStrip(modifier = Modifier.fillMaxWidth())
                 }
@@ -1080,6 +1119,7 @@ fun ChatScreen(
                     onVoiceSend = { sendAfterVoice = true; localVoice?.finish() },
                     onLive = live.start,
                     live = live,
+                    liveOnStage = onStage,
                     onSend = ::handleSend,
                     onStop = viewModel::stopCurrentTask,
                     mentionCandidates = if (participants.isGroup) participants.members else emptyList(),
@@ -1185,7 +1225,17 @@ private fun ChatTopBar(
     saying: () -> String,
     onOpenProfile: (() -> Unit)?,
     onOpenActions: (() -> Unit)?,
+    /** Where the picture and its buttons are in a live conversation; the header then only leaves their place free. */
+    stage: LiveStageState?,
 ) {
+    if (stage != null) {
+        DisposableEffect(Unit) {
+            com.mobilefork.hermesagent.island.Island.talkingLive.value = true
+            onDispose { com.mobilefork.hermesagent.island.Island.talkingLive.value = false }
+        }
+        Spacer(Modifier.fillMaxWidth().padding(top = 8.dp).height(stage.header))
+        return
+    }
     val shell = LocalShellStrings.current
     val voice = rememberLiveVoice(live)
     val swipeToOpen = LocalDensity.current.run { 56.dp.toPx() }
@@ -1205,6 +1255,8 @@ private fun ChatTopBar(
     val pictureSize = if (compact) 36.dp else if (participants.isGroup) 44.dp else 56.dp
     // The buttons beside the picture stand level with its middle, and stay there while it grows.
     val buttonDrop = ((pictureSize - 44.dp) / 2).coerceAtLeast(0.dp)
+    val island = com.mobilefork.hermesagent.ui.shell.LocalTopIsland.current
+    SideEffect { island?.group = participants.isGroup }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1229,6 +1281,10 @@ private fun ChatTopBar(
                 modifier = Modifier.align(Alignment.TopStart).padding(top = buttonDrop),
                 testTag = "HermesChatMenuButton",
             )
+        }
+        // Drawn before the picture, which lies over its edge.
+        if (!participants.isGroup) {
+            com.mobilefork.hermesagent.ui.shell.ChatIsland(pictureSize * growth, agent.name, onOwn = onPicture, modifier = Modifier.align(Alignment.TopCenter))
         }
         Column(
             modifier = Modifier
@@ -1283,7 +1339,8 @@ private fun ChatTopBar(
                         saying = saying,
                     )
                     TaskBadge(
-                        kind = stepInHand.takeIf { presence == AgentPresence.Working && !compact },
+                        // Where the island says it in words, no sign is needed.
+                        kind = stepInHand.takeIf { presence == AgentPresence.Working && !compact && island?.news?.own != true },
                         size = if (liveState != null) 28.dp else 20.dp,
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
@@ -2031,6 +2088,8 @@ internal fun ChatComposer(
     onLive: () -> Unit = {},
     /** The live conversation going on in the chat: its buttons and its light belong to the message box. */
     live: ChatLive? = null,
+    /** The microphone and hanging up are beside the agent's picture, so the message box does not repeat them. */
+    liveOnStage: Boolean = false,
     onSend: () -> Unit,
     onStop: () -> Unit = {},
     mentionCandidates: List<AgentProfile> = emptyList(),
@@ -2221,6 +2280,7 @@ internal fun ChatComposer(
                         ComposerMoment.Live -> if (live != null && liveNow != null) LiveComposerButtons(
                             live = live,
                             state = liveNow,
+                            onStage = liveOnStage,
                             isSending = isSending,
                             canSend = canSend,
                             sendLabel = shell.send,

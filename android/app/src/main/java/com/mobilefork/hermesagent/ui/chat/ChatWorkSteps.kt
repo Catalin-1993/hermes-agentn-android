@@ -37,7 +37,7 @@ import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
 /** The room kept under the header for the work line, so nothing moves when it appears. */
-internal val ChatWorkLineHeight = 36.dp
+internal val ChatWorkLineHeight = 44.dp
 
 internal data class ChatWorkStep(
     val id: String,

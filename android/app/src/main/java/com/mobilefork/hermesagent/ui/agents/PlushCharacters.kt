@@ -22,45 +22,55 @@ import androidx.compose.ui.platform.LocalContext
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AvatarPreset
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * A plush character's pictures: its body, whose smooth face is empty, and one arm. They were rendered in 3D
- * hair by hair; the face is drawn live over them, and the body is bent as it turns. Lengths below are in the
+ * A plush character's pictures: its body, whose smooth face is empty, one arm with its hand, and one leg, which
+ * only the large pictures have. They were rendered in 3D hair by hair (tools/plush-avatars); the face is drawn live over them, and the body is bent as it turns. Lengths below are in the
  * units it was modelled in: the body's picture is [SPAN] of them across.
  */
-class PlushArt internal constructor(internal val body: Bitmap, internal val arm: Bitmap, internal val dark: Boolean) {
+class PlushArt internal constructor(internal val body: Bitmap, internal val arm: Bitmap, internal val leg: Bitmap?, internal val dark: Boolean) {
     companion object {
         internal const val SPAN = 2.6f
 
         /** The height, in the model, of the middle of the body's picture. */
         internal const val MIDDLE = -0.06f
-        internal const val ARM_SPAN = 1.3f
+        internal const val ARM_SPAN = 1.4f
 
-        /** How far down its picture the arm's shoulder is. */
-        internal const val SHOULDER = 0.5f - 0.36f / 1.3f
-        private val loaded = ConcurrentHashMap<AvatarPreset, PlushArt>()
+        /** How far above its shoulder the arm's picture begins, and above its hip the leg's. */
+        internal const val ARM_TOP = 0.25f
+        internal const val LEG_SPAN = 0.95f
+        internal const val LEG_TOP = 0.415f
+        private val loaded = ConcurrentHashMap<Pair<AvatarPreset, Boolean>, PlushArt>()
 
-        fun of(context: Context, character: AvatarPreset): PlushArt? {
-            val (body, arm) = when (character) {
-                AvatarPreset.Nox -> R.drawable.plush_nox_body to R.drawable.plush_nox_arm
-                AvatarPreset.Puf -> R.drawable.plush_puf_body to R.drawable.plush_puf_arm
+        /** [large] for a character that fills much of the screen; elsewhere half the size is plenty. */
+        fun of(context: Context, character: AvatarPreset, large: Boolean = false): PlushArt? {
+            val (body, arm, leg) = when (character) {
+                AvatarPreset.Nox -> Triple(R.drawable.plush_nox_body, R.drawable.plush_nox_arm, R.drawable.plush_nox_leg)
+                AvatarPreset.Puf -> Triple(R.drawable.plush_puf_body, R.drawable.plush_puf_arm, R.drawable.plush_puf_leg)
                 else -> return null
             }
-            return loaded.getOrPut(character) {
+            return loaded.getOrPut(character to large) {
                 // Small copies are kept beside the large one, so fur does not shimmer in a list.
-                fun picture(id: Int) = BitmapFactory.decodeResource(context.resources, id, BitmapFactory.Options().apply { inScaled = false }).apply { setHasMipMap(true) }
-                PlushArt(picture(body), picture(arm), dark = character == AvatarPreset.Nox)
+                fun picture(id: Int) = BitmapFactory.decodeResource(
+                    context.resources, id,
+                    BitmapFactory.Options().apply { inScaled = false; inSampleSize = if (large) 1 else 2 },
+                ).apply { setHasMipMap(true) }
+                PlushArt(picture(body), picture(arm), if (large) picture(leg) else null, dark = character == AvatarPreset.Nox)
             }
         }
+
+        /** Lets go of the large pictures once nobody is on the big stage any more. */
+        fun forgetLarge() { loaded.keys.removeAll { it.second } }
     }
 }
 
 @Composable
-internal fun rememberPlushArt(character: AvatarPreset): PlushArt? {
+internal fun rememberPlushArt(character: AvatarPreset, large: Boolean = false): PlushArt? {
     val context = LocalContext.current
-    return remember(character) { PlushArt.of(context, character) }
+    return remember(character, large) { PlushArt.of(context, character, large) }
 }
 
 private val PicturePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -77,11 +87,25 @@ private fun depthAt(x: Float, z: Float): Float {
 /** The head turns more than the feet, which stay where they stand. */
 private fun turnAt(z: Float): Float = ((z + 1.15f) / 1.1f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
 
+private fun ease(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+
+/** How much of the head's tilt a height of the body takes: none at the belly, all of it at the eyes. */
+private fun neckAt(z: Float): Float = ease((z + 0.45f) / 0.80f)
+private const val NECK = -0.20f
+
+/** How far the head is bent in its neck, in radians; the rest of [FacePose.roll] tips the whole body. */
+private val FacePose.neck: Float get() = 0.75f * roll
+
 internal fun Stage.plush(art: PlushArt) {
     val unit = half * 2f / PlushArt.SPAN
-    /** A spot of the model on the screen, after the head has turned and bowed. */
-    fun place(x: Float, z: Float): Offset {
-        val out = depthAt(x, z) * turnAt(z)
+    /** A spot of the model on the screen, after it has breathed in and the head has bent, turned and bowed. */
+    fun place(x0: Float, z0: Float): Offset {
+        val belly = 1f - ((z0 + 0.50f) / 0.62f).let { it * it }.coerceAtMost(1f)
+        val x1 = x0 * (1f + 0.016f * pose.chest * belly)
+        val bend = pose.neck * neckAt(z0)
+        val x = x1 * cos(bend) + (z0 - NECK) * sin(bend)
+        val z = NECK + (z0 - NECK) * cos(bend) - x1 * sin(bend)
+        val out = depthAt(x0, z0) * turnAt(z0)
         return Offset(c.x + (x + out * sin(pose.yaw)) * unit, c.y + (PlushArt.MIDDLE - z + out * sin(pose.pitch)) * unit)
     }
     val mesh = FloatArray((COLUMNS + 1) * (ROWS + 1) * 2)
@@ -93,22 +117,89 @@ internal fun Stage.plush(art: PlushArt) {
     }
     on.drawIntoCanvas { it.nativeCanvas.drawBitmapMesh(art.body, COLUMNS, ROWS, mesh, 0, null, 0, PicturePaint) }
     face(art, unit, ::place)
-    arm(art, unit, side = -1f, degrees = pose.armLeft)
-    arm(art, unit, side = 1f, degrees = pose.armRight)
+    arm(art, unit, side = -1f, pose.armLeft, pose.elbowLeft, pose.handLeft)
+    arm(art, unit, side = 1f, pose.armRight, pose.elbowRight, pose.handRight)
 }
 
-/** One arm, turned about its shoulder; the left one is the right one's mirror image. */
-private fun Stage.arm(art: PlushArt, unit: Float, side: Float, degrees: Float) {
-    val shoulder = Offset(c.x + side * (0.71f - 0.10f * pose.yaw * side) * unit, c.y + (PlushArt.MIDDLE + 0.10f) * unit)
-    val wide = PlushArt.ARM_SPAN * unit
-    on.withTransform({
-        translate(shoulder.x, shoulder.y)
-        scale(side, 1f, Offset.Zero)
-        rotate(-degrees, Offset.Zero)
-    }) {
-        drawIntoCanvas {
-            it.nativeCanvas.drawBitmap(art.arm, null, android.graphics.RectF(-wide / 2f, -wide * PlushArt.SHOULDER, wide / 2f, wide * (1f - PlushArt.SHOULDER)), PicturePaint)
+private const val ARM_COLUMNS = 6
+private const val ARM_ROWS = 26
+
+/** How long the arm is against how it was modelled. */
+private const val ARM_LENGTH = 1.0f
+private val ShadePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+    colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.BLACK, android.graphics.PorterDuff.Mode.SRC_IN)
+}
+
+/** The bend of a limb from the shoulder down, [s] units along it: the elbow, then the wrist, each over a soft length. */
+private fun armAngle(s: Float, upper: Float, elbow: Float, hand: Float): Float =
+    Math.toRadians((upper + elbow * ease((s - 0.22f) / 0.30f) + hand * ease((s - 0.58f) / 0.22f)).toDouble()).toFloat()
+
+/**
+ * One arm, bent at its elbow and its wrist; the left one is the right one's mirror image. Across the body it
+ * throws a soft shade on the fur behind it.
+ */
+private fun Stage.arm(art: PlushArt, unit: Float, side: Float, upper: Float, elbow: Float, hand: Float) {
+    val raised = ease(upper / 110f)
+    val at = Offset(
+        c.x + side * (0.71f - 0.10f * pose.yaw * side - 0.05f * raised) * unit,
+        c.y + (PlushArt.MIDDLE + 0.06f - 0.07f * raised - 0.09f * pose.shoulders) * unit,
+    )
+    val mesh = FloatArray((ARM_COLUMNS + 1) * (ARM_ROWS + 1) * 2)
+    val length = PlushArt.ARM_SPAN / ARM_ROWS
+    // Along the middle of the arm, out from the body and down.
+    var s = -PlushArt.ARM_TOP
+    val start = armAngle(0f, upper, elbow, hand)
+    var out = sin(start) * s
+    var down = cos(start) * s
+    for (row in 0..ARM_ROWS) {
+        val turn = armAngle(s, upper, elbow, hand)
+        val curve = (armAngle(s + 0.02f, upper, elbow, hand) - armAngle(s - 0.02f, upper, elbow, hand)) / 0.04f
+        for (column in 0..ARM_COLUMNS) {
+            var u = (column / ARM_COLUMNS.toFloat() - 0.5f) * PlushArt.ARM_SPAN
+            // Inside a bend the fur is pressed together instead of folding over itself.
+            if (u * curve > 0f) u = kotlin.math.tanh(u * curve * 0.8f) / (curve * 0.8f)
+            val i = (row * (ARM_COLUMNS + 1) + column) * 2
+            mesh[i] = at.x + side * (out + cos(turn) * u) * ARM_LENGTH * unit
+            mesh[i + 1] = at.y + (down - sin(turn) * u) * ARM_LENGTH * unit
         }
+        val ahead = armAngle(s + length / 2f, upper, elbow, hand)
+        out += sin(ahead) * length
+        down += cos(ahead) * length
+        s += length
+    }
+    on.drawIntoCanvas {
+        val across = ease(-elbow / 60f)
+        if (across > 0f) {
+            for (step in 1..3) {
+                it.nativeCanvas.save()
+                it.nativeCanvas.translate(0f, unit * 0.022f * step)
+                ShadePaint.alpha = (255 * 0.10f * across).toInt()
+                it.nativeCanvas.drawBitmapMesh(art.arm, ARM_COLUMNS, ARM_ROWS, mesh, 0, null, 0, ShadePaint)
+                it.nativeCanvas.restore()
+            }
+        }
+        it.nativeCanvas.drawBitmapMesh(art.arm, ARM_COLUMNS, ARM_ROWS, mesh, 0, null, 0, PicturePaint)
+    }
+}
+
+/** The legs: the feet stay where they stand while the hips go with the body, whose picture then covers them. */
+internal fun DrawScope.legs(art: PlushArt, feet: Offset, body: Offset, unit: Float) {
+    val picture = art.leg ?: return
+    val rows = 8
+    for (side in listOf(-1f, 1f)) {
+        val mesh = FloatArray((rows + 1) * 4)
+        for (row in 0..rows) {
+            val z = PlushArt.LEG_TOP - row / rows.toFloat() * PlushArt.LEG_SPAN
+            // 1 at the hip, 0 at the foot.
+            val high = ease((z + 0.36f) / 0.50f)
+            val x = feet.x + side * 0.37f * unit + (body.x - feet.x) * high
+            val y = feet.y + (PlushArt.MIDDLE + 1.24f - z) * unit + (body.y - feet.y) * high
+            for (edge in 0..1) {
+                mesh[(row * 2 + edge) * 2] = x + side * (edge - 0.5f) * PlushArt.LEG_SPAN * unit
+                mesh[(row * 2 + edge) * 2 + 1] = y
+            }
+        }
+        drawIntoCanvas { it.nativeCanvas.drawBitmapMesh(picture, 1, rows, mesh, 0, null, 0, PicturePaint) }
     }
 }
 
@@ -120,6 +211,7 @@ private fun Stage.face(art: PlushArt, unit: Float, place: (Float, Float) -> Offs
         val at = place(x, z)
         withTransform({
             translate(at.x, at.y)
+            rotate(Math.toDegrees((pose.neck * neckAt(z)).toDouble()).toFloat(), Offset.Zero)
             scale(narrow(x), 1f - 0.18f * kotlin.math.abs(pose.pitch), Offset.Zero)
         }) { block() }
     }

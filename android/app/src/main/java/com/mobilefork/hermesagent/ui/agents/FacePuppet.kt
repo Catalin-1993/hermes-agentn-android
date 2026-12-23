@@ -51,6 +51,22 @@ class FacePose {
     var armLeft = 14f
     var armRight = 14f
 
+    /** The bend of the elbows: the forearm turned further out and up (+), or in front of the body (-). */
+    var elbowLeft = 0f
+    var elbowRight = 0f
+
+    /** The hands, a little behind the arms that carry them. */
+    var handLeft = 0f
+    var handRight = 0f
+
+    /** The weight on its right (+) or left foot, in model units, and how far it stands tipped over its hips. */
+    var sway = 0f
+    var hips = 0f
+
+    /** Its chest filled by a breath, 0..1, and the shoulders pulled up. */
+    var chest = 0f
+    var shoulders = 0f
+
     /** Seconds of its life, for whatever sways by itself. */
     var time = 0f
 }
@@ -107,9 +123,21 @@ class FacePuppet(seed: Int = 1) {
     private val skew = Spring(30f)
     private val glow = Spring(120f)
     private val busy = Spring(22f)
-    private val armLeft = Spring(70f, damping = 0.72f, start = 14f)
-    private val armRight = Spring(70f, damping = 0.72f, start = 14f)
+
+    // An arm is moved from the shoulder: the forearm follows it, and the hand the forearm.
+    private val left = Arm()
+    private val right = Arm()
+    private val sway = Spring(9f)
+    private val hips = Spring(11f)
+    private val shoulders = Spring(60f, damping = 0.8f)
     private var beat = 0
+    private var gesture = Gesture.None
+    private var gestureAge = 0f
+    private var gestureFor = 0f
+    private var gestureSide = 1f
+    private var nextGestureIn = 5f + random.nextFloat() * 6f
+    private var weight = if (random.nextBoolean()) 1f else -1f
+    private var weightIn = 3f + random.nextFloat() * 3f
 
     // Where the eyes rest, and for how long still.
     private var lookX = 0f
@@ -191,7 +219,7 @@ class FacePuppet(seed: Int = 1) {
         val steady = if (still) 0f else 1f
         val breath = sin(t * 1.65f)
         val nodding = nod * sin(nodClock * 9.5f).coerceAtLeast(-0.35f)
-        pose.yaw = yaw.to((aim.yaw + lookX * aim.follow + 0.30f * shake * sin(nodClock * 13f)) * steady, step)
+        pose.yaw = yaw.to((aim.yaw + lookX * aim.follow + 0.36f * shake * sin(nodClock * 13f)) * steady, step)
         pose.pitch = pitch.to((aim.pitch + lookY * aim.follow * 0.55f + 0.20f * nodding + 0.085f * accent + 0.008f * breath) * steady, step)
         pose.roll = roll.to((aim.roll + 0.02f * sin(t * 0.43f)) * steady, step)
         pose.lean = lean.to(aim.lean + 0.25f * accent, step) * steady
@@ -216,49 +244,193 @@ class FacePuppet(seed: Int = 1) {
         pose.squash = squash.to((0.035f * accent - 0.022f * open) * steady, step)
         pose.lift = (0.014f * breath + 0.02f * glad) * steady
 
-        arms(act, task, t, steady, step)
+        arms(act, task, mood, t, steady, step)
+        stance(act, t, steady, step)
         lips(mouth ?: MouthShape.Closed, step)
         lids(aim.wide, act, step)
     }
 
+    /** Raises a hand to the person: at the start of a conversation, or when its picture is touched. */
+    fun greet() {
+        begin(Gesture.Wave, 2.1f)
+        glad = maxOf(glad, 0.8f)
+        lookAt(0f, 0f, 2f)
+    }
+
+    private fun begin(what: Gesture, seconds: Float) {
+        gesture = what
+        gestureAge = 0f
+        gestureFor = seconds
+        if (what == Gesture.Wave) gestureSide = 1f else if (random.nextFloat() < 0.6f) gestureSide = -gestureSide
+    }
+
+    /** The weight goes from one foot to the other every few seconds, and the body with it. */
+    private fun stance(act: AgentPresence, t: Float, steady: Float, step: Float) {
+        weightIn -= step
+        if (weightIn <= 0f) {
+            weight = -weight * (0.6f + 0.4f * random.nextFloat())
+            if (abs(weight) < 0.35f) weight = if (weight < 0f) -1f else 1f
+            weightIn = if (act == AgentPresence.Speaking) 1.8f + random.nextFloat() * 2.4f else 4f + random.nextFloat() * 5f
+        }
+        val lively = if (act == AgentPresence.Speaking) 1f else 0.75f
+        pose.sway = sway.to(0.075f * weight * lively + 0.012f * sin(t * 0.9f), step) * steady
+        pose.hips = hips.to(0.034f * weight * lively + 0.05f * lookX * (if (act == AgentPresence.Speaking) 0.3f else 0.15f), step) * steady
+        pose.chest = (0.5f + 0.5f * sin(t * 1.65f)) * steady
+        val shrug = if (gesture == Gesture.Shrug) bell(gestureAge / gestureFor) else 0f
+        pose.shoulders = shoulders.to(shrug + 0.25f * glad, step).coerceIn(0f, 1.2f) * steady
+    }
+
     /**
-     * The arms say what the face says: they mark the strong syllables in turn, reach for the keys, hold the
-     * phone, cup an ear, prop the chin while it thinks, go up when a task is done and drop when one fails.
+     * The arms say what the face says. Speaking, it makes a new gesture with a phrase, marks the strong
+     * syllables with it, and lets the hands sink again; listening, they rest in front of it and now and then
+     * one goes to its chin or ear; working, they do the work.
      */
-    private fun arms(act: AgentPresence, task: AgentTask, t: Float, steady: Float, step: Float) {
+    private fun arms(act: AgentPresence, task: AgentTask, mood: VoiceMood, t: Float, steady: Float, step: Float) {
+        choose(act, mood, step)
         val breath = 2f * sin(t * 1.65f)
         val quick = sin(t * 17f)
-        var left = 14f + breath
-        var right = 14f + breath
+        val l = Hold(13f + breath, 9f)
+        val r = Hold(13f + breath, 9f)
         when (act) {
-            AgentPresence.Speaking -> {
-                val swing = 34f * accent
-                left = 18f + breath + if (beat % 3 != 1) swing else 0f
-                right = 18f + breath + if (beat % 3 != 0) swing else 0f
-            }
-            AgentPresence.Listening -> right = 148f + 5f * heard * quick
-            AgentPresence.Waiting -> right = 132f + 16f * sin(t * 7.5f) * (0.5f + 0.5f * sin(t * 0.9f)).coerceAtLeast(0f)
-            AgentPresence.Thinking -> { right = -82f + 3f * sin(t * 1.9f); left = 8f + breath }
-            AgentPresence.Writing -> { right = -52f + 7f * sin(t * 11f); left = -30f }
+            AgentPresence.Speaking -> { l.set(17f + breath, -30f); r.set(17f + breath, -30f) }
+            // The hands together in front of it, as someone who has time.
+            AgentPresence.Listening -> { l.set(11f + breath, -76f); r.set(11f + breath, -82f) }
+            AgentPresence.Waiting -> r.set(50f, 98f + 24f * sin(t * 7.5f) * (0.5f + 0.5f * sin(t * 0.9f)).coerceAtLeast(0f))
+            // One hand at the chin, the other arm across under it.
+            AgentPresence.Thinking -> { r.set(21f, -141f + 4f * sin(t * 1.9f)); l.set(9f, -92f) }
+            AgentPresence.Writing -> { r.set(19f, -88f + 8f * sin(t * 11f)); l.set(15f, -74f) }
             AgentPresence.Working -> when (task) {
-                AgentTask.Typing -> { left = -48f + 9f * quick; right = -48f - 9f * quick }
-                AgentTask.Phone -> { right = -66f + 3f * sin(t * 9f).coerceAtLeast(0f); left = -34f }
-                AgentTask.Searching -> { right = 150f + 3f * sin(t * 2.2f); left = 18f }
-                AgentTask.Reading -> { left = -44f; right = -44f + 6f * sin(t * 1.3f) }
-                AgentTask.Recalling -> { right = -82f + 4f * sin(t * 6f); left = 10f }
-                AgentTask.Planning -> { right = -40f + 14f * nod; left = -36f }
-                AgentTask.General -> { left = -36f + 8f * sin(t * 6f); right = -36f - 8f * sin(t * 6f) }
+                AgentTask.Typing -> { l.set(20f, -84f + 9f * quick); r.set(20f, -84f - 9f * quick) }
+                AgentTask.Phone -> { r.set(16f, -112f + 5f * sin(t * 9f).coerceAtLeast(0f)); l.set(14f, -84f) }
+                // A hand over its eyes, to see further.
+                AgentTask.Searching -> { r.set(98f + 3f * sin(t * 2.2f), 122f); l.set(16f, 10f) }
+                AgentTask.Reading -> { l.set(17f, -80f); r.set(17f, -80f + 8f * sin(t * 1.3f)) }
+                // It scratches its head.
+                AgentTask.Recalling -> { r.set(104f, 104f + 9f * sin(t * 9f)); l.set(10f, 6f) }
+                AgentTask.Planning -> { r.set(20f, -74f + 26f * nod); l.set(15f, -80f) }
+                AgentTask.General -> { l.set(17f + 7f * sin(t * 6f), -78f); r.set(17f - 7f * sin(t * 6f), -78f) }
             }
             AgentPresence.Idle -> Unit
         }
-        val up = (glad * 1.35f - 0.35f).coerceIn(0f, 1f)
-        left += (158f + 9f * sin(t * 14f) - left) * up
-        right += (158f - 9f * sin(t * 14f) - right) * up
-        left -= 10f * sorry
-        right -= 10f * sorry
-        pose.armLeft = 14f + (armLeft.to(left, step) - 14f) * steady
-        pose.armRight = 14f + (armRight.to(right, step) - 14f) * steady
+        if (gesture != Gesture.None) {
+            val at = (gestureAge / gestureFor).coerceIn(0f, 1f)
+            // It comes quicker than it goes.
+            val there = smooth(at / 0.16f) * smooth((1f - at) / 0.26f)
+            val near = if (gestureSide > 0f) r else l
+            val far = if (gestureSide > 0f) l else r
+            val alternate = if (beat % 2 == 0) 1f else 0.25f
+            when (gesture) {
+                Gesture.Open -> { near.blend(30f + 9f * accent, 58f + 26f * accent, there); far.blend(30f + 9f * accent, 52f + 26f * accent, there) }
+                Gesture.OneHand -> near.blend(31f + 12f * accent, 84f + 30f * accent, there)
+                Gesture.Explain -> {
+                    near.blend(24f + 8f * accent, -62f - 34f * accent * alternate, there)
+                    far.blend(24f + 8f * accent, -62f - 34f * accent * (1.25f - alternate), there)
+                }
+                Gesture.Point -> near.blend(44f + 4f * accent, 126f - 24f * accent, there)
+                Gesture.Heart -> near.blend(19f, -112f + 7f * accent, there)
+                Gesture.Shrug -> { near.blend(37f, 82f, there); far.blend(37f, 82f, there) }
+                Gesture.Joy -> { near.blend(128f + 9f * sin(t * 13f), 34f, there); far.blend(128f - 9f * sin(t * 13f), 34f, there) }
+                Gesture.Wave -> near.blend(62f, 92f + 25f * sin(gestureAge * 11.5f), there)
+                Gesture.Chin -> { near.blend(21f, -141f + 3f * sin(t * 2.4f), there); far.blend(9f, -92f, there) }
+                Gesture.Ear -> near.blend(50f, 137f + 3f * sin(t * 3f), there)
+                Gesture.Scratch -> near.blend(104f, 104f + 10f * sin(t * 10f), there)
+                Gesture.Stretch -> { near.blend(26f, -60f, there); far.blend(26f, -60f, there) }
+                Gesture.None -> Unit
+            }
+        }
+        val up = (glad * 1.35f - 0.35f).coerceIn(0f, 1f) * (if (gesture == Gesture.Wave) 0f else 1f)
+        l.blend(142f + 9f * sin(t * 14f), 18f, up)
+        r.blend(142f - 9f * sin(t * 14f), 18f, up)
+        l.upper -= 8f * sorry
+        r.upper -= 8f * sorry
+        left.follow(l, step)
+        right.follow(r, step)
+        pose.armLeft = 14f + (left.upper - 14f) * steady
+        pose.armRight = 14f + (right.upper - 14f) * steady
+        pose.elbowLeft = left.elbow * steady
+        pose.elbowRight = right.elbow * steady
+        pose.handLeft = left.hand * steady
+        pose.handRight = right.hand * steady
     }
+
+    /** What the hands do next. A phrase brings its own gesture; in silence there is one only now and then. */
+    private fun choose(act: AgentPresence, mood: VoiceMood, step: Float) {
+        gestureAge += step
+        nextGestureIn -= step
+        if (gesture != Gesture.None && gestureAge >= gestureFor) gesture = Gesture.None
+        val fits = when (act) {
+            AgentPresence.Speaking -> gesture !in listOf(Gesture.Chin, Gesture.Ear, Gesture.Scratch, Gesture.Stretch)
+            AgentPresence.Listening -> gesture in listOf(Gesture.None, Gesture.Wave, Gesture.Chin, Gesture.Ear)
+            AgentPresence.Idle -> gesture in listOf(Gesture.None, Gesture.Wave, Gesture.Scratch, Gesture.Stretch)
+            else -> gesture in listOf(Gesture.None, Gesture.Wave)
+        }
+        // What no longer fits is let go of from where it is, not cut off.
+        if (!fits && gestureAge < gestureFor * 0.74f) gestureAge = gestureFor * 0.74f
+        if (gesture != Gesture.None || nextGestureIn > 0f) return
+        when (act) {
+            AgentPresence.Speaking -> if (quiet == 0f && accent > 0.3f) {
+                val pick = random.nextFloat()
+                begin(
+                    when {
+                        mood.joy > 0.6f && pick < 0.35f -> Gesture.Joy
+                        mood.concern > 0.4f && pick < 0.7f -> Gesture.Heart
+                        mood.curious > 0.4f && pick < 0.6f -> Gesture.Shrug
+                        pick < 0.30f -> Gesture.Open
+                        pick < 0.55f -> Gesture.Explain
+                        pick < 0.78f -> Gesture.OneHand
+                        pick < 0.90f -> Gesture.Point
+                        else -> Gesture.Heart
+                    },
+                    1.5f + random.nextFloat() * 1.6f,
+                )
+                nextGestureIn = gestureFor + 0.15f + random.nextFloat() * 0.9f
+            }
+            AgentPresence.Listening -> {
+                begin(if (heard > 0.2f && random.nextFloat() < 0.45f) Gesture.Ear else Gesture.Chin, 2.6f + random.nextFloat() * 2f)
+                nextGestureIn = gestureFor + 5f + random.nextFloat() * 6f
+            }
+            AgentPresence.Idle -> {
+                begin(if (random.nextFloat() < 0.4f) Gesture.Scratch else Gesture.Stretch, 1.8f + random.nextFloat())
+                nextGestureIn = gestureFor + 8f + random.nextFloat() * 9f
+            }
+            else -> Unit
+        }
+    }
+
+    private enum class Gesture { None, Open, OneHand, Explain, Point, Heart, Shrug, Joy, Wave, Chin, Ear, Scratch, Stretch }
+
+    /** Where an arm should be: its upper part away from hanging, and the bend of its elbow. */
+    private class Hold(var upper: Float, var elbow: Float) {
+        fun set(upper: Float, elbow: Float) { this.upper = upper; this.elbow = elbow }
+        fun blend(toUpper: Float, toElbow: Float, part: Float) {
+            upper += (toUpper - upper) * part
+            elbow += (toElbow - elbow) * part
+        }
+    }
+
+    /** An arm with some weight in it: each part is drawn along by the one above and goes on a little when that stops. */
+    private class Arm {
+        private val shoulder = Spring(58f, damping = 0.80f, start = 14f)
+        private val bend = Spring(74f, damping = 0.68f, start = 9f)
+        private val wrist = Spring(120f, damping = 0.45f)
+        var upper = 14f
+            private set
+        var elbow = 9f
+            private set
+        var hand = 0f
+            private set
+
+        fun follow(aim: Hold, dt: Float) {
+            val before = upper + elbow
+            upper = shoulder.to(aim.upper, dt)
+            elbow = bend.to(aim.elbow, dt)
+            val speed = if (dt > 0f) (upper + elbow - before) / dt else 0f
+            hand = wrist.to((-speed * 0.055f).coerceIn(-34f, 34f), dt)
+        }
+    }
+
+    private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+    private fun bell(x: Float): Float = smooth(x / 0.25f) * smooth((1f - x) / 0.35f)
 
     /** What has just happened to the agent: a task handed over, one done, a step that failed. */
     private fun react(act: AgentPresence, setbacks: Int) {
@@ -284,6 +456,8 @@ class FacePuppet(seed: Int = 1) {
         } else if (act != lastAct) {
             restIn = minOf(restIn, 0.15f)
         }
+        // The first word brings a gesture with it; listening begins with the hands at rest.
+        if (act != lastAct) nextGestureIn = if (act == AgentPresence.Speaking) 0.1f else 1.6f + random.nextFloat() * 4f
         lastAct = act
         lastSetbacks = setbacks
     }

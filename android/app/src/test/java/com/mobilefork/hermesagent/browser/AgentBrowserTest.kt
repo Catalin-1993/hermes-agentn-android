@@ -1,7 +1,6 @@
 package com.mobilefork.hermesagent.browser
 
-import com.mobilefork.hermesagent.approval.ChangePermissions
-import com.mobilefork.hermesagent.approval.PermissionMode
+import com.mobilefork.hermesagent.approval.PAYMENT_KIND
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +66,7 @@ class AgentBrowserTest {
     @Test
     fun pressesThatSendBuyOrDeleteAreAskedAbout() {
         for (label in listOf("Buy now", "Plătește", "Finalizează comanda", "Jetzt kaufen", "Place order")) {
-            assertEquals(label, ChangePermissions.PAYMENT_KIND, browserPressKind(label, submitsForm = false))
+            assertEquals(label, PAYMENT_KIND, browserPressKind(label, submitsForm = false))
         }
         for (label in listOf("Delete account", "Șterge", "Löschen")) assertEquals(label, "delete", browserPressKind(label, false))
         for (label in listOf("Send", "Trimite mesajul", "Publish")) assertEquals(label, "run", browserPressKind(label, false))
@@ -78,10 +77,15 @@ class AgentBrowserTest {
     }
 
     @Test
-    fun noPermissionModePaysForThePerson() {
-        for (mode in PermissionMode.entries) {
-            assertFalse(ChangePermissions.allowsWithoutAsking(mode, AgentBrowserTools.TOOL, ChangePermissions.PAYMENT_KIND))
-        }
+    fun aPaymentSaysHowMuchAndWithWhichCardOnlyWhenThePageIsClear() {
+        assertEquals("49,99 €", paymentAmount("Plătește 49,99 €", "Total 12 €"))
+        assertEquals("1.299,00 lei", paymentAmount("Plătește", "Subtotal 1.280,00 lei\nTransport 19,00 lei\nTotal de plată\n1.299,00 lei\nMulțumim"))
+        assertEquals("$20.50", paymentAmount("Pay now", "Total savings $5.00\nOrder total: $20.50"))
+        assertEquals("", paymentAmount("Pay now", "Subtotal €10.00 · Shipping €4.00"))
+        assertEquals("not a part of a number it cannot read", "", paymentAmount("Pay", "Total 1.234.5678 €"))
+        assertEquals("Visa •••• 4242", paymentCard("Paying with Visa •••• 4242"))
+        assertEquals("•••• 1881", paymentCard("Card ending in 1881"))
+        assertEquals("", paymentCard("Order 1234, year 2026"))
     }
 
     @Test

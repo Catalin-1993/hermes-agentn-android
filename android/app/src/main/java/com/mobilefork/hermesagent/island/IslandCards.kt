@@ -1,5 +1,6 @@
 package com.mobilefork.hermesagent.island
 
+import com.mobilefork.hermesagent.approval.ApprovalLevel
 import com.mobilefork.hermesagent.approval.PendingChange
 import com.mobilefork.hermesagent.automations.NodeKind
 import com.mobilefork.hermesagent.automations.RunRecord
@@ -12,7 +13,7 @@ import com.mobilefork.hermesagent.ui.i18n.IslandWords
 /** What a card says, most pressing first: the island shows the first one while it is folded. */
 enum class IslandMood { NeedsYou, Failed, Done, Working }
 
-/** What a tap on a card opens. */
+/** What a tap on a card opens; [Approval] is a question that has no conversation yet, asked in the one on screen. */
 sealed interface IslandTarget {
     data class Chat(val conversationId: String) : IslandTarget
     data class Automation(val ownerId: String, val routine: Boolean) : IslandTarget
@@ -25,6 +26,7 @@ sealed interface IslandHandle {
     data class RunStep(val runId: String, val nodeId: String, val yesOrNo: Boolean) : IslandHandle
     data class Run(val runId: String) : IslandHandle
     data object ChatTurn : IslandHandle
+    data object Browser : IslandHandle
 }
 
 data class IslandCard(
@@ -43,14 +45,14 @@ data class IslandCard(
     val tool: String = "",
     val code: Boolean = false,
     val handle: IslandHandle? = null,
-    val destructive: Boolean = false,
+    val money: Boolean = false,
     val task: AgentTask = AgentTask.General,
     val writing: Boolean = false,
 ) {
     val live: Boolean get() = mood == IslandMood.Working || mood == IslandMood.NeedsYou
 
-    /** Yes or No is enough to answer it. */
-    val answerable: Boolean get() = handle is IslandHandle.Change || (handle as? IslandHandle.RunStep)?.yesOrNo == true
+    /** Yes or No is enough to answer it. A payment is answered only in its conversation, by the person holding the phone. */
+    val answerable: Boolean get() = (handle is IslandHandle.Change && !money) || (handle as? IslandHandle.RunStep)?.yesOrNo == true
 }
 
 /** The turn a chat is on, or how it ended. */
@@ -69,20 +71,27 @@ data class ChatTurnNews(
     )
 }
 
-internal fun approvalCard(change: PendingChange, words: IslandWords, sinceMs: Long, agentId: String) = IslandCard(
+internal fun approvalCard(change: PendingChange, words: IslandWords, agentId: String) = IslandCard(
     id = "change-${change.id}",
     mood = IslandMood.NeedsYou,
-    title = change.title,
+    title = words.approval.title(change.tool, change.kind, change.title, change.target),
     line = words.asks,
-    target = IslandTarget.Approval,
-    sinceMs = sinceMs,
+    target = if (change.conversationId.isBlank()) IslandTarget.Approval else IslandTarget.Chat(change.conversationId),
+    sinceMs = change.askedAtMs,
     agentId = agentId,
     detail = change.telling()?.second.orEmpty().take(400),
     subject = change.target,
     tool = change.tool,
     code = change.telling()?.first in CODE_FIELDS,
     handle = IslandHandle.Change(change.id),
-    destructive = change.kind == "delete",
+    money = change.level == ApprovalLevel.Money,
+)
+
+/** The agent came to a step in the browser that only the person can do. */
+internal fun browserCard(reason: String, sinceMs: Long, turn: ChatTurnNews?, words: IslandWords) = IslandCard(
+    id = "browser", mood = IslandMood.NeedsYou, title = words.browserAsks, line = words.asksStep,
+    target = turn?.let { IslandTarget.Chat(it.conversationId) } ?: IslandTarget.Approval,
+    sinceMs = sinceMs, agentId = turn?.agentId ?: AgentProfile.MAIN_ID, detail = reason, handle = IslandHandle.Browser,
 )
 
 private fun PendingChange.telling() = fields.firstOrNull { (key, value) -> key in TELLING_FIELDS && value.isNotBlank() && value != target }
@@ -90,7 +99,7 @@ private fun PendingChange.telling() = fields.firstOrNull { (key, value) -> key i
 private val CODE_FIELDS = setOf("command", "new_string", "file_content")
 
 /** The field that says best what a change does. */
-private val TELLING_FIELDS = setOf("command", "content", "file_content", "description", "new_string", "new_text", "date")
+private val TELLING_FIELDS = setOf("command", "content", "file_content", "description", "new_string", "new_text", "date", "amount", "body", "message", "text")
 
 /** Null for a run that ended without news: stopped, or refused by the person. */
 internal fun runCard(run: RunRecord, words: IslandWords): IslandCard? {

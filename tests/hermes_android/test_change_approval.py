@@ -90,3 +90,17 @@ def test_a_card_shows_what_will_change():
     proposal = proposal_for("brain_calendar", {"action": "create", "title": "Dentist", "date": "2026-11-20"})
     assert proposal["title"] and proposal["fields"]["title"] == "Dentist"
     assert "date" in proposal["editable"]
+
+
+def test_a_connected_service_says_whether_it_sends_deletes_or_pays(monkeypatch):
+    from hermes_android import connectors_bridge
+    from hermes_android.mcp_config import TOOL_FACTS
+
+    monkeypatch.setattr(connectors_bridge, "label_for", lambda server: server.title())
+    expected = {
+        "send_email": "send", "createPayment": "pay", "create_refund": "pay", "cancel_subscription": "delete",
+        "delete_page": "delete", "update_page": "update",
+    }
+    for tool, kind in expected.items():
+        monkeypatch.setitem(TOOL_FACTS, f"mcp_{tool}", {"server": "shop", "tool": tool, "reads": False})
+        assert proposal_for(f"mcp_{tool}", {"a": "b"})["kind"] == kind, tool
