@@ -68,6 +68,16 @@ class AppUpdateTest {
         assertNull(AppUpdateParser.chooseApk(emptyList()))
     }
 
+    @Test fun eachVersionUpdatesToItsOwnKind() {
+        val assets = listOf("agent-android-standard.apk", "agent-android-universal.apk").map { AppUpdateParser.ReleaseAsset(it, "https://github.com/$it", 1, null) }
+        for (order in listOf(assets, assets.reversed())) {
+            assertEquals("agent-android-standard.apk", AppUpdateParser.chooseApk(order, standard = true)?.name)
+            assertEquals("agent-android-universal.apk", AppUpdateParser.chooseApk(order, standard = false)?.name)
+        }
+        assertNull(AppUpdateParser.chooseApk(assets.drop(1), standard = true))
+        assertNull(AppUpdateParser.chooseApk(assets.take(1), standard = false))
+    }
+
     @Test fun checksumsComeFromTheDigestOrAChecksumFile() {
         val hex = "a".repeat(64)
         assertEquals(hex, AppUpdateParser.parseSha256("sha256:$hex"))

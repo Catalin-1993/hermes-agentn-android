@@ -59,12 +59,18 @@ object AppUpdateParser {
 
     /**
      * Picks the APK people install: the universal release build. Play, benchmark and debug builds
-     * are never offered, and an APK needs a published checksum file or digest next to it.
+     * are never offered, and an APK needs a published checksum file or digest next to it. The Standard
+     * and the Full version each update to their own kind only: Play Protect would stop the Full one, and
+     * the Standard one would take the screen control away.
      */
-    fun chooseApk(assets: List<ReleaseAsset>): ReleaseAsset? {
+    fun chooseApk(
+        assets: List<ReleaseAsset>,
+        standard: Boolean = !com.mobilefork.hermesagent.play.PhoneAccess.available,
+    ): ReleaseAsset? {
         val candidates = assets.filter { asset ->
             val name = asset.name.lowercase()
-            name.endsWith(".apk") && listOf("play", "benchmark", "debug", "unsigned").none { it in name }
+            name.endsWith(".apk") && listOf("play", "benchmark", "debug", "unsigned").none { it in name } &&
+                ("standard" in name) == standard
         }
         return candidates.firstOrNull { "universal" in it.name.lowercase() } ?: candidates.firstOrNull()
     }

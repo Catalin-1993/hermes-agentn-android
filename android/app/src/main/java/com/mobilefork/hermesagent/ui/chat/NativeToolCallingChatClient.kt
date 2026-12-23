@@ -1590,6 +1590,9 @@ class NativeToolCallingChatClient(
             ?.trim()
             .orEmpty()
         val action = rawAction.lowercase()
+        if (com.mobilefork.hermesagent.play.PhoneAccess.missingForScreen(action)) {
+            return JSONObject().put("success", false).put("available", false).put("error", com.mobilefork.hermesagent.play.PhoneAccess.MISSING).toString()
+        }
         val result = when (action.ifBlank { "status" }) {
             "status", "read_status" -> androidUiStatusJson()
             "sense", "opengui_sense", "open_gui_sense", "perception_status", "sense_status" -> executeOpenGuiSenseTool(toolCall)
@@ -5574,6 +5577,7 @@ class NativeToolCallingChatClient(
                 }
                 if ("android_automation_tool" in toolNames || "android_ui_tool" in toolNames) {
                     add("Only report UI or automation effects returned by the tool.")
+                    if (!com.mobilefork.hermesagent.play.PhoneAccess.available) add(com.mobilefork.hermesagent.play.PhoneAccess.MISSING + " android_ui_tool can still open an app.")
                 }
                 if (NativeBrainTools.LIBRARY in toolNames || NativeBrainTools.CALENDAR in toolNames) {
                     add("The person's Library (notes and pages) and Calendar in this app are read and changed only with brain_library and brain_calendar. To create a page, call brain_library with action create, a title and Markdown content; to add an event, call brain_calendar with action create, a title and a date. The app shows the person a card to edit, accept or reject any change, so call the tool right away and never ask in the chat too; if the tool answers that it was rejected, say so.")
