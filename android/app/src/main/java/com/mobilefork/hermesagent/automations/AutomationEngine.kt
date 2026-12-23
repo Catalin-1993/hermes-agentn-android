@@ -11,8 +11,8 @@ interface AutomationWorker {
     /** One turn of an agent (by its name; blank is the main agent), with its tools; returns its reply. */
     suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String? = null, model: String = ""): String
 
-    /** One completion on the active model (or the one named), without tools. */
-    suspend fun complete(system: String, prompt: String, model: String): String
+    /** One completion on the active model (or the one named), without tools; [images] are data URLs shown with the prompt. */
+    suspend fun complete(system: String, prompt: String, model: String, images: List<String> = emptyList()): String
 
     /** An image or a video made by the main agent's tools; returns where it is. */
     suspend fun media(kind: String, args: Map<String, Any?>): String

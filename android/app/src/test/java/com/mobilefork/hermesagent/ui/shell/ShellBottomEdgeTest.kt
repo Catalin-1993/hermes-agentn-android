@@ -1,46 +1,51 @@
 package com.mobilefork.hermesagent.ui.shell
 
-import android.graphics.Bitmap
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognitionService
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.dp
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.robolectric.Shadows.shadowOf
+import android.speech.SpeechRecognizer
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.boot.BootUiState
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
+import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** The bottom of the app's pages: what floats there, how a page ends above the tab bar, and the microphone. */
 @RunWith(RobolectricTestRunner::class)
@@ -163,5 +168,71 @@ class ShellBottomEdgeTest {
         settle()
         shot("mic-refused")
         compose.onNodeWithTag("HermesVoiceNotice").assertIsDisplayed()
+    }
+
+    private fun box() = compose.onNodeWithTag("HermesChatInput").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    /** What the phone's recognizer says, to the dictation that listens now. */
+    private fun heard(text: String, final: Boolean = false) {
+        val words = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
+        val recognizer = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        compose.runOnUiThread { if (final) recognizer.triggerOnResults(words) else recognizer.triggerOnPartialResults(words) }
+        settle()
+    }
+
+    private fun listen() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val service = ComponentName(app, "test.Recognition")
+        shadowOf(app.packageManager).addServiceIfNotPresent(service)
+        shadowOf(app.packageManager).addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
+        com.mobilefork.hermesagent.ui.chat.VoiceSettings(app).phoneServiceExplained = true
+        open()
+        tap("HermesChatMicButton")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun spokenWordsStandInTheMessageBoxAndAreCorrectedWhileSpeakingGoesOn() {
+        listen()
+        val buttons = listOf("HermesChatMoreInputActionsButton", "HermesChatMicButton", "HermesVoiceSend")
+        val before = buttons.map(::bounds)
+        shot("dictation-silent")
+        heard("write to Andre")
+        assertEquals("write to Andre", box())
+        shot("dictation-first")
+        // Corrected in the box, while the microphone stays on.
+        compose.onNodeWithTag("HermesChatInput").performTextReplacement("write to Andrei")
+        heard("write to Andre tomorrow morning")
+        assertEquals("write to Andrei tomorrow morning", box())
+        heard("write to Andre tomorrow morning and ask him whether the meeting is still on, because I have to book the room")
+        shot("dictation-long")
+        // The words are above, and the buttons are exactly where they were.
+        assertEquals(before, buttons.map(::bounds))
+        assertTrue(bounds("HermesChatInput").bottom <= before[0].top)
+        compose.onNodeWithTag("HermesVoiceBar").assertIsDisplayed()
+        heard("Write to Andre tomorrow morning.", final = true)
+        assertEquals("write to Andrei tomorrow morning.", box())
+        // Stopping keeps them, and they are still ordinary text.
+        tap("HermesChatMicButton")
+        compose.mainClock.advanceTimeBy(3_000)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        settle()
+        shot("dictation-done")
+        compose.onAllNodesWithTag("HermesVoiceBar").assertCountEquals(0)
+        assertEquals("write to Andrei tomorrow morning.", box())
+    }
+
+    @Test
+    fun cancellingGivesBackTheTextFromBeforeTheMicrophone() {
+        listen()
+        heard("something else", final = true)
+        assertEquals("something else", box())
+        heard((1..60).joinToString(" ") { "word$it" })
+        // More than the box can show: the newest words are the ones in view.
+        shot("dictation-full")
+        assertTrue(box().endsWith("word60"))
+        tap("HermesVoiceCancel")
+        assertEquals("", box())
     }
 }

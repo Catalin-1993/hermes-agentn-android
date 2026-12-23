@@ -19,15 +19,27 @@ class AutomationWords(languageTag: String) {
 
     // The page
     val title = t("Automations", "Automatizări", "Automatisierungen")
+    val newAutomation = t("New automation", "Automatizare nouă", "Neue Automatisierung")
+    val showIt = t("Show it in the browser", "Arată în browser", "Im Browser zeigen")
+    val showItHint = t("Do the task once; the agent learns the steps.", "Fă sarcina o dată; agentul învață pașii.", "Erledige die Aufgabe einmal; der Agent lernt die Schritte.")
+    val whenToRun = t("When should it run?", "Când să ruleze?", "Wann soll es laufen?")
+    val onSchedule = t("On a schedule", "După un program", "Nach Zeitplan")
+    val onScheduleHint = t("Pick the days and the time. It joins your automations.", "Alegi zilele și ora. Apare la automatizările tale.", "Wähle Tage und Uhrzeit. Es kommt zu deinen Automatisierungen.")
+    val whenAsked = t("Only when I ask", "Doar când cer eu", "Nur wenn ich darum bitte")
+    val whenAskedHint = t("The agent learns it as a skill you can ask for in chat.", "Agentul o învață ca abilitate, pe care o ceri în chat.", "Der Agent lernt es als Skill, den du im Chat abrufen kannst.")
     val newRoutine = t("New routine", "Rutină nouă", "Neue Routine")
     val newWorkflow = t("New workflow", "Workflow nou", "Neuer Workflow")
     val startTitle = t("What do you want to automate?", "Ce vrei să automatizezi?", "Was möchtest du automatisieren?")
-    val startHint = t("Say what you want and how in the bar below, or pick where to start.", "Spune în bara de jos ce vrei și cum, sau alege de unde pornești.", "Sag unten in der Leiste, was du willst und wie, oder wähle einen Start.")
+    val startHint = t(
+        "Just say it in the chat below: what it should do, and when. The agent builds it and asks for the rest.",
+        "Spune în chatul de jos ce să facă și când. Agentul o construiește și întreabă restul.",
+        "Sag es einfach unten im Chat: was sie tun soll und wann. Der Agent baut sie und fragt den Rest.",
+    )
+    val orStartFrom = t("Or start from", "Sau pornește de la", "Oder beginne mit")
+    val newHint = t("You can also just describe it in the chat bar.", "O poți și descrie direct în bara de chat.", "Du kannst sie auch einfach im Chat beschreiben.")
     val routine = t("Routine", "Rutină", "Routine")
-    val routineHint = t("An agent does one task on its own: every morning, on weekdays, weekly or hourly. Start blank or from a template.", "Un agent face singur o sarcină: în fiecare dimineață, în zilele lucrătoare, săptămânal sau din oră în oră. Pornești de la zero sau de la un șablon.", "Ein Agent erledigt eine Aufgabe von selbst: jeden Morgen, werktags, wöchentlich oder stündlich. Leer beginnen oder mit einer Vorlage.")
-    val fullWorkflow = t("Full workflow", "Workflow complet", "Vollständiger Workflow")
-    val fullWorkflowHint = t("Several linked steps: checks, approvals, messages and other triggers.", "Mai mulți pași legați: verificări, aprobări, mesaje și alte declanșatoare.", "Mehrere verbundene Schritte: Prüfungen, Freigaben, Nachrichten und andere Auslöser.")
-    val recommended = t("Recommended", "Recomandat", "Empfohlen")
+    val routineHint = t("One task on a schedule, blank or from a template.", "O sarcină după un program, de la zero sau dintr-un șablon.", "Eine Aufgabe nach Zeitplan, leer oder aus einer Vorlage.")
+    val fullWorkflowHint = t("Several linked steps, with checks and approvals.", "Mai mulți pași legați, cu verificări și aprobări.", "Mehrere verbundene Schritte mit Prüfungen und Freigaben.")
     val search = t("Search", "Caută", "Suchen")
     val noMatch = t("Nothing matches.", "Nimic nu se potrivește.", "Nichts passt.")
     val sortRecent = t("Recent", "Recente", "Zuletzt")
@@ -435,7 +447,11 @@ class AutomationWords(languageTag: String) {
     val scheduleCustom = t("On a custom schedule", "După un program personalizat", "Nach eigenem Zeitplan")
 
     // The chat bar
-    val assistPlaceholder = t("Describe an automation…", "Descrie o automatizare…", "Beschreibe eine Automatisierung…")
+    val assistPlaceholder = t("Describe what to automate…", "Descrie ce să automatizez…", "Beschreibe die Aufgabe…")
+    val assistChangePlaceholder = t("Describe a change…", "Descrie o schimbare…", "Beschreibe eine Änderung…")
+    val assistAgents = t("Pick who does the work", "Alege cine face treaba", "Wähle, wer die Arbeit macht")
+    val assistAgentsUse = t("Use in the automation", "Folosește în automatizare", "In der Automatisierung nutzen")
+    fun assistWithAgents(names: List<String>) = names.joinToString(", ").let { t("Work with: $it.", "Lucrează cu: $it.", "Arbeite mit: $it.") }
     val assistWorking = t("Building the automation", "Construiesc automatizarea", "Automatisierung wird erstellt")
     fun assistCreated(n: String) = t("Created “$n”.", "Am creat „$n”.", "„$n“ erstellt.")
     fun assistUpdated(n: String) = t("Updated “$n”.", "Am actualizat „$n”.", "„$n“ aktualisiert.")

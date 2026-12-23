@@ -140,9 +140,10 @@ internal fun ShellEntrySheet(
     title: String,
     onDismiss: () -> Unit,
     testTag: String,
+    note: String = "",
     content: @Composable ColumnScope.() -> Unit,
 ) = ShellSheet(onDismiss, testTag) {
-    ShellSheetHeader(title)
+    ShellSheetHeader(title, note = note)
     content()
 }
 

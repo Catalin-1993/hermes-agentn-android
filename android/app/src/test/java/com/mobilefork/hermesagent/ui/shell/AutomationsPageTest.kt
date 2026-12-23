@@ -4,9 +4,13 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -38,6 +42,7 @@ import com.mobilefork.hermesagent.automations.normalizeFlow
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.data.ConversationStore
 import com.mobilefork.hermesagent.ui.boot.BootUiState
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -49,9 +54,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** Automations in the whole app: from the side menu and from the agent's page, made, run and answered. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +69,8 @@ class AutomationsPageTest {
     private val store get() = AutomationStore.get(app)
     private val notes = mutableListOf<String>()
     private var chatBarAnswer = ""
+    private val asked = mutableListOf<Triple<String, String, List<String>>>()
+    private var modelIsSlow = false
 
     @Before
     fun answerWithoutAModel() {
@@ -72,7 +79,11 @@ class AutomationsPageTest {
         Automations.workerFor = { _, _ ->
             object : AutomationWorker {
                 override suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String) = "Azi ai două întâlniri și plouă după-amiază."
-                override suspend fun complete(system: String, prompt: String, model: String) = chatBarAnswer
+                override suspend fun complete(system: String, prompt: String, model: String, images: List<String>): String {
+                    synchronized(asked) { asked += Triple(system, prompt, images) }
+                    if (modelIsSlow) kotlinx.coroutines.awaitCancellation()
+                    return chatBarAnswer
+                }
                 override suspend fun media(kind: String, args: Map<String, Any?>) = "https://x/$kind"
                 override fun notify(title: String, text: String, ownerId: String, routine: Boolean) { synchronized(notes) { notes += "$title|$text" } }
             }
@@ -166,6 +177,8 @@ class AutomationsPageTest {
         val ran = store.routine(made.id)!!
         assertEquals("succeeded", ran.lastStatus)
         assertEquals(listOf("Rezumatul de dimineață|Azi ai două întâlniri și plouă după-amiază."), notes)
+        // The chat writes it, on a thread of its own.
+        waitFor { ConversationStore(app).loadConversation(made.conversationId)?.messages?.size == 2 }
         val chat = ConversationStore(app).loadConversation(made.conversationId)
         assertEquals(listOf("user", "assistant"), chat!!.messages.map { it.role })
         press("HermesRoutineTab1")
@@ -183,10 +196,138 @@ class AutomationsPageTest {
     }
 
     @Test
+    fun theAgentIsTaughtFromTheAutomationsPage() {
+        open()
+        tap("HermesChatMoreInputActionsButton")
+        tap("HermesChatQuickMore")
+        compose.onAllNodesWithTag("HermesChatPermissionsRow").assertCountEquals(1)
+        compose.onAllNodesWithTag("HermesChatTeachRow").assertCountEquals(0)
+        closeSheet()
+        fromTheMenu()
+        tap("HermesAutomationsStartShow")
+        compose.onNodeWithTag("HermesTeachBrowser").assertIsDisplayed()
+        tap("HermesTeachClose")
+        compose.onNodeWithTag("HermesAutomationsPage").assertIsDisplayed()
+    }
+
+    /** The page's own message box: the chat's stands under the page with the same names. */
+    private fun box(tag: String) = compose.onNode(androidx.compose.ui.test.hasTestTag(tag) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("HermesAutomationsAssist")))
+    private fun tapInBox(tag: String) { box(tag).performClick(); settle() }
+    private fun waitFor(what: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!what() && System.currentTimeMillis() < deadline) { Thread.sleep(20); settle() }
+        assertTrue(what())
+    }
+
+    @Test
+    fun theMessageBoxIsTheChatsWithItsAttachMenuAndWhatIsAttachedReachesTheAgent() {
+        val photo = File(app.filesDir, "bon.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        com.mobilefork.hermesagent.ui.brain.BrainDataStore.withLibrary(app) {
+            it += com.example.data.model.LibraryItem(id = "nota", title = "Lista", fullContent = "lapte și pâine")
+            it += com.example.data.model.LibraryItem(id = "bon", title = "Bon", filePath = photo.absolutePath, mimeType = "image/png")
+        }
+        chatBarAnswer = """{"action":"answer","reply":"La ce oră?"}"""
+        open()
+        fromTheMenu()
+        box("HermesChatMicButton").assertIsDisplayed()
+        compose.onNodeWithTag("HermesAutomationsAssist").assert(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Descrie ce să automatizez…")))
+        listOf("nota", "bon").forEach {
+            tapInBox("HermesChatMoreInputActionsButton")
+            tap("HermesChatQuickLibrary")
+            tap("HermesChatLibraryPick-$it")
+        }
+        tapInBox("HermesChatMoreInputActionsButton")
+        tap("HermesChatQuickMore")
+        listOf("HermesChatCameraButton", "HermesChatModelRow", "HermesChatAgentsRow", "HermesChatPermissionsRow").forEach { compose.onNodeWithTag(it).assertExists() }
+        press("HermesChatResearchSwitch")
+        shot("33-atasare", "HermesChatContextSheet")
+        closeSheet()
+        box("HermesChatInput").performTextReplacement("adu-mi aminte de listă")
+        settle()
+        shot("34-bara")
+        tapInBox("HermesChatSendButton")
+        waitFor { compose.onAllNodes(androidx.compose.ui.test.hasText("La ce oră?")).fetchSemanticsNodes().isNotEmpty() }
+        val (system, prompt, images) = asked.single()
+        assertTrue("the note's text is in the message", "adu-mi aminte de listă" in prompt && "lapte și pâine" in prompt)
+        assertEquals("the photo is shown to the model", listOf("data:image/png;base64,AQID"), images)
+        assertTrue("research is asked for", "independent sources" in system)
+    }
+
+    @Test
+    fun stoppingTheAgentGivesTheWordsBack() {
+        modelIsSlow = true
+        open()
+        fromTheMenu()
+        box("HermesChatInput").performTextReplacement("în fiecare zi la 8")
+        settle()
+        tapInBox("HermesChatSendButton")
+        waitFor { asked.isNotEmpty() }
+        tapInBox("HermesStopAgentButton")
+        waitFor { box("HermesChatInput").fetchSemanticsNode().config[SemanticsProperties.EditableText].text == "în fiecare zi la 8" }
+        box("HermesChatSendButton").assertIsDisplayed()
+    }
+
+    @Test
+    fun whatIsSpokenAndCorrectedInTheChatBarIsWhatTheAgentGets() {
+        chatBarAnswer = """{"action":"none","reply":"ok"}"""
+        shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val service = android.content.ComponentName(app, "test.Recognition")
+        shadowOf(app.packageManager).addServiceIfNotPresent(service)
+        shadowOf(app.packageManager).addIntentFilterForService(service, android.content.IntentFilter(android.speech.RecognitionService.SERVICE_INTERFACE))
+        open()
+        fromTheMenu()
+        tapInBox("HermesChatMicButton")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        fun words(text: String) = android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text)) }
+        val recognizer = shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        compose.runOnUiThread { recognizer.triggerOnPartialResults(words("vremea la ora opt")) }
+        settle()
+        box("HermesChatInput").performTextReplacement("vremea la ora nouă")
+        tapInBox("HermesVoiceSend")
+        // The last reading comes after the tap, and is still part of what is sent.
+        compose.runOnUiThread { recognizer.triggerOnResults(words("Vremea la ora opt în fiecare zi")) }
+        waitFor { synchronized(asked) { asked.isNotEmpty() } }
+        assertTrue(asked.last().second, asked.last().second.contains("vremea la ora nouă în fiecare zi"))
+        shot("automations-dictated")
+    }
+
+    private fun webView(root: android.view.View = view.rootView): android.webkit.WebView? = root as? android.webkit.WebView
+        ?: (root as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { webView(group.getChildAt(it)) } }
+
+    @Test
+    fun whatIsShownInTheBrowserBecomesARoutineOnceItHasItsTime() {
+        open()
+        fromTheMenu()
+        tap("HermesAutomationsStartShow")
+        tap("HermesTeachRecord")
+        val recorder = org.robolectric.Shadows.shadowOf(webView()!!).getJavascriptInterface("HermesTeach") as com.mobilefork.hermesagent.ui.teach.TeachBridge
+        recorder.event("""{"type":"click","selector":"#export","text":"Export"}""")
+        settle()
+        tap("HermesTeachFinish")
+        shot("30-cand", "HermesTeachWhen")
+        tap("HermesTeachOnSchedule")
+        compose.onAllNodesWithTag("HermesTeachBrowser").assertCountEquals(0)
+        compose.onAllNodesWithTag("HermesRoutineBlank").assertCountEquals(0)
+        shot("31-invatat")
+        press("HermesRoutineCreate")
+        val made = store.routines().single()
+        assertTrue(made.task.contains("Click \"Export\""))
+        assertTrue("it is scheduled", made.nextRunAt > System.currentTimeMillis())
+
+        tap("HermesShellBack")
+        shot("32-lista")
+        tap("HermesAutomationsNew")
+        shot("33-nou", "HermesAutomationsNewSheet")
+        tap("HermesAutomationsNewRoutine")
+        // A new one does not start from the recording.
+        compose.onAllNodesWithTag("HermesRoutineBlank").assertCountEquals(1)
+    }
+
+    @Test
     fun aWorkflowIsBuiltOnTheCanvasThenWaitsForTheApprovalAndCarriesOn() {
         open()
         fromTheMenu()
-        tap("HermesAutomationsNewWorkflow")
+        tap("HermesAutomationsStartWorkflow")
         shot("20-workflow-nou")
         press("HermesWorkflowNode_agent")
         shot("21-pas-agent", "HermesWorkflowPanel")
@@ -250,9 +391,9 @@ class AutomationsPageTest {
             "edges":[{"source":"n1","target":"n2"},{"source":"n2","target":"n3"},{"source":"n3","target":"n4","branch":"yes"},{"source":"n3","target":"n5","branch":"no"}]}}"""
         open()
         fromTheMenu()
-        compose.onNodeWithTag("HermesAutomationsAssist").performTextReplacement("anunță-mă când laptopul scade sub 4000")
+        box("HermesChatInput").performTextReplacement("anunță-mă când laptopul scade sub 4000")
         settle()
-        tap("HermesAutomationsAssistSend")
+        tapInBox("HermesChatSendButton")
         val deadline = System.currentTimeMillis() + 10_000
         while (store.workflows().isEmpty() && System.currentTimeMillis() < deadline) { Thread.sleep(20); settle() }
         settle()

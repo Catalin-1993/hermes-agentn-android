@@ -27,6 +27,7 @@ class SystemDictationSession(
     private var recognizer: SpeechRecognizer? = null
     private var committed = ""
     private var live = ""
+    private var stretch = 0
     private var lastSpeechAt = 0L
     private var started = false
     private var finishing = false
@@ -111,7 +112,10 @@ class SystemDictationSession(
 
     private fun commit(text: String) {
         val clean = text.trim()
-        if (clean.isNotEmpty()) committed = joinWords(committed, clean)
+        if (clean.isNotEmpty()) {
+            committed = joinWords(committed, clean)
+            listener.onStretch(stretch++, clean, true)
+        }
         live = ""
     }
 
@@ -162,6 +166,7 @@ class SystemDictationSession(
                 live = text
                 lastSpeechAt = SystemClock.elapsedRealtime()
                 listener.onPartial(joinWords(committed, live))
+                listener.onStretch(stretch, live, false)
             }
         }
 

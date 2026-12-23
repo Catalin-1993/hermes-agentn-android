@@ -1,5 +1,7 @@
 package com.mobilefork.hermesagent.ui.teach
 
+import com.mobilefork.hermesagent.automations.Routine
+import com.mobilefork.hermesagent.automations.RoutineTime
 import org.json.JSONObject
 
 /** One thing the person did in the browser while recording. */
@@ -60,4 +62,23 @@ internal fun buildTeachPrompt(steps: List<TeachStep>): String = buildString {
             "(the text I typed, the address) into inputs, and keep what stays the same as fixed steps. " +
             "Then tell me, in one sentence, how to ask you to run it.",
     )
+}
+
+/**
+ * The same recording as a routine still to be given its time: the steps are its task, so a run needs nothing
+ * the agent would have had to remember. Its name is the site it was shown on.
+ */
+internal fun buildTaughtRoutine(steps: List<TeachStep>): Routine {
+    val site = steps.firstNotNullOfOrNull { (it as? TeachStep.Open)?.url }
+        ?.let { runCatching { java.net.URI(it).host }.getOrNull() }.orEmpty().removePrefix("www.")
+    val task = buildString {
+        appendLine("Do this task in the browser, the way I showed you:")
+        steps.forEachIndexed { index, step -> appendLine("${index + 1}. ${step.describe()}") }
+        appendLine()
+        append(
+            "If the page has changed, find the same thing by its name. If it asks for a password or a sign-in, " +
+                "stop and tell me. When you are done, tell me the result in a sentence or two.",
+        )
+    }
+    return Routine(id = "", name = site, task = task, schedule = RoutineTime().schedule(), template = Routine.TAUGHT)
 }

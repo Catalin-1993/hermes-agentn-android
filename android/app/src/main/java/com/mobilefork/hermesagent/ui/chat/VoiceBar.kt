@@ -3,30 +3,22 @@ package com.mobilefork.hermesagent.ui.chat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,78 +28,32 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
-import kotlinx.coroutines.delay
 import kotlin.math.exp
 import kotlin.math.pow
 
-/** What the recording bar shows: the words heard so far, and whether they are being finalised. */
-internal data class VoiceBarUi(val heard: String, val finishing: Boolean)
+/** What the message box shows while the person speaks: which words may still change, and whether the last ones are being read. */
+internal data class VoiceBarUi(val provisional: List<TextRange> = emptyList(), val finishing: Boolean = false)
 
-/**
- * The bar that replaces the composer while the person speaks. It has exactly the composer's height and
- * never grows, so it does not move while the person talks: the words heard so far run along one line
- * above the live sound line, newest words visible. Around them are cancel, confirm (the text goes into
- * the field) and send.
- */
+/** The sound line between the buttons. */
 @Composable
-internal fun VoiceBarContent(
-    ui: VoiceBarUi,
-    level: () -> Float,
-    cancelLabel: String,
-    confirmLabel: String,
-    sendLabel: String,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-    onSend: () -> Unit,
-) {
-    val typed = rememberTypedText(ui.heard)
-    Row(
-        modifier = Modifier
+internal fun VoiceWave(ui: VoiceBarUi, level: () -> Float, modifier: Modifier = Modifier) {
+    LiveWaveform(
+        level = if (ui.finishing) ({ 0f }) else level,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
             .fillMaxWidth()
-            .height(CHAT_COMPOSER_HEIGHT)
-            .padding(horizontal = 6.dp)
-            .testTag("HermesVoiceBar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        BarButton(R.drawable.ic_action_close, cancelLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceCancel", true, onCancel)
-        Column(
-            modifier = Modifier.weight(1f).height(CHAT_COMPOSER_HEIGHT),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (typed.isNotEmpty()) {
-                // One line that keeps its end in view: the newest words are always the ones shown.
-                Box(
-                    modifier = Modifier.fillMaxWidth().clipToBounds(),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Text(
-                        text = typed,
-                        modifier = Modifier
-                            .wrapContentWidth(align = Alignment.End, unbounded = true)
-                            .testTag("HermesVoiceBarText"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-            LiveWaveform(
-                level = if (ui.finishing) ({ 0f }) else level,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (typed.isNotEmpty()) 16.dp else 30.dp)
-                    .testTag("HermesVoiceWave"),
-            )
-        }
-        BarButton(R.drawable.ic_voice_check, confirmLabel, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceConfirm", !ui.finishing, onConfirm)
-        BarButton(R.drawable.ic_ui_send, sendLabel, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, "HermesVoiceSend", !ui.finishing, onSend)
-    }
+            .height(30.dp)
+            .testTag("HermesVoiceWave"),
+    )
 }
+
+/** Throws away what was said. */
+@Composable
+internal fun VoiceCancelButton(label: String, onCancel: () -> Unit) =
+    BarButton(R.drawable.ic_action_close, label, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.colorScheme.onSurface, "HermesVoiceCancel", true, onCancel)
 
 @Composable
 private fun BarButton(icon: Int, label: String, container: Color, content: Color, tag: String, enabled: Boolean, onClick: () -> Unit) {
@@ -128,25 +74,6 @@ private fun BarButton(icon: Int, label: String, container: Color, content: Color
             Icon(painterResource(icon), contentDescription = null, tint = content.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(20.dp))
         }
     }
-}
-
-/**
- * Words reach the screen a few characters at a time, so a new reading of the speech glides in instead
- * of jumping. When the new reading changes earlier words, only the changed end is rewritten.
- */
-@Composable
-internal fun rememberTypedText(target: String): String {
-    var shown by remember { mutableStateOf("") }
-    LaunchedEffect(target) {
-        val common = shown.commonPrefixWith(target).length
-        shown = target.take(common)
-        while (shown.length < target.length) {
-            val remaining = target.length - shown.length
-            shown = target.take(shown.length + maxOf(1, remaining / 10))
-            delay(16)
-        }
-    }
-    return shown
 }
 
 /**

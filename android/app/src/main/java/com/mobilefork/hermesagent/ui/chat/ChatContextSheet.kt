@@ -84,8 +84,6 @@ internal data class ChatContextState(
     val globalModel: String,
     /** Null hides the Skills row: the agent has no device tools, or the edition has none. */
     val skillsActive: Int?,
-    val skillsTotal: Int,
-    val connectedCount: Int,
     val quickActionsEnabled: Boolean,
     val showCommandsTip: Boolean,
     val isListening: Boolean,
@@ -96,10 +94,14 @@ internal data class ChatContextState(
     val thinkingLevel: Int = 0,
     /** Every agent the person made, for inviting into a group. */
     val agents: List<AgentProfile> = emptyList(),
+    /** What picking agents is for, where it does not start or grow a group. */
+    val agentPick: AgentPickWords? = null,
     /** The members of the open group chat; empty in a one-to-one chat. */
     val groupMemberIds: List<String> = emptyList(),
     val libraryPicks: List<LibraryPick> = emptyList(),
 )
+
+internal class AgentPickWords(val note: String, val apply: String)
 
 /** What the library offers to attach: a note's text, or a file already in the app. */
 internal data class LibraryPick(val id: String, val title: String, val kind: LibraryPickKind)
@@ -113,10 +115,6 @@ internal data class ChatContextActions(
     val onPickFromLibrary: (LibraryPick) -> Unit = {},
     val onSetResearch: (Boolean) -> Unit = {},
     val onSetWorkUntilDone: (Boolean) -> Unit = {},
-    /** Starts a talk with the agent that ends in a saved routine. */
-    val onTeachByTalking: () -> Unit = {},
-    /** Opens the browser where the person shows a task once. */
-    val onTeachInBrowser: () -> Unit = {},
     val onSetThinking: (Int) -> Unit = {},
     /** Starts a group with the open agent and these agents, or adds them to the open group. */
     val onInviteAgents: (List<String>) -> Unit = {},
@@ -132,7 +130,7 @@ internal data class ChatContextActions(
     val onDismiss: () -> Unit,
 )
 
-internal enum class ContextPage { Home, Model, Quick, Agents, Library, Permissions, Teach }
+internal enum class ContextPage { Home, Model, Quick, Agents, Library, Permissions }
 
 /** The free models lead the list, under their name in the app's language. */
 internal fun List<com.mobilefork.hermesagent.data.ProviderPreset>.freeFirst(languageTag: String) =
@@ -172,7 +170,6 @@ internal fun ChatContextContent(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (open) {
                     ContextPage.Home -> ContextHome(state, actions, onOpen = { page = it })
-                    ContextPage.Teach -> ContextTeach(actions, home)
                     ContextPage.Permissions -> ContextPermissions(home)
                     ContextPage.Agents -> ContextAgents(state, actions, home)
                     ContextPage.Library -> ContextLibrary(state, actions, home)
@@ -253,7 +250,6 @@ private fun ContextHome(
                 value = permissionLabel(permissionMode, words), valueTag = "HermesChatPermissionsValue",
             ) { onOpen(ContextPage.Permissions) }
             ContextRow(words.agentsTitle, R.drawable.ic_app_people, "HermesChatAgentsRow") { onOpen(ContextPage.Agents) }
-            ContextRow(words.teachTitle, R.drawable.ic_action_teach, "HermesChatTeachRow") { onOpen(ContextPage.Teach) }
             if (!state.isGroup && state.skillsActive != null) ContextRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesChatSkillsRow", onClick = leaving(actions.onOpenSkills))
             if (!BuildConfig.HERMES_PLAY_EDITION) ContextRow(shell.contextQuickActions, R.drawable.ic_set_sliders, "HermesChatQuickActionsRow") { onOpen(ContextPage.Quick) }
         }
@@ -372,7 +368,7 @@ private fun ContextAgents(
         state.agents.filter { it.id !in inChat }
     }
     var picked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    ShellSheetHeader(words.agentsTitle, note = if (open.isEmpty()) "" else words.agentsPick, onBack = onBack, backTag = CONTEXT_BACK)
+    ShellSheetHeader(words.agentsTitle, note = if (open.isEmpty()) "" else state.agentPick?.note ?: words.agentsPick, onBack = onBack, backTag = CONTEXT_BACK)
     if (open.isEmpty()) return ShellEmptyState(R.drawable.ic_app_people, words.agentsNone)
     ShellGroup(modifier = Modifier.testTag("HermesChatAgentList")) {
         open.forEach { agent ->
@@ -388,7 +384,7 @@ private fun ContextAgents(
             )
         }
     }
-    ShellMainButton(if (state.isGroup) words.agentsAddToGroup else words.agentsStartGroup, Modifier.testTag("HermesChatInviteApply"), enabled = picked.isNotEmpty()) {
+    ShellMainButton(state.agentPick?.apply ?: if (state.isGroup) words.agentsAddToGroup else words.agentsStartGroup, Modifier.testTag("HermesChatInviteApply"), enabled = picked.isNotEmpty()) {
         actions.onInviteAgents(picked.toList())
         actions.onDismiss()
     }
@@ -766,35 +762,4 @@ private fun DesktopModeRow(sessionId: String) {
         contentPadding = ContextRowPadding,
         leading = { ShellRowIcon(R.drawable.ic_agent_monitor) },
     )
-}
-
-/** Two ways to teach the agent something: talk it through, or do it once in a browser. */
-@Composable
-private fun ContextTeach(actions: ChatContextActions, onBack: () -> Unit) {
-    val words = LocalChatStrings.current
-    ShellSheetHeader(words.teachTitle, note = words.teachNote, onBack = onBack, backTag = CONTEXT_BACK)
-    ShellGroup(modifier = Modifier.testTag("HermesChatTeachList")) {
-        ShellListRow(
-            title = words.teachTalkTitle,
-            subtitle = words.teachTalkBody,
-            modifier = Modifier.testTag("HermesChatTeachTalk"),
-            onClick = {
-                actions.onDismiss()
-                actions.onTeachByTalking()
-            },
-            leading = { ShellRowIcon(R.drawable.ic_tab_chat) },
-            trailing = { ShellChevron() },
-        )
-        ShellListRow(
-            title = words.teachRecordTitle,
-            subtitle = words.teachRecordBody,
-            modifier = Modifier.testTag("HermesChatTeachRecord"),
-            onClick = {
-                actions.onDismiss()
-                actions.onTeachInBrowser()
-            },
-            leading = { ShellRowIcon(R.drawable.ic_set_globe) },
-            trailing = { ShellChevron() },
-        )
-    }
 }

@@ -156,7 +156,7 @@ private data class AddRequest(val after: String?, val branch: String?)
 /** One open workflow: its bar, its canvas and, in a sheet, a step's settings, the runs and the versions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: () -> Unit, onOpen: (String) -> Unit) {
+internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, host: AssistHost, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val words = LocalAutomationWords.current
     val context = LocalContext.current
     val store = remember { Automations.store(context) }
@@ -331,7 +331,7 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, onBack: ()
             Text(words.add, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         AssistBar(
-            memory = memory, current = doc, routine = null, onOpen = onOpen, modifier = Modifier.fillMaxSize(),
+            memory = memory, host = host, current = doc, routine = null, onOpen = onOpen, modifier = Modifier.fillMaxSize(),
             onUpdatedWorkflow = { next -> editor.replace(next); selected = null; view = framed(next) },
         )
     }

@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,9 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.automations.AutomationAssist
 import com.mobilefork.hermesagent.automations.Automations
 import com.mobilefork.hermesagent.automations.NodeKind
@@ -66,16 +63,19 @@ import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
+import com.mobilefork.hermesagent.ui.chat.ChatOptions
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
 import com.mobilefork.hermesagent.ui.shell.ShellBoxVeil
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
 import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
+import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
 import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
 import com.mobilefork.hermesagent.ui.shell.shellBoxClearance
@@ -85,6 +85,7 @@ import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.TextButton
+import kotlinx.coroutines.Job
 
 /**
  * Where an Automations page stands: its list, one routine (a new one carries the agent it is for), or one workflow.
@@ -95,6 +96,9 @@ object AutomationTarget {
     fun routine(id: String) = "routine:$id"
     fun newRoutine(agentId: String = "") = "newroutine:$agentId"
     fun workflow(id: String) = "workflow:$id"
+
+    /** A new routine that starts from what the person showed in the browser. */
+    const val TAUGHT = "taught"
 }
 
 /** What the chat bar said and was told, while the page is open, so "make it 8 instead" follows what came before. */
@@ -102,6 +106,10 @@ internal class AssistMemory {
     val turns = mutableStateListOf<AutomationAssist.Turn>()
     var reply by mutableStateOf<Pair<String, Boolean>?>(null)
     var busy by mutableStateOf(false)
+    var work: Job? = null
+
+    /** What is switched on in the bar's plus menu. */
+    var options by mutableStateOf(ChatOptions())
 }
 
 /**
@@ -114,6 +122,10 @@ fun AutomationsPage(
     onTarget: (String) -> Unit,
     onClose: () -> Unit,
     onOpenConversation: (String) -> Unit,
+    onTeachInBrowser: () -> Unit,
+    /** What was just shown in the browser, for [AutomationTarget.TAUGHT]. */
+    taught: Routine? = null,
+    host: AssistHost = AssistHost(),
 ) {
     val context = LocalContext.current
     val language = remember { AppSettingsStore(context).load().languageTag }
@@ -126,20 +138,22 @@ fun AutomationsPage(
                 val kind = target.substringBefore(':')
                 val id = target.substringAfter(':', "")
                 when (kind) {
-                    "routine", "newroutine" -> androidx.compose.runtime.key(target) {
+                    "routine", "newroutine", AutomationTarget.TAUGHT -> androidx.compose.runtime.key(target) {
                         RoutineScreen(
                             routineId = id.takeIf { kind == "routine" },
                             newAgentId = id.takeIf { kind == "newroutine" }.orEmpty(),
+                            taught = taught.takeIf { kind == AutomationTarget.TAUGHT },
                             memory = memory,
+                            host = host,
                             onBack = { onTarget(AutomationTarget.HOME) },
                             onOpen = onTarget,
                             onOpenConversation = onOpenConversation,
                         )
                     }
                     "workflow" -> androidx.compose.runtime.key(id) {
-                        WorkflowEditor(workflowId = id, memory = memory, onBack = { onTarget(AutomationTarget.HOME) }, onOpen = onTarget)
+                        WorkflowEditor(workflowId = id, memory = memory, host = host, onBack = { onTarget(AutomationTarget.HOME) }, onOpen = onTarget)
                     }
-                    else -> AutomationsHome(memory = memory, onClose = onClose, onOpen = onTarget)
+                    else -> AutomationsHome(memory = memory, host = host, onClose = onClose, onOpen = onTarget, onTeachInBrowser = onTeachInBrowser)
                 }
             }
         }
@@ -195,7 +209,7 @@ internal fun rememberAutomationItems(words: AutomationWords): List<AutomationIte
 }
 
 @Composable
-private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (String) -> Unit) {
+private fun AutomationsHome(memory: AssistMemory, host: AssistHost, onClose: () -> Unit, onOpen: (String) -> Unit, onTeachInBrowser: () -> Unit) {
     val words = LocalAutomationWords.current
     val context = LocalContext.current
     val items = rememberAutomationItems(words)
@@ -217,19 +231,22 @@ private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (
         val record = Automations.createWorkflow(context, starterFlow(words.newWorkflow))
         onOpen(AutomationTarget.workflow(record.id))
     }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val ways = NewAutomationActions(
+        onShow = onTeachInBrowser,
+        onRoutine = { onOpen(AutomationTarget.newRoutine()) },
+        onWorkflow = ::newWorkflow,
+    )
     Column(Modifier.fillMaxSize()) {
         ShellSubpageHeader(title = words.title, onBack = onClose) {
             IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }, modifier = Modifier.testTag("HermesAutomationsImport")) {
                 Icon(Icons.Outlined.CloudUpload, contentDescription = words.import, tint = MaterialTheme.colorScheme.onSurface)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = ShellPageMargin, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NewButton(words.newRoutine, Icons.Outlined.Schedule, "HermesAutomationsNewRoutine", Modifier.weight(1f)) { onOpen(AutomationTarget.newRoutine()) }
-            NewButton(words.newWorkflow, Icons.Outlined.AccountTree, "HermesAutomationsNewWorkflow", Modifier.weight(1f), ::newWorkflow)
-        }
         if (items.isEmpty()) {
-            StartChoices(words, onRoutine = { onOpen(AutomationTarget.newRoutine()) }, onWorkflow = ::newWorkflow, modifier = Modifier.weight(1f))
+            StartChoices(words, ways, Modifier.weight(1f))
         } else {
+            ShellMainButton(words.newAutomation, Modifier.padding(horizontal = ShellPageMargin, vertical = 4.dp).testTag("HermesAutomationsNew"), iconRes = R.drawable.ic_ui_plus) { choosing = true }
             val shown = items.filter { it.name.contains(query.trim(), ignoreCase = true) }
                 .let { list -> if (byName) list.sortedBy { it.name.lowercase() } else list.sortedByDescending { it.recency } }
             Column(Modifier.padding(horizontal = ShellPageMargin, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -255,60 +272,23 @@ private fun AutomationsHome(memory: AssistMemory, onClose: () -> Unit, onOpen: (
             }
         }
     }
-    AssistBar(memory = memory, current = null, routine = null, onOpen = onOpen, modifier = Modifier.fillMaxSize())
+    AssistBar(memory = memory, host = host, current = null, routine = null, onOpen = onOpen, modifier = Modifier.fillMaxSize())
+    if (choosing) NewAutomationSheet(ways, onDismiss = { choosing = false })
 }
 
+/** The page with nothing in it yet: the ways to start, straight on it. */
 @Composable
-private fun NewButton(text: String, icon: ImageVector, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = modifier.testTag(tag),
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-/** The empty page: what the person can start from, a routine (recommended) or a full workflow. */
-@Composable
-private fun StartChoices(words: AutomationWords, onRoutine: () -> Unit, onWorkflow: () -> Unit, modifier: Modifier = Modifier) {
+private fun StartChoices(words: AutomationWords, actions: NewAutomationActions, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ShellPageMargin).padding(top = 24.dp, bottom = assistClearance()).testTag("HermesAutomationsStart"),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = ShellPageMargin).padding(top = 12.dp, bottom = assistClearance()).testTag("HermesAutomationsStart"),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(words.startTitle, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
         Text(words.startHint, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        StartCard(words.routine, words.routineHint, Icons.Outlined.Schedule, words.recommended, "HermesAutomationsStartRoutine", onRoutine)
-        StartCard(words.fullWorkflow, words.fullWorkflowHint, Icons.Outlined.AccountTree, "", "HermesAutomationsStartWorkflow", onWorkflow)
-    }
-}
-
-@Composable
-private fun StartCard(title: String, hint: String, icon: ImageVector, badge: String, tag: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-        border = BorderStroke(1.dp, if (badge.isNotEmpty()) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-    ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
-                    if (badge.isNotEmpty()) Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 1.dp))
-                }
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
-            }
-        }
+        Spacer(Modifier.height(16.dp))
+        ShellSectionLabel(words.orStartFrom)
+        NewAutomationChoices(actions, tag = "HermesAutomationsStart")
     }
 }
 
@@ -369,6 +349,7 @@ internal fun assistClearance(): Dp = shellBoxClearance() + WindowInsets.navigati
 @Composable
 internal fun AssistBar(
     memory: AssistMemory,
+    host: AssistHost,
     current: com.mobilefork.hermesagent.automations.FlowDoc?,
     routine: Routine?,
     onOpen: (String) -> Unit,
@@ -385,7 +366,7 @@ internal fun AssistBar(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AssistReply(memory)
-            AssistInput(memory, current, routine, onOpen, onUpdatedWorkflow, onUpdatedRoutine)
+            AssistInput(memory, current, routine, host, onOpen, onUpdatedWorkflow, onUpdatedRoutine)
         }
     }
 }

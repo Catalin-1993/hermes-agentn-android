@@ -64,7 +64,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.automations.Routine
+import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellActionRow
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -101,17 +107,18 @@ internal fun teachAddressToUrl(raw: String): String? {
 
 /**
  * A browser the person uses to show the agent a task once. While recording, the pages opened, the clicks, the
- * text typed (never a password) and Enter presses are written down as steps; "Teach" sends them to the agent,
- * which learns them as a skill. Recording stops by itself when the steps are sent.
+ * text typed (never a password) and Enter presses are written down as steps. "Teach" stops the recording and
+ * asks when it should run: on a schedule ([onSchedule]) or when asked, which the agent learns as a skill ([onTeach]).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun TeachBrowserHost(onClose: () -> Unit, onTeach: (String) -> Unit) {
+internal fun TeachBrowserHost(onClose: () -> Unit, onTeach: (String) -> Unit, onSchedule: (Routine) -> Unit) {
     val words = LocalChatStrings.current
     val glass = LocalHermesGlassTokens.current
     val focus = LocalFocusManager.current
     var steps by remember { mutableStateOf(emptyList<TeachStep>()) }
     var recording by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     var address by remember { mutableStateOf("") }
     var editingAddress by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(100) }
@@ -249,9 +256,7 @@ internal fun TeachBrowserHost(onClose: () -> Unit, onTeach: (String) -> Unit) {
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(28.dp)
-                        .fillMaxWidth()
-                        .hermesGlassSurface(RoundedCornerShape(26.dp), shadowRadius = 14.dp)
-                        .padding(24.dp),
+                        .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -261,7 +266,7 @@ internal fun TeachBrowserHost(onClose: () -> Unit, onTeach: (String) -> Unit) {
                     ) {
                         Box(Modifier.size(18.dp).clip(CircleShape).background(RecordRed))
                     }
-                    Text(words.teachHintTitle, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
+                    Text(words.teachHintTitle, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
                     Text(words.teachHint, style = MaterialTheme.typography.bodyMedium, color = glass.mutedText, textAlign = TextAlign.Center)
                 }
             }
@@ -273,9 +278,29 @@ internal fun TeachBrowserHost(onClose: () -> Unit, onTeach: (String) -> Unit) {
             onUndo = { steps = steps.dropLast(1) },
             onTeach = {
                 setRecording(false)
-                onTeach(buildTeachPrompt(steps))
+                asking = true
             },
         )
+    }
+    if (asking) {
+        TeachWhenSheet(
+            onDismiss = { asking = false },
+            onSchedule = { asking = false; onSchedule(buildTaughtRoutine(steps)) },
+            onWhenAsked = { asking = false; onTeach(buildTeachPrompt(steps)) },
+        )
+    }
+}
+
+/** The last question of a recording: does it run by itself, or only when the person asks for it. */
+@Composable
+internal fun TeachWhenSheet(onDismiss: () -> Unit, onSchedule: () -> Unit, onWhenAsked: () -> Unit) {
+    val language = LocalShellStrings.current.extra.mkLanguage
+    val words = remember(language) { AutomationWords(language) }
+    ShellEntrySheet(title = words.whenToRun, onDismiss = onDismiss, testTag = "HermesTeachWhen") {
+        ShellGroup {
+            ShellActionRow(words.onSchedule, R.drawable.ic_tab_calendar, Modifier.testTag("HermesTeachOnSchedule"), subtitle = words.onScheduleHint, onClick = onSchedule)
+            ShellActionRow(words.whenAsked, R.drawable.ic_tab_chat, Modifier.testTag("HermesTeachWhenAsked"), subtitle = words.whenAskedHint, onClick = onWhenAsked)
+        }
     }
 }
 

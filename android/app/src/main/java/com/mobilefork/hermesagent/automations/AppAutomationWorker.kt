@@ -14,6 +14,7 @@ import com.mobilefork.hermesagent.BuildConfig
 import com.mobilefork.hermesagent.MainActivity
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.api.ChatCompletionRequest
+import com.mobilefork.hermesagent.api.ChatContentPart
 import com.mobilefork.hermesagent.api.ChatMessage
 import com.mobilefork.hermesagent.api.HermesEndpointUrl
 import com.mobilefork.hermesagent.api.HermesSseClient
@@ -39,13 +40,13 @@ import com.mobilefork.hermesagent.ui.chat.runtimeCanProvideRemoteChatEndpoint
 import com.mobilefork.hermesagent.ui.chat.shouldPreferLocalChatEndpoint
 import com.mobilefork.hermesagent.ui.chat.usesDirectOpenAiCompatibleTransport
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Runs the steps with what the chat uses: an agent with device tools answers through the Hermes agent loop
@@ -157,7 +158,7 @@ class AppAutomationWorker(private val context: Context, private val words: () ->
         return ask(endpoint, messages, sessionId ?: "automation-" + java.util.UUID.randomUUID(), timeoutMinutes)
     }
 
-    override suspend fun complete(system: String, prompt: String, model: String): String {
+    override suspend fun complete(system: String, prompt: String, model: String, images: List<String>): String {
         val global = AppSettingsStore(context).load()
         val settings = if (model.isNotBlank()) global.copy(model = model) else global
         val endpoint = withContext(Dispatchers.IO) {
@@ -165,7 +166,8 @@ class AppAutomationWorker(private val context: Context, private val words: () ->
         }
         val messages = buildList {
             if (system.isNotBlank()) add(ChatMessage("system", system))
-            add(ChatMessage("user", prompt))
+            val parts = if (images.isEmpty()) emptyList() else listOf(ChatContentPart(type = "text", text = prompt)) + images.map { ChatContentPart(type = "image_url", imageUrl = it) }
+            add(ChatMessage("user", prompt, parts))
         }
         return ask(endpoint, messages, null, 10)
     }

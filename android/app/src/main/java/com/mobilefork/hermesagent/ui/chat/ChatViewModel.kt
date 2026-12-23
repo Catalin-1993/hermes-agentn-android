@@ -2,8 +2,6 @@ package com.mobilefork.hermesagent.ui.chat
 
 import android.app.Application
 import android.net.Uri
-import android.provider.OpenableColumns
-import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mobilefork.hermesagent.api.ChatCompletionRequest
@@ -752,35 +750,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Adds a file or an image the person picked: images go as pictures, readable text goes into the message. */
     fun attachFile(uriString: String) {
-        val uri = Uri.parse(uriString)
-        val details = queryAttachmentDetails(uri)
-        val words = chatStringsFor(AppSettingsStore(getApplication<Application>()).load().languageTag)
-        val name = details.displayName
-        when {
-            isImageAttachment(details.mimeType, name) -> attachImage(uriString)
-            details.sizeBytes > MAX_TEXT_ATTACHMENT_BYTES -> _uiState.update { it.copy(error = words.fileTooBig) }
-            isReadableTextAttachment(details.mimeType, name) -> _uiState.update { state ->
-                if (state.attachments.any { it.uri == uriString }) {
-                    state
-                } else {
-                    state.copy(
-                        attachments = state.attachments + ChatAttachment(uriString, name, details.mimeType.ifBlank { "text/plain" }, details.sizeBytes),
-                        status = words.fileAttached,
-                        error = "",
-                    )
-                }
-            }
-            isPdfAttachment(details.mimeType, name) -> {
-                // A PDF is shown to the model as its first pages, drawn as pictures.
-                val pages = renderPdfPages(getApplication<Application>(), uri)
-                if (pages.isEmpty()) {
-                    _uiState.update { it.copy(error = words.fileUnsupported) }
-                } else {
-                    pages.forEach { attachImage(Uri.fromFile(it).toString()) }
-                    _uiState.update { it.copy(status = words.fileAttached) }
-                }
-            }
-            else -> _uiState.update { it.copy(error = words.fileUnsupported) }
+        val app = getApplication<Application>()
+        val words = chatStringsFor(AppSettingsStore(app).load().languageTag)
+        val picked = pickedFile(app, uriString, words)
+        _uiState.update { state ->
+            if (picked.problem.isNotBlank()) state.copy(error = picked.problem)
+            else state.copy(attachments = state.attachments.withPicked(picked.attachments), status = words.fileAttached, error = "")
         }
     }
 
@@ -817,37 +792,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun attachImage(uriString: String) {
-        val uri = Uri.parse(uriString)
-        val details = queryAttachmentDetails(uri)
+        val picked = pickedImage(getApplication<Application>(), uriString)
         _uiState.update { state ->
-            if (state.attachments.any { it.uri == uriString }) {
-                state
-            } else {
-                state.copy(
-                    attachments = state.attachments + ChatAttachment(
-                        uri = uriString,
-                        displayName = details.displayName,
-                        mimeType = details.mimeType,
-                        sizeBytes = details.sizeBytes,
-                    ),
-                    status = "Image attached for multimodal Gemma requests",
-                    error = "",
-                )
-            }
+            state.copy(
+                attachments = state.attachments.withPicked(listOf(picked)),
+                status = "Image attached for multimodal Gemma requests",
+                error = "",
+            )
         }
     }
 
     fun removeAttachment(uriString: String) {
         _uiState.update { state ->
             state.copy(attachments = state.attachments.filterNot { it.uri == uriString })
-        }
-    }
-
-    fun applyVoiceInput(text: String) {
-        _uiState.update { state ->
-            val merged = listOf(state.input.trim(), text.trim()).filter { it.isNotBlank() }.joinToString(" ")
-            // No status line above the composer: the words simply appear in the field.
-            state.copy(input = merged, isListening = false, status = "", error = "")
         }
     }
 
@@ -3078,45 +3035,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         },
     )
 
-    private data class AttachmentDetails(
-        val displayName: String,
-        val mimeType: String,
-        val sizeBytes: Long,
-    )
-
-    private fun queryAttachmentDetails(uri: Uri): AttachmentDetails {
-        val app = getApplication<Application>()
-        var displayName = uri.lastPathSegment ?: "image"
-        var sizeBytes = 0L
-        if (uri.scheme == "file") {
-            uri.path?.let(::File)?.let { file ->
-                displayName = file.name.ifBlank { displayName }
-                sizeBytes = file.length().coerceAtLeast(0L)
-            }
-        }
-        runCatching { app.contentResolver.query(uri, null, null, null, null) }.getOrNull()?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (cursor.moveToFirst()) {
-                if (nameIndex >= 0) {
-                    displayName = cursor.getString(nameIndex) ?: displayName
-                }
-                if (sizeIndex >= 0) {
-                    sizeBytes = cursor.getLong(sizeIndex).coerceAtLeast(0L)
-                }
-            }
-        }
-        val mimeType = runCatching { app.contentResolver.getType(uri) }.getOrNull().orEmpty().ifBlank {
-            when (displayName.substringAfterLast('.', "").lowercase()) {
-                "jpg", "jpeg" -> "image/jpeg"
-                "png" -> "image/png"
-                "webp" -> "image/webp"
-                else -> "image/*"
-            }
-        }
-        return AttachmentDetails(displayName = displayName, mimeType = mimeType, sizeBytes = sizeBytes)
-    }
-
     private fun buildUserContentParts(text: String, attachments: List<ChatAttachment>): List<ChatContentPart> {
         if (attachments.isEmpty()) {
             return emptyList()
@@ -3128,22 +3046,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         attachments.forEach { attachment ->
             parts += ChatContentPart(
                 type = "image_url",
-                imageUrl = readAttachmentAsDataUrl(attachment),
+                imageUrl = attachmentDataUrl(getApplication<Application>(), attachment),
             )
         }
         return parts
-    }
-
-    private fun readAttachmentAsDataUrl(attachment: ChatAttachment): String {
-        val app = getApplication<Application>()
-        val uri = Uri.parse(attachment.uri)
-        val mimeType = attachment.mimeType.ifBlank {
-            app.contentResolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
-        }
-        val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalArgumentException("Unable to read ${attachment.displayName}")
-        require(bytes.isNotEmpty()) { "Selected image ${attachment.displayName} is empty" }
-        return "data:$mimeType;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     private fun List<StoredConversationMessage>.toUiMessages(): List<ChatUiMessage> {

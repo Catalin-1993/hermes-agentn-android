@@ -277,8 +277,6 @@ class DesignGalleryTest {
         tap("HermesChatContextBack")
         if (tap("HermesChatAgentsRow")) shot("10-plus-agenti")
         tap("HermesChatContextBack")
-        if (tap("HermesChatTeachRow")) shot("10-plus-invata")
-        tap("HermesChatContextBack")
         if (tap("HermesChatAttachLibraryButton")) shot("10-plus-librarie")
         tap("HermesChatContextBack")
         if (tap("HermesChatQuickActionsRow")) shot("10-plus-rapide")
@@ -296,7 +294,20 @@ class DesignGalleryTest {
         drawer(); tap("nav_item_workspaces"); shot("16-proiecte"); back()
         drawer(); tap("nav_item_calendar"); shot("17-calendar"); back()
         drawer(); tap("nav_item_automations"); shot("18-automatizari")
-        tap("HermesAutomationsStartRoutine"); shot("19-automatizari-nou")
+        tap("HermesAutomationsStartRoutine"); shot("19-automatizari-nou"); back()
+        listOf("shop.test" to "0 9 * * 1", "Morning briefing" to "0 8 * * *", "Weekly review" to "0 17 * * 5").forEach { (name, time) ->
+            com.mobilefork.hermesagent.automations.Automations.saveRoutine(app, com.mobilefork.hermesagent.automations.Routine(id = "", name = name, task = name, schedule = time))
+        }
+        settle(); shot("18-automatizari-lista")
+        tap("HermesAutomationsNew"); shot("18-automatizari-new")
+        tap("HermesAutomationsNewShow"); shot("18-teach-browser")
+        tap("HermesTeachRecord")
+        fun web(v: android.view.View): android.webkit.WebView? = v as? android.webkit.WebView
+            ?: (v as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { web(group.getChildAt(it)) } }
+        (org.robolectric.Shadows.shadowOf(web(view.rootView)!!).getJavascriptInterface("HermesTeach") as com.mobilefork.hermesagent.ui.teach.TeachBridge)
+            .event("""{"type":"click","selector":"#export","text":"Export"}""")
+        settle(); tap("HermesTeachFinish"); shot("18-teach-when")
+        tap("HermesTeachOnSchedule"); shot("18-teach-routine")
     }
 
     @Test fun c1Settings() {

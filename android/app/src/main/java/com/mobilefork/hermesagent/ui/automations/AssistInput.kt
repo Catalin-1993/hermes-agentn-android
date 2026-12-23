@@ -1,54 +1,58 @@
 package com.mobilefork.hermesagent.ui.automations
 
-import androidx.compose.foundation.background
+import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.automations.AutomationAssist
 import com.mobilefork.hermesagent.automations.Automations
 import com.mobilefork.hermesagent.automations.FlowDoc
 import com.mobilefork.hermesagent.automations.Routine
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettingsStore
-import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_HEIGHT
+import com.mobilefork.hermesagent.ui.chat.ChatAttachment
+import com.mobilefork.hermesagent.ui.chat.ChatComposer
+import com.mobilefork.hermesagent.ui.chat.ChatOptions
+import com.mobilefork.hermesagent.ui.chat.ChatQuickMenu
+import com.mobilefork.hermesagent.ui.chat.ContextPage
+import com.mobilefork.hermesagent.ui.chat.VoiceNotice
+import com.mobilefork.hermesagent.ui.chat.attachmentDataUrl
+import com.mobilefork.hermesagent.ui.chat.chatDirectives
+import com.mobilefork.hermesagent.ui.chat.inlineTextAttachments
+import com.mobilefork.hermesagent.ui.chat.optionBadges
+import com.mobilefork.hermesagent.ui.chat.pickedFile
+import com.mobilefork.hermesagent.ui.chat.pickedImage
+import com.mobilefork.hermesagent.ui.chat.rememberAttachmentPickers
+import com.mobilefork.hermesagent.ui.chat.rememberChatDictation
+import com.mobilefork.hermesagent.ui.chat.withPicked
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
+import com.mobilefork.hermesagent.ui.settings.SettingsPage
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.hermesGlass
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,47 +91,74 @@ internal fun AssistReply(memory: AssistMemory) {
     }
 }
 
+/** What only pictures or files say, when they were sent without a word. */
+private const val FROM_ATTACHMENTS = "Make the automation from what is attached."
+
+private val AttachmentsSaver = listSaver<List<ChatAttachment>, Any>(
+    save = { list -> list.flatMap { listOf(it.uri, it.displayName, it.mimeType, it.sizeBytes) } },
+    restore = { flat -> flat.chunked(4) { ChatAttachment(it[0] as String, it[1] as String, it[2] as String, it[3] as Long) } },
+)
+
+/** The chat's own message box, with its plus menu and microphone; what is sent becomes an automation, or changes the open one. */
 @Composable
 internal fun AssistInput(
     memory: AssistMemory,
     current: FlowDoc?,
     routine: Routine?,
+    host: AssistHost,
     onOpen: (String) -> Unit,
     onUpdatedWorkflow: (FlowDoc) -> Unit,
     onUpdatedRoutine: (Routine) -> Unit,
 ) {
     val words = LocalAutomationWords.current
+    val chatWords = LocalChatStrings.current
     val context = LocalContext.current
-    val glass = LocalHermesGlassTokens.current
-    val fill = MaterialTheme.colorScheme.surface.compositeOver(glass.canvasDeep)
+    val app = context.applicationContext as Application
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
+    var attachments by rememberSaveable(stateSaver = AttachmentsSaver) { mutableStateOf(emptyList<ChatAttachment>()) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var sheetPage by rememberSaveable { mutableStateOf<ContextPage?>(null) }
     fun send() {
         val text = draft.trim()
-        if (text.isEmpty() || memory.busy) return
+        val attached = attachments
+        if ((text.isEmpty() && attached.isEmpty()) || memory.busy) return
         keyboard?.hide()
         draft = ""
+        attachments = emptyList()
         memory.busy = true
         memory.reply = null
-        scope.launch {
+        memory.work = scope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
+                    val (message, pictures) = inlineTextAttachments(app, text.ifEmpty { FROM_ATTACHMENTS }, attached)
                     val agents = AgentStore(context).list()
                     val request = AutomationAssist.Request(
-                        message = text, current = current, routine = routine,
+                        message = message, current = current, routine = routine,
                         agents = agents.filterNot { it.isMain }.map { it.name },
                         history = memory.turns.toList(),
                         language = AppSettingsStore(context).load().languageTag,
+                        research = memory.options.research,
+                        untilDone = memory.options.workUntilDone,
                     )
-                    val worker = Automations.workerFor(context.applicationContext) { words }
-                    val answer = worker.complete(AutomationAssist.instructions(request), AutomationAssist.input(request), "")
+                    val thinking = chatDirectives(ChatOptions(thinkingLevel = memory.options.thinkingLevel))
+                    val answer = Automations.workerFor(app) { words }.complete(
+                        system = listOf(AutomationAssist.instructions(request), thinking).filter { it.isNotBlank() }.joinToString("\n\n"),
+                        prompt = AutomationAssist.input(request),
+                        model = "",
+                        images = pictures.map { attachmentDataUrl(app, it) },
+                    )
                     AutomationAssist.outcome(answer, request, agents.associate { it.name.lowercase() to it.id })
                 }
             }
             memory.busy = false
-            memory.turns += AutomationAssist.Turn(owner = true, text)
-            result.onFailure { memory.reply = (it.message?.takeIf(String::isNotBlank) ?: words.assistFailed) to true }
+            result.onFailure {
+                // Nothing came of it: what was written is back in the box, to be sent again or changed.
+                if (draft.isBlank()) draft = text
+                if (attachments.isEmpty()) attachments = attached
+                if (it !is CancellationException) memory.reply = (it.message?.takeIf(String::isNotBlank) ?: words.assistFailed) to true
+            }
             result.onSuccess { made ->
                 val said = when {
                     made.routine != null && made.action == "update" -> made.reply.ifBlank { words.assistUpdated(made.routine.name) }
@@ -136,6 +167,7 @@ internal fun AssistInput(
                     made.workflow != null -> made.reply.ifBlank { words.assistCreated(made.workflow.name) }
                     else -> made.reply.ifBlank { words.assistNoAnswer }
                 }
+                memory.turns += AutomationAssist.Turn(owner = true, listOf(text, attached.joinToString(", ") { "[${it.displayName}]" }).filter(String::isNotBlank).joinToString(" "))
                 memory.turns += AutomationAssist.Turn(owner = false, said)
                 memory.reply = said to false
                 made.routine?.let { if (made.action == "update") onUpdatedRoutine(it) else onOpen(AutomationTarget.routine(Automations.saveRoutine(context, it).id)) }
@@ -143,43 +175,69 @@ internal fun AssistInput(
             }
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = CHAT_COMPOSER_HEIGHT)
-            // Solid, as the chat's box is: what passes behind it must not show through the words.
-            .hermesGlass(RoundedCornerShape(CHAT_COMPOSER_HEIGHT / 2), fill, fill, glass.glassRimTop, glass.glassRimBottom, glass.softShadow, 20.dp)
-            .padding(start = 18.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        BasicTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            modifier = Modifier.weight(1f).testTag("HermesAutomationsAssist"),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            maxLines = 5,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(vertical = 6.dp)) {
-                    if (draft.isEmpty()) Text(words.assistPlaceholder, style = MaterialTheme.typography.bodyLarge, color = glass.mutedText, maxLines = 1)
-                    inner()
-                }
+    val dictation = rememberChatDictation(
+        onOpenVoiceModels = { host.onOpenSettingsPage(SettingsPage.Models) },
+        shown = draft,
+        text = { draft },
+        onText = { draft = it },
+        onSend = ::send,
+    )
+    fun attach(uri: String) {
+        val picked = pickedFile(app, uri, chatWords)
+        attachments = attachments.withPicked(picked.attachments)
+        if (picked.problem.isNotBlank()) dictation.notice = VoiceNotice(picked.problem)
+    }
+    val pickers = rememberAttachmentPickers(
+        onImage = { attachments = attachments.withPicked(listOf(pickedImage(app, it))) },
+        onFile = ::attach,
+        onProblem = { dictation.notice = VoiceNotice(it) },
+    )
+    Box(Modifier.testTag("HermesAutomationsAssist")) {
+        ChatComposer(
+            input = draft,
+            hint = if (current == null && routine == null) words.assistPlaceholder else words.assistChangePlaceholder,
+            attachments = attachments,
+            notice = dictation.notice,
+            onNoticeDone = { dictation.notice = null },
+            isSending = memory.busy,
+            isListening = dictation.bar != null,
+            optionBadges = optionBadges(memory.options, chatWords),
+            onInputChange = dictation::type,
+            contextOpen = menuOpen || sheetPage != null,
+            onOpenContext = { menuOpen = true },
+            contextMenu = {
+                ChatQuickMenu(
+                    expanded = menuOpen,
+                    isGroup = false,
+                    onDismiss = { menuOpen = false },
+                    onCamera = pickers.camera,
+                    onPhotos = pickers.photos,
+                    onFiles = pickers.files,
+                    onOpenSheet = { sheetPage = it },
+                )
             },
+            onRemoveAttachment = { uri -> attachments = attachments.filterNot { it.uri == uri } },
+            onMic = dictation::start,
+            voice = dictation.bar,
+            voiceLevel = { dictation.level },
+            onVoiceCancel = dictation::cancel,
+            onVoiceConfirm = { dictation.finish() },
+            onVoiceSend = { dictation.finish(send = true) },
+            onSend = ::send,
+            onStop = { memory.work?.cancel() },
         )
-        val ready = draft.isNotBlank() && !memory.busy
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                .clickable(enabled = ready) { send() }
-                .semantics { contentDescription = words.submit }
-                .testTag("HermesAutomationsAssistSend"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_ui_arrow_up), contentDescription = null, tint = if (ready) MaterialTheme.colorScheme.onPrimary else glass.mutedText, modifier = Modifier.size(19.dp))
-        }
+    }
+    sheetPage?.let { page ->
+        AssistAttachSheet(
+            page = page,
+            options = memory.options,
+            onOptions = { memory.options = it },
+            draftEmpty = draft.isBlank() && attachments.isEmpty() && !memory.busy,
+            pickers = pickers,
+            host = host,
+            onAttach = ::attach,
+            onWrite = { draft = listOf(draft.trim(), it).filter(String::isNotBlank).joinToString(" ") },
+            onDismiss = { sheetPage = null },
+        )
     }
 }

@@ -19,7 +19,7 @@ class AutomationEngineTest {
         val notes = mutableListOf<String>()
         var reply: (String) -> String = { "done: $it" }
         override suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String) = reply(task).also { asked += task }
-        override suspend fun complete(system: String, prompt: String, model: String) = reply(prompt).also { asked += "$system|$prompt" }
+        override suspend fun complete(system: String, prompt: String, model: String, images: List<String>) = reply(prompt).also { asked += "$system|$prompt" }
         override suspend fun media(kind: String, args: Map<String, Any?>) = "https://x/$kind.png"
         override fun notify(title: String, text: String, ownerId: String, routine: Boolean) { notes += "$title: $text" }
     }

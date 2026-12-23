@@ -50,6 +50,9 @@ data class Routine(
     }.toString()
 
     companion object {
+        /** The [template] of a routine made from what the person showed in the browser. */
+        const val TAUGHT = "taught"
+
         fun fromJson(text: String): Routine {
             val o = JSONObject(text)
             return Routine(

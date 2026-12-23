@@ -43,6 +43,15 @@ class TeachStepsTest {
     }
 
     @Test
+    fun aRecordingBecomesARoutineThatCarriesItsSteps() {
+        val routine = buildTaughtRoutine(listOf(TeachStep.Open("https://www.shop.test/orders"), TeachStep.Click("Export", "#export")))
+        assertEquals("shop.test", routine.name)
+        assertTrue(routine.task.contains("1. Open https://www.shop.test/orders"))
+        assertTrue(routine.task.contains("2. Click \"Export\" (selector: #export)"))
+        assertEquals("a time is proposed, so it can be saved as it is", "0 9 * * *", routine.schedule)
+    }
+
+    @Test
     fun thePromptListsTheStepsAndAsksForASkill() {
         val prompt = buildTeachPrompt(listOf(TeachStep.Open("https://a.test"), TeachStep.Click("Search", "#go")))
         assertTrue(prompt.contains("1. Open https://a.test"))

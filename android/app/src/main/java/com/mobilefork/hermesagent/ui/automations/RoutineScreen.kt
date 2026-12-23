@@ -80,7 +80,9 @@ private val RoutineSaver = androidx.compose.runtime.saveable.Saver<Routine, Stri
 internal fun RoutineScreen(
     routineId: String?,
     newAgentId: String,
+    taught: Routine?,
     memory: AssistMemory,
+    host: AssistHost,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
     onOpenConversation: (String) -> Unit,
@@ -97,7 +99,7 @@ internal fun RoutineScreen(
     }
     val agents = remember { AgentStore(context).list() }
     var draft by rememberSaveable(routineId, stateSaver = RoutineSaver) {
-        mutableStateOf(stored ?: Routine(id = "", agentId = newAgentId, schedule = RoutineTime().schedule()))
+        mutableStateOf(stored ?: taught ?: Routine(id = "", agentId = newAgentId, schedule = RoutineTime().schedule()))
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
@@ -167,7 +169,7 @@ internal fun RoutineScreen(
             }
         }
         AssistBar(
-            memory = memory, current = null, routine = draft.takeIf { !creating || it.task.isNotBlank() }, onOpen = onOpen,
+            memory = memory, host = host, current = null, routine = draft.takeIf { !creating || it.task.isNotBlank() }, onOpen = onOpen,
             modifier = Modifier.fillMaxSize(),
             onUpdatedRoutine = { updated -> draft = draft.copy(name = updated.name, task = updated.task, schedule = updated.schedule, agentId = updated.agentId, notify = updated.notify, conversation = updated.conversation) },
         )
@@ -269,7 +271,8 @@ private fun RoutineForm(
     val language = remember { AppSettingsStore(context).load().languageTag }
     var templates by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
-    if (creating) {
+    // What was shown in the browser is where it starts from.
+    if (creating && draft.template != Routine.TAUGHT) {
         FormSection(words.startFrom) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton(words.blank, { templates = false; onChange(Routine(id = "", agentId = draft.agentId, schedule = RoutineTime().schedule())) }, "HermesRoutineBlank", filled = !templates && draft.template.isBlank())

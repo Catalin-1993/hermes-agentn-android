@@ -1,9 +1,9 @@
 package com.mobilefork.hermesagent.automations
 
-import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.json.JSONObject
 
 /**
  * The Automations chat bar: what the person asks for in words, made into a routine or a workflow by the active
@@ -20,6 +20,9 @@ object AutomationAssist {
         val agents: List<String> = emptyList(),
         val history: List<Turn> = emptyList(),
         val language: String = "en",
+        /** Switched on beside the message: what the automation does researches, or goes on until it is finished. */
+        val research: Boolean = false,
+        val untilDone: Boolean = false,
     )
 
     data class Result(val action: String, val reply: String, val workflow: FlowDoc? = null, val routine: Routine? = null)
@@ -85,7 +88,12 @@ Answer with ONE JSON object and nothing else:
   it runs, or your question. Plain text, no markdown, and never the names of JSON fields: speak as to a person.
 - Write names, titles, tasks and messages in the owner's language. Give it a short, specific name.
 - An agent's task is a complete instruction an agent can follow alone: what to look at, what to produce.
-- A routine needs a time: when the owner gave none and none follows from their words, ask for it."""
+- A routine needs a time: when the owner gave none and none follows from their words, ask for it.${request.wishes()}"""
+    }
+
+    private fun Request.wishes() = buildString {
+        if (research) append("\n- The owner wants research: have its tasks search several independent sources, compare them and give the links.")
+        if (untilDone) append("\n- The owner wants it carried through: have its tasks go on until everything is finished.")
     }
 
     private fun Request.agentName(id: String) = if (id.isBlank()) "" else agents.firstOrNull { it == id } ?: id

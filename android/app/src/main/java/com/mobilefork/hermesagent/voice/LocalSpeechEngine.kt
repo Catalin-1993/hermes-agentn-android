@@ -108,6 +108,12 @@ interface LocalVoiceListener {
     /** What has been said so far, refreshed while the person is still speaking. */
     fun onPartial(text: String) = Unit
 
+    /**
+     * The words of one stretch of speech (what is said between two pauses), numbered from 0. It is read
+     * again as it goes on; the [final] reading is the last one, and is blank when there was nothing in it.
+     */
+    fun onStretch(index: Int, text: String, final: Boolean) = Unit
+
     fun onListening()
     fun onTranscribing()
     fun onResult(text: String)
@@ -155,6 +161,8 @@ class LocalVoiceSession(
     private val segments = mutableListOf<java.util.concurrent.Future<String>>()
     /** The words of every finished stretch so far, shown in front of the live reading. */
     @Volatile private var committedText = ""
+    /** The stretch being spoken now. Only the listening loop changes it. */
+    private var stretch = 0
 
     val isRunning: Boolean get() = thread?.isAlive == true
 
@@ -191,6 +199,7 @@ class LocalVoiceSession(
         // Only the last 30 s are re-read each time, so a long message does not slow the live text down.
         val window = heard.tail(PARTIAL_WINDOW_SECONDS * SPEECH_SAMPLE_RATE)
         val clipped = heard.size > window.size
+        val index = stretch
         runCatching {
             partialWorker.execute {
                 try {
@@ -198,7 +207,12 @@ class LocalVoiceSession(
                     if (text.isNotBlank() && !closed) {
                         val live = if (clipped) "… $text" else text
                         val shown = joinWords(committedText, live)
-                        post { if (!closed) listener.onPartial(shown) }
+                        post {
+                            if (!closed) {
+                                listener.onPartial(shown)
+                                listener.onStretch(index, live, false)
+                            }
+                        }
                     }
                 } finally {
                     partialBusy.set(false)
@@ -223,6 +237,7 @@ class LocalVoiceSession(
         }
         val samples = heard.toArray()
         heard.clear()
+        val index = stretch++
         val future = segmentWorker.submit<String> {
             val text = runCatching { LocalSpeechEngine.transcribe(context, samples) }.getOrDefault("").trim()
             if (text.isNotBlank()) {
@@ -230,6 +245,8 @@ class LocalVoiceSession(
                 val shown = committedText
                 if (!closed) post { if (!closed) listener.onPartial(shown) }
             }
+            // Also after the person has stopped: the stretches still being read belong to the message.
+            post { if (!cancelled) listener.onStretch(index, text, true) }
             text
         }
         synchronized(segments) { segments += future }
@@ -318,8 +335,9 @@ class LocalVoiceSession(
                 }
                 if (continuous) {
                     // A pause closes the stretch, not the dictation: it is recognized while listening goes on.
-                    val pauseEnded = spoke && quietAfterSpeech >= PAUSE_FRAMES
-                    val stretchFull = heard.size >= MAX_SECONDS * SPEECH_SAMPLE_RATE
+                    val pauseEnded = spoke && quietAfterSpeech >= if (heard.size >= LONG_STRETCH_SAMPLES) SHORT_PAUSE_FRAMES else PAUSE_FRAMES
+                    // Never longer than what a live reading covers, so the first words stay in it.
+                    val stretchFull = heard.size >= PARTIAL_WINDOW_SECONDS * SPEECH_SAMPLE_RATE
                     if (pauseEnded || stretchFull) {
                         commitSegment(heard)
                         spoke = false
@@ -358,7 +376,10 @@ class LocalVoiceSession(
                 ""
             }
             val text = joinWords(earlier, last)
-            if (!cancelled) post { listener.onResult(text) }
+            if (!cancelled) post {
+                listener.onStretch(stretch, last, true)
+                listener.onResult(text)
+            }
             return
         }
         if (heard.size < MIN_SPEECH_SAMPLES) {
@@ -428,6 +449,9 @@ class LocalVoiceSession(
         /** A new live reading of the speech about every 0.7 s. */
         const val PARTIAL_EVERY_FRAMES = 7
         const val PARTIAL_WINDOW_SECONDS = 30
+        /** Someone who speaks for 20 s without a pause is cut at the next short one (0.4 s), not inside a word. */
+        const val LONG_STRETCH_SAMPLES = 20 * SPEECH_SAMPLE_RATE
+        const val SHORT_PAUSE_FRAMES = 4
         /** Less than a third of a second of sound is not speech. */
         const val MIN_SPEECH_SAMPLES = SPEECH_SAMPLE_RATE / 3
         /** A continuous dictation ends by itself after one minute in which nothing is said. */

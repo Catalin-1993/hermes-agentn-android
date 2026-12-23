@@ -91,6 +91,7 @@ import com.mobilefork.hermesagent.ui.agents.AgentsViewModel
 import com.mobilefork.hermesagent.ui.agents.GroupEditorSheet
 import com.mobilefork.hermesagent.ui.auth.AuthScreen
 import com.mobilefork.hermesagent.ui.auth.AuthViewModel
+import com.mobilefork.hermesagent.ui.automations.AssistHost
 import com.mobilefork.hermesagent.ui.automations.AutomationTarget
 import com.mobilefork.hermesagent.ui.automations.AutomationsPage
 import com.mobilefork.hermesagent.ui.boot.BootUiState
@@ -248,6 +249,7 @@ fun AppShellScreen(
     var callingAgentId by remember { mutableStateOf<String?>(null) }
     // "Teach me" > show me in the browser: a browser that records a task for the agent to learn.
     var teachBrowserOpen by rememberSaveable { mutableStateOf(false) }
+    var taughtRoutine by remember { mutableStateOf<com.mobilefork.hermesagent.automations.Routine?>(null) }
     // The Automations page over the app: its list, one routine or one workflow; null while it is closed.
     var automationTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var callsRevision by remember { mutableIntStateOf(0) }
@@ -662,7 +664,6 @@ fun AppShellScreen(
                                         agentPageTab = AgentPageTab.Approvals
                                         agentPageId = agent.id
                                     },
-                                    onOpenTeachBrowser = { teachBrowserOpen = true },
                                     onOpenGroupDetails = { id -> groupEditorId = id },
                                     onApplyProvider = ::applyProvider,
                                     onApplyModel = ::applyModel,
@@ -871,6 +872,13 @@ fun AppShellScreen(
                                 brainChat.openConversation(id)
                                 navigateToSection(AppSection.Hermes)
                             },
+                            onTeachInBrowser = { teachBrowserOpen = true },
+                            taught = taughtRoutine,
+                            host = AssistHost(
+                                onPickModel = { provider, model -> if (applyProvider(provider)) applyModel(model) },
+                                onOpenSettingsPage = { page -> automationTarget = null; openSettingsPage(page) },
+                                onOpenAccounts = { automationTarget = null; navigateToSection(AppSection.Accounts) },
+                            ),
                         )
                     }
                 }
@@ -929,7 +937,13 @@ fun AppShellScreen(
                         onClose = { teachBrowserOpen = false },
                         onTeach = { prompt ->
                             teachBrowserOpen = false
+                            automationTarget = null
                             askAgent(prompt)
+                        },
+                        onSchedule = { routine ->
+                            teachBrowserOpen = false
+                            taughtRoutine = routine
+                            automationTarget = AutomationTarget.TAUGHT
                         },
                     )
                 }
