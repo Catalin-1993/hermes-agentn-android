@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- The full app without the two system accesses that banking malware also asks for: seeing and touching
+         the screen, and reading other apps' notifications. Everything else is the same. -->
+    <application>
+        <activity android:name=".privacy.AccessibilityDisclosureActivity" tools:node="remove" />
+        <service android:name=".device.HermesAccessibilityService" tools:node="remove" />
+        <service android:name=".device.HermesNotificationListenerService" tools:node="remove" />
+    </application>
+</manifest>

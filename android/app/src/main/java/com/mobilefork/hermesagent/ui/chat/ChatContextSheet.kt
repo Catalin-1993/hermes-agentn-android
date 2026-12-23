@@ -35,8 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.BuildConfig
 import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.approval.ChangePermissions
-import com.mobilefork.hermesagent.approval.PermissionMode
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.ProviderPreset
 import com.mobilefork.hermesagent.data.ProviderPresets
@@ -130,7 +128,7 @@ internal data class ChatContextActions(
     val onDismiss: () -> Unit,
 )
 
-internal enum class ContextPage { Home, Model, Quick, Agents, Library, Permissions }
+internal enum class ContextPage { Home, Model, Quick, Agents, Library }
 
 /** The free models lead the list, under their name in the app's language. */
 internal fun List<com.mobilefork.hermesagent.data.ProviderPreset>.freeFirst(languageTag: String) =
@@ -170,7 +168,6 @@ internal fun ChatContextContent(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (open) {
                     ContextPage.Home -> ContextHome(state, actions, onOpen = { page = it })
-                    ContextPage.Permissions -> ContextPermissions(home)
                     ContextPage.Agents -> ContextAgents(state, actions, home)
                     ContextPage.Library -> ContextLibrary(state, actions, home)
                     ContextPage.Quick -> ContextQuickActions(state, actions, home)
@@ -207,7 +204,7 @@ internal fun ChatQuickMenu(
 }
 
 /**
- * The first page: what can be sent with the message, then how it is answered, then what the agent may and
+ * The first page: what can be sent with the message, then how it is answered, then what the agent
  * can do. The sheet is the only frame; space sets the three apart, and each notion keeps the icon of its own page.
  */
 @Composable
@@ -218,9 +215,6 @@ private fun ContextHome(
 ) {
     val shell = LocalShellStrings.current
     val words = LocalChatStrings.current
-    val permissionMode by ChangePermissions.mode.collectAsState()
-    val appContext = LocalContext.current
-    LaunchedEffect(Unit) { ChangePermissions.load(appContext) }
     fun leaving(act: () -> Unit): () -> Unit = { actions.onDismiss(); act() }
     Row(Modifier.bleed(ShellRowBleed).fillMaxWidth()) {
         ContextThing(R.drawable.ic_action_camera, shell.tileCamera, "HermesChatCameraButton", Modifier.weight(1f), leaving(actions.onCamera))
@@ -245,10 +239,6 @@ private fun ContextHome(
             if (!state.isGroup) DesktopModeRow(sessionId = state.conversationId)
         }
         ShellGroup {
-            ContextRow(
-                words.permissionsTitle, R.drawable.ic_set_shield, "HermesChatPermissionsRow",
-                value = permissionLabel(permissionMode, words), valueTag = "HermesChatPermissionsValue",
-            ) { onOpen(ContextPage.Permissions) }
             ContextRow(words.agentsTitle, R.drawable.ic_app_people, "HermesChatAgentsRow") { onOpen(ContextPage.Agents) }
             if (!state.isGroup && state.skillsActive != null) ContextRow(shell.extra.capTitle, R.drawable.ic_set_bolt, "HermesChatSkillsRow", onClick = leaving(actions.onOpenSkills))
             if (!BuildConfig.HERMES_PLAY_EDITION) ContextRow(shell.contextQuickActions, R.drawable.ic_set_sliders, "HermesChatQuickActionsRow") { onOpen(ContextPage.Quick) }
@@ -288,48 +278,6 @@ private fun modelInUse(state: ChatContextState): String {
     val provider = if (own) state.agent.provider else state.globalProvider
     if (provider == FreeModels.PROVIDER) return FreeWords(LocalShellStrings.current.extra.mkLanguage).title
     return (if (own) state.agent.model else state.globalModel).substringAfterLast('/').ifBlank { ProviderPresets.find(provider)?.label.orEmpty() }
-}
-
-/** The short name of a permission mode, as the row shows it. */
-internal fun permissionLabel(mode: PermissionMode, words: com.mobilefork.hermesagent.ui.i18n.ChatStrings): String = when (mode) {
-    PermissionMode.Full -> words.permissionFullTitle
-    PermissionMode.Auto -> words.permissionAutoTitle
-    PermissionMode.Ask -> words.permissionAskTitle
-}
-
-/** Picks how much the agent may change without asking; the choice applies to its very next change. */
-@Composable
-private fun ContextPermissions(onBack: () -> Unit) {
-    val words = LocalChatStrings.current
-    val context = LocalContext.current
-    val mode by ChangePermissions.mode.collectAsState()
-    LaunchedEffect(Unit) { ChangePermissions.load(context) }
-    ShellSheetHeader(words.permissionsTitle, note = words.permissionsNote, onBack = onBack, backTag = CONTEXT_BACK)
-    ShellGroup(modifier = Modifier.testTag("HermesChatPermissionList")) {
-        listOf(PermissionMode.Ask, PermissionMode.Auto, PermissionMode.Full).forEach { option ->
-            ShellChoiceRow(
-                title = permissionLabel(option, words),
-                subtitle = when (option) {
-                    PermissionMode.Full -> words.permissionFullBody
-                    PermissionMode.Auto -> words.permissionAutoBody
-                    PermissionMode.Ask -> words.permissionAskBody
-                },
-                selected = option == mode,
-                onSelect = { ChangePermissions.set(context, option) },
-                modifier = Modifier.testTag("HermesChatPermission-${option.key}"),
-                selectedTag = "HermesChatPermissionSelected",
-                leading = {
-                    ShellRowIcon(
-                        when (option) {
-                            PermissionMode.Full -> R.drawable.ic_set_bolt
-                            PermissionMode.Auto -> R.drawable.ic_agent_automation
-                            PermissionMode.Ask -> R.drawable.ic_set_shield
-                        },
-                    )
-                },
-            )
-        }
-    }
 }
 
 /** How hard the agent should think, from the provider's own default to the most. */

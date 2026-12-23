@@ -83,7 +83,6 @@ import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.island.IslandTarget
 import com.mobilefork.hermesagent.ui.agents.AgentBrowserControlPage
-import com.mobilefork.hermesagent.ui.agents.AgentBrowserRequestHost
 import com.mobilefork.hermesagent.ui.agents.AgentEditorSheet
 import com.mobilefork.hermesagent.ui.agents.AgentPage
 import com.mobilefork.hermesagent.ui.agents.AgentPageTab
@@ -481,7 +480,12 @@ fun AppShellScreen(
             }
             is IslandTarget.Automation -> automationTarget =
                 if (target.routine) AutomationTarget.routine(target.ownerId) else AutomationTarget.workflow(target.ownerId)
-            IslandTarget.Approval -> Unit
+            // It is asked in the conversation on screen, whichever that is.
+            IslandTarget.Approval -> {
+                automationTarget = null
+                agentPageId = null
+                navigateToSection(AppSection.Hermes)
+            }
         }
     }
     LaunchedEffect(Unit) { com.mobilefork.hermesagent.island.IslandNotice.start(context) }
@@ -520,11 +524,10 @@ fun AppShellScreen(
         ),
     ) {
         CompositionLocalProvider(LocalHermesStrings provides strings, LocalShellStrings provides shell, LocalCallStrings provides callWords, LocalHubStrings provides hubWords, LocalChatStrings provides chatWords, com.mobilefork.hermesagent.ui.i18n.LocalWorkStageStrings provides workStageWords, LocalAgentHubStrings provides agentHubWords, LocalConversationStrings provides conversationWords) {
-            val dock = remember { LiveDockState() }
+            val island = remember { TopIslandState() }
+            val liveStage = remember { com.mobilefork.hermesagent.ui.chat.LiveStageState() }
             // The pages opened over the app's own have their own floating boxes, so also their own edge.
             val overlayEdge = remember { ShellBottomEdge() }
-            CompositionLocalProvider(LocalLiveDock provides dock) {
-            Box(Modifier.fillMaxSize().foldsLiveDock(dock)) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // A swipe from left to right anywhere opens it, and swiping back closes it. Controls that
@@ -566,8 +569,12 @@ fun AppShellScreen(
                 },
             ) {
             HermesBackdrop(modifier = Modifier.fillMaxSize()) {
+                val overlayOpen = automationTarget != null || agentPageId != null
+                val browserControl by remember { AgentBrowser.state.map { it.control }.distinctUntilChanged() }
+                    .collectAsState(AgentBrowser.state.value.control)
+                CompositionLocalProvider(LocalTopIsland provides island, com.mobilefork.hermesagent.ui.chat.LocalLiveStage provides liveStage) {
+                Box(Modifier.fillMaxSize().underTopIsland(island)) {
                 val pageStates = rememberSaveableStateHolder()
-                val pageBottom = shellBottomClearance()
                 val barItems = remember(dockItems, templates) {
                     dockItems.filter { it.isAvailable(templates) }.ifEmpty { DockEntry.Default }
                 }
@@ -611,7 +618,7 @@ fun AppShellScreen(
                                     onOpenTemplate = ::openTemplate,
                                     onSetTemplateActive = { template, on -> setTemplate(template) { it.copy(active = on) } },
                                     onSetTemplateAdded = { template, added -> setTemplate(template) { it.copy(added = added, active = if (added) true else it.active) } },
-                                    bottomClearance = pageBottom,
+                                    bottomClearance = ShellBottomClearance,
                                 )
                             }
                             return@AnimatedContent
@@ -701,7 +708,7 @@ fun AppShellScreen(
                                     onNewGroup = { groupEditorId = "" },
                                     onEditGroup = { group -> groupEditorId = group.id },
                                     actions = conversationActions,
-                                    bottomClearance = pageBottom,
+                                    bottomClearance = ShellBottomClearance,
                                     modifier = Modifier.fillMaxSize(),
                                     calls = CallsUi(
                                         records = remember(callsRevision) { CallLogStore(context).list() },
@@ -726,7 +733,7 @@ fun AppShellScreen(
                                 val chatViewModel: ChatViewModel = viewModel()
                                 IdeasScreen(
                                     modifier = Modifier.fillMaxSize(),
-                                    bottomClearance = pageBottom,
+                                    bottomClearance = ShellBottomClearance,
                                     onSendPrompt = { prompt ->
                                         // An idea is a request to one agent, not to a whole group.
                                         if (chatViewModel.participantsFor(chatViewModel.uiState.value.activeConversationId).isGroup &&
@@ -756,7 +763,7 @@ fun AppShellScreen(
                                     agents = agents,
                                     conversations = chatState.conversationSummaries,
                                     events = events,
-                                    bottomClearance = pageBottom,
+                                    bottomClearance = ShellBottomClearance,
                                     onOpen = ::openShortcut,
                                     onChange = { updated ->
                                         shortcuts = updated
@@ -772,7 +779,7 @@ fun AppShellScreen(
                                 AuthScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = authViewModel,
-                                    extraBottomSpacing = pageBottom,
+                                    extraBottomSpacing = ShellBottomClearance,
                                     onOpenSettings = { navigateToSection(AppSection.Settings) },
                                     onContextActionsChanged = setPageActions,
                                 )
@@ -783,7 +790,7 @@ fun AppShellScreen(
                                 NousPortalScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = portalViewModel,
-                                    extraBottomSpacing = pageBottom,
+                                    extraBottomSpacing = ShellBottomClearance,
                                     onContextActionsChanged = setPageActions,
                                 )
                             }
@@ -791,7 +798,7 @@ fun AppShellScreen(
                             AppSection.Device, AppSection.Terminal -> {
                                 com.mobilefork.hermesagent.ui.device.PhoneTerminalScreen(
                                     startOnTerminal = section == AppSection.Terminal,
-                                    extraBottomSpacing = pageBottom,
+                                    extraBottomSpacing = ShellBottomClearance,
                                     onContextActionsChanged = setPageActions,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -805,7 +812,7 @@ fun AppShellScreen(
                                     },
                                     onAskAgent = ::askAgent,
                                     modifier = Modifier.fillMaxSize(),
-                                    extraBottomSpacing = pageBottom,
+                                    extraBottomSpacing = ShellBottomClearance,
                                     showTitle = !shown.libraryChild,
                                 )
                             }
@@ -818,7 +825,7 @@ fun AppShellScreen(
                                 SettingsScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     viewModel = settingsViewModel,
-                                    extraBottomSpacing = pageBottom,
+                                    extraBottomSpacing = ShellBottomClearance,
                                     onContextActionsChanged = setPageActions,
                                     onSettingsChanged = ::refreshShellSettings,
                                     onOpenOnboarding = { onboardingOpen = true },
@@ -882,7 +889,6 @@ fun AppShellScreen(
                         )
                     }
                 }
-                val overlayOpen = automationTarget != null || agentPageId != null
                 // A page dissolves just above the bar's buttons, so nothing shows between or under them.
                 ShellBarVeil(Modifier.align(Alignment.BottomCenter), edge = if (overlayOpen) overlayEdge else LocalShellBottomEdge.current)
                 val selectedDock = if (overlayOpen) null else destination.dockKey(barItems)?.let { DockEntry(it) }
@@ -901,6 +907,11 @@ fun AppShellScreen(
                         .padding(horizontal = ShellPageMargin)
                         .padding(bottom = ShellTabBarBottomGap),
                 )
+                // Over the chat and up to the window's edge, but never over the message box or the bar.
+                com.mobilefork.hermesagent.ui.chat.LiveStage(
+                    stage = liveStage,
+                    visible = currentSection == AppSection.Hermes && brainPageName == null && !overlayOpen,
+                )
                 ShellOverlay(callingAgentId) { id ->
                     val callee = remember(id) { AgentStore(context).list().firstOrNull { it.id == id } }
                     if (callee == null) {
@@ -915,8 +926,6 @@ fun AppShellScreen(
                         )
                     }
                 }
-                val browserControl by remember { AgentBrowser.state.map { it.control }.distinctUntilChanged() }
-                    .collectAsState(AgentBrowser.state.value.control)
                 val browserAgent = remember(agentPageId, browserControl) {
                     AgentStore(context).list().firstOrNull { it.id == agentPageId }
                         ?: brainChat.participantsFor(brainChat.uiState.value.activeConversationId).agent
@@ -931,7 +940,6 @@ fun AppShellScreen(
                         },
                     )
                 }
-                AgentBrowserRequestHost(agentName = browserAgent.name, onTakeControl = AgentBrowser::takeControl)
                 ShellOverlay(Unit.takeIf { teachBrowserOpen }) {
                     com.mobilefork.hermesagent.ui.teach.TeachBrowserHost(
                         onClose = { teachBrowserOpen = false },
@@ -947,10 +955,12 @@ fun AppShellScreen(
                         },
                     )
                 }
-                // Over every page, so that no question waits unseen; the side menu and the sheets still cover it.
+                }
+                }
+                // Over every page, under the phone's own line of signal and battery, and never on the first-run guide.
                 if (!onboardingOpen) {
-                    LiveDockHost(
-                        state = dock,
+                    TopIslandHost(
+                        state = island,
                         chat = brainChat,
                         languageTag = shellSettings.languageTag,
                         chatOnScreen = currentSection == AppSection.Hermes && brainPageName == null && !overlayOpen && !teachBrowserOpen,
@@ -971,8 +981,6 @@ fun AppShellScreen(
                         },
                     )
                 }
-            }
-            }
             }
             }
 

@@ -271,7 +271,6 @@ class DesignGalleryTest {
     @Test fun a3Plus() {
         open(); tap("HermesChatMoreInputActionsButton"); shot("05-plus-mic"); tap("HermesChatQuickMore"); shot("06-plus")
         scroll(500); shot("07-plus-jos")
-        if (tap("HermesChatPermissionsRow")) shot("08-plus-permisiuni")
         tap("HermesChatContextBack")
         if (tap("HermesChatModelRow")) shot("09-plus-model")
         tap("HermesChatContextBack")

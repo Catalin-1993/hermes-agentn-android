@@ -224,6 +224,9 @@ object HermesSystemControlBridge {
     ): HermesSystemActionResult {
         val appContext = context.applicationContext
         com.mobilefork.hermesagent.play.DistributionPolicy.requireFullEdition("Device-control actions")
+        if (com.mobilefork.hermesagent.play.PhoneAccess.missingFor(action)) {
+            return HermesSystemActionResult(success = false, action = action, message = com.mobilefork.hermesagent.play.PhoneAccess.MISSING)
+        }
         if (publicationGate != null && isUncancellablePrivilegedAction(action)) {
             return HermesSystemActionResult(
                 success = false,

@@ -235,7 +235,7 @@ fun DeviceScreen(
                     uiState = uiState,
                     onClearLastCrash = viewModel::clearLastCrashDiagnostics,
                 )
-                    AccessibilityCard(
+                    if (com.mobilefork.hermesagent.play.PhoneAccess.available) AccessibilityCard(
                         uiState = uiState,
                         onOpenSettings = { viewModel.performSystemAction("open_accessibility_settings") },
                         onAction = viewModel::performGlobalAction,

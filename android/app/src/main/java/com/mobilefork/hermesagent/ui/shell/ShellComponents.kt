@@ -595,28 +595,15 @@ internal fun ShellAgentAvatar(
 /** The bottom space a page leaves for the floating tab bar. */
 internal val ShellBottomClearance = ShellTabBarClearance + 4.dp
 
-/** [ShellBottomClearance], and the live bar's place too while that stands above the tab bar. */
-@Composable
-internal fun shellBottomClearance(): Dp = ShellBottomClearance + if (LocalLiveDock.current.standing) LiveDockRoom else 0.dp
-
-/** The tab bar as an inset: it rises with the live bar, followed while laying out, without recomposing the page. */
-private class BarInsets(private val dock: LiveDockState, private val lowerBy: Dp) : WindowInsets {
-    override fun getBottom(density: Density): Int = with(density) { (ShellBottomClearance - lowerBy + dock.room).roundToPx() }
-    override fun getTop(density: Density) = 0
-    override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
-    override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
-}
-
 /**
  * Bottom padding for content that must stay above the tab bar and, while typing, above the
  * keyboard: the larger of the two, followed frame by frame in layout with no recomposition.
  */
 @Composable
-internal fun Modifier.shellAboveBarAndKeyboard(lowerBy: Dp = 0.dp): Modifier {
-    val dock = LocalLiveDock.current
-    val bar = remember(dock, lowerBy) { BarInsets(dock, lowerBy) }
-    return windowInsetsPadding(bar.union(WindowInsets.ime.exclude(WindowInsets.navigationBars)))
-}
+internal fun Modifier.shellAboveBarAndKeyboard(lowerBy: Dp = 0.dp): Modifier = windowInsetsPadding(
+    WindowInsets(bottom = ShellBottomClearance - lowerBy)
+        .union(WindowInsets.ime.exclude(WindowInsets.navigationBars)),
+)
 
 /**
  * [shellAboveBarAndKeyboard] for a page whose parent already padded (and so consumed) the system
@@ -625,11 +612,11 @@ internal fun Modifier.shellAboveBarAndKeyboard(lowerBy: Dp = 0.dp): Modifier {
  * the same place on screen as on the chat page, above the tab bar and above the keyboard.
  */
 @Composable
-internal fun Modifier.shellAboveBarAndKeyboardInsideSystemBars(lowerBy: Dp = 0.dp): Modifier {
-    val dock = LocalLiveDock.current
-    val bar = remember(dock, lowerBy) { BarInsets(dock, lowerBy) }
-    return windowInsetsPadding(bar.add(WindowInsets.navigationBars).union(WindowInsets.ime))
-}
+internal fun Modifier.shellAboveBarAndKeyboardInsideSystemBars(lowerBy: Dp = 0.dp): Modifier = windowInsetsPadding(
+    WindowInsets(bottom = ShellBottomClearance - lowerBy)
+        .add(WindowInsets.navigationBars)
+        .union(WindowInsets.ime),
+)
 
 /**
  * A few choices as words in one row, in line with the text around them: the chosen one in full colour with a

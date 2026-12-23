@@ -69,7 +69,7 @@ import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.shell.shellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
@@ -92,7 +92,7 @@ internal fun AgentBrowserTab(agent: AgentProfile, onTakeControl: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = ShellPageMargin)
-            .padding(top = 2.dp, bottom = shellBottomClearance() + 4.dp)
+            .padding(top = 2.dp, bottom = ShellBottomClearance + 4.dp)
             .testTag("HermesAgentBrowserTab"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -248,33 +248,6 @@ internal fun AgentBrowserControlPage(agent: AgentProfile, onHandBack: () -> Unit
             }
         }
     }
-}
-
-/** Asks the person to take over when the agent came to a step only they can do. */
-@Composable
-internal fun AgentBrowserRequestHost(agentName: String, onTakeControl: () -> Unit) {
-    val words = LocalAgentHubStrings.current
-    val browser by AgentBrowser.state.collectAsState()
-    val reason = browser.request ?: return
-    AlertDialog(
-        // Only an answer closes it: the agent is waiting for one.
-        onDismissRequest = {},
-        icon = { Icon(painterResource(R.drawable.ic_agent_monitor), contentDescription = null) },
-        title = { Text(words.browserNeedsTitle(agentName), textAlign = TextAlign.Center) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(reason, color = MaterialTheme.colorScheme.onSurface)
-                Text(words.browserNeedsBody)
-            }
-        },
-        confirmButton = {
-            Button(onClick = onTakeControl, modifier = Modifier.testTag("HermesBrowserRequestTake")) { Text(words.browserTakeControl) }
-        },
-        dismissButton = {
-            TextButton(onClick = AgentBrowser::declineRequest, modifier = Modifier.testTag("HermesBrowserRequestDecline")) { Text(words.browserDecline) }
-        },
-        modifier = Modifier.testTag("HermesBrowserRequest"),
-    )
 }
 
 /** The agent's page itself, moved into this frame for as long as it is on screen. */

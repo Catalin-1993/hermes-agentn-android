@@ -1,6 +1,7 @@
-# Renders the plush characters: body (with a smooth face) and one arm, each on a transparent ground.
-# blender --background --factory-startup --python render.py -- nox|puf body|arm out.webp size samples hairs
-# The app uses: body 768 160 1000000, arm 384 160 900000 (drawable-nodpi/plush_*.webp).
+# Renders the plush characters: body (with a smooth face), one arm with its hand, and one leg, each on a transparent ground.
+# blender --background --factory-startup --python render.py -- nox|puf body|arm|leg out.webp size samples hairs
+# Or with the bpy package from PyPI: python render.py -- ... (it renders on the processor where there is no Metal).
+# The app uses, from the same model: body 1280, arm 768, leg 560 (drawable-nodpi/plush_*.webp) at 40 samples.
 import bpy, sys, math, random
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -153,15 +154,42 @@ if part == 'body':
             bpy.context.view_layer.update()
             furry(ear, lambda p: 0 if p.y < 0 and inner(p) < 0.92 else 1, DENS // 9)
 else:
-    # One arm, hanging from its shoulder at the origin.
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=48, radius=1)
-    ob = bpy.context.object; ob.scale = (0.205, 0.19, 0.42); ob.location = (0, 0, 0)
-    bpy.ops.object.transform_apply(scale=True)
-    for vv in ob.data.vertices:
-        vv.co.z -= 0.34; vv.co.x *= 1 + 0.18 * max(0, -(vv.co.z + 0.34)) / 0.42
-    bpy.ops.object.shade_smooth(); ob.data.materials.append(skin)
-    ob.data.update()
-    furry(ob, lambda p: 0 if p.y > 0.1 else 1, DENS // 4)
+    def tube(profile, n=72, m=90):
+        # A soft shape around the z axis: profile(t) gives its half width and depth from the top (0) to the bottom (1).
+        verts, faces = [], []
+        for j in range(m + 1):
+            t = 0.5 - 0.5 * math.cos(math.pi * j / m); x0, z, rx, ry = profile(t)
+            for i in range(n):
+                q = 2 * math.pi * i / n; verts.append((x0 + rx * math.sin(q), -ry * math.cos(q), z))
+        for j in range(m):
+            for i in range(n): faces.append((j*n+i, (j+1)*n+i, (j+1)*n+(i+1)%n, j*n+(i+1)%n))
+        return verts, faces
+    def smooth(t): t = min(1, max(0, t)); return t * t * (3 - 2 * t)
+    def ends(t, top, low):
+        k = 1.0
+        if t < top: k *= math.sqrt(max(0, 1 - ((top - t) / top) ** 2))
+        if t > 1 - low: k *= math.sqrt(max(0, 1 - ((t - (1 - low)) / low) ** 2))
+        return max(k, 0.002)
+    if part == 'arm':
+        # One arm, hanging from its shoulder at the origin: fuller towards the wrist, then a mitten and its thumb.
+        def arm(t):
+            r = 0.165 + 0.045 * smooth(t / 0.55) - 0.028 * math.exp(-((t - 0.70) / 0.07) ** 2) + 0.012 * smooth((t - 0.74) / 0.1)
+            r *= ends(t, 0.17, 0.19); return (0.0, 0.14 - 1.13 * t, r, r * 0.92)
+        shapes = [arm]
+        def thumb(t):
+            r = 0.088 * ends(t, 0.35, 0.40); return (-0.13 - 0.17 * t, -0.58 - 0.22 * t, r, r)
+        shapes.append(thumb)
+    else:
+        # One leg under the body: a short, full stump on a flat foot that points a little forward.
+        def leg(t):
+            r = (0.255 + 0.03 * smooth((t - 0.45) / 0.4)) * ends(t, 0.25, 0.001)
+            low = 0.16
+            if t > 1 - low: r *= max(0.002, 1 - ((t - (1 - low)) / low) ** 2.8) ** (1 / 2.8)
+            return (0.0, 0.26 - 0.62 * t, r, r)
+        shapes = [leg]
+    for shape in shapes:
+        v, f = tube(shape); ob = mesh_from(v, f, part); ob.data.materials.append(skin); ob.data.update()
+        furry(ob, lambda p: 0 if p.y > 0.1 else 1, int(DENS * (0.05 if shape is not shapes[0] else 0.26 if part == 'arm' else 0.16)))
 
 # A soft studio: a wide key above on the left, a cool fill, and a strong rim that draws the fur's edge.
 def area(loc, target, size, power, color=(1, 1, 1)):
@@ -171,7 +199,7 @@ def area(loc, target, size, power, color=(1, 1, 1)):
 g = 0.62 if who == 'nox' else 0.50
 area((-2.6, -4.0, 3.6), (0, 0, 0.1), 2.6, (330 if who == 'nox' else 400) * g, (1, 0.96, 0.90))
 area((3.4, -3.4, 1.0), (0, 0, 0), 3.0, 110 * g, (0.88, 0.93, 1))
-rim = (0.22 if part == 'arm' else 1.0) * (1.0 if who == 'nox' else 0.32)
+rim = (0.22 if part != 'body' else 1.0) * (1.0 if who == 'nox' else 0.32)
 area((1.8, 3.2, 3.0), (0, 0, 0.4), 1.6, 420 * g * rim, (1, 1, 1))
 area((-3.0, 2.4, 1.2), (0, 0, 0), 1.6, 260 * g * rim, (0.93, 0.96, 1))
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
@@ -179,14 +207,16 @@ bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[0].
 
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
 cam.type = 'PERSP'; cam.lens = 110; cam.sensor_width = 36
-# Body: 2.6 units across; arm: 1.3 units, its shoulder at a known place.
-span, centre = (2.6, -0.06) if part == 'body' else (1.3, -0.36)
+# Body: 2.6 units across; arm: 1.4 and leg: 0.95, with the shoulder and the hip at a known place.
+span, centre = {'body': (2.6, -0.06), 'arm': (1.4, -0.45), 'leg': (0.95, -0.06)}[part]
 dist = span * cam.lens / 36
 co.location = (0, -dist, centre); co.rotation_euler = (math.pi / 2, 0, 0)
 sc.render.engine = 'CYCLES'; sc.cycles.samples = samples; sc.cycles.use_denoising = True
-pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
-for d in pr.devices: d.use = d.type == 'METAL'
-sc.cycles.device = 'GPU'
+try:
+    pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
+    for d in pr.devices: d.use = d.type == 'METAL'
+    sc.cycles.device = 'GPU'
+except Exception: sc.cycles.device = 'CPU'
 sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = size
 sc.render.image_settings.file_format = 'WEBP' if out.endswith('webp') else 'PNG'; sc.render.image_settings.quality = 90; sc.render.image_settings.color_mode = 'RGBA'
 sc.view_settings.view_transform = 'Standard'

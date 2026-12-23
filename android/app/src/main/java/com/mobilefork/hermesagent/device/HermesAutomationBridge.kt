@@ -2101,6 +2101,9 @@ object HermesAutomationBridge {
         val triggerType = resolveTriggerType(arguments, intervalMinutes, triggerTime.minutes) ?: return errorJson(
             "Unsupported trigger. Use one of: ${AUTOMATION_TRIGGERS.joinToString()}",
         )
+        if (com.mobilefork.hermesagent.play.PhoneAccess.missingForTrigger(triggerType)) {
+            return errorJson(com.mobilefork.hermesagent.play.PhoneAccess.MISSING)
+        }
         if (triggerType == TRIGGER_INTERVAL && intervalMinutes == null) {
             return errorJson("interval trigger requires interval_minutes")
         }

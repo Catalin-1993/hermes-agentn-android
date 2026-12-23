@@ -31,6 +31,7 @@ import com.mobilefork.hermesagent.data.StoredConversationMessage
 import com.mobilefork.hermesagent.data.effectiveSettings
 import com.mobilefork.hermesagent.device.AutomationPublicationGate
 import com.mobilefork.hermesagent.island.ChatTurnNews
+import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
 import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
@@ -637,7 +638,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var endedOnPurpose = false
 
-    /** Tells the island around the camera what this chat is doing, and how each turn ends. */
+    /** Tells the island under the agent's picture what this chat is doing, and how each turn ends. */
     private fun followForIsland() {
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.Default) {
@@ -864,6 +865,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun stopActiveSend(status: String): Boolean {
         goalStopped = true
         endedOnPurpose = true
+        ChangeApprovalCenter.rejectAll(_uiState.value.activeConversationId)
         clearGoalQuietly()
         val terminalMessage = currentStrings().stoppedReplyMessage()
         // A group between two turns has no active request, yet it must still end here.
@@ -1239,6 +1241,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         initializationGuard.invalidate()
         stopActiveSend(status = "Stopped by user")
         val currentConversation = conversationStore.currentConversation()
+        ChangeApprovalCenter.forget(currentConversation.sessionId)
         if (currentConversation.isGroup && !com.mobilefork.hermesagent.BuildConfig.HERMES_PLAY_EDITION) {
             conversationStore.clearGroupMessages(currentConversation.sessionId)
             _uiState.value = buildState(activeConversationId = currentConversation.sessionId, messages = emptyList())
@@ -1285,6 +1288,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             conversationStore.clearConversation(sessionId)
             refreshHistoryMetadata()
         }
+        ChangeApprovalCenter.rejectAll(sessionId)
+        ChangeApprovalCenter.forget(sessionId)
     }
 
     private fun refreshHistoryMetadata() {

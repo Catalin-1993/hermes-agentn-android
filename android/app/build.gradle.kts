@@ -394,6 +394,7 @@ android {
         )
         buildConfigField("boolean", "HERMES_CHAQUOPY_LAB", (hermesChaquopyLabRoot != null).toString())
         buildConfigField("boolean", "HERMES_PLAY_EDITION", "false")
+        buildConfigField("boolean", "HERMES_PHONE_ACCESS", "true")
         manifestPlaceholders["hermesDistribution"] = "full"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -453,6 +454,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // The full app without screen control and notification access, which Play Protect stops in an APK
+        // that did not come from a store. Same ID and key as release, so either installs over the other.
+        create("standard") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "HERMES_PHONE_ACCESS", "false")
         }
         create("benchmark") {
             initWith(getByName("release"))

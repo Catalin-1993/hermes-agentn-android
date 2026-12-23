@@ -135,6 +135,14 @@ _CHANGE_RULES: dict[str, Callable[[dict[str, Any]], dict[str, Any] | None]] = {
 
 _DESTRUCTIVE_WORDS = re.compile(r"delete|remove|archive|cancel|revoke|refund|purge|drop", re.IGNORECASE)
 
+_MONEY_WORDS = frozenset({
+    "pay", "payment", "payments", "payout", "payouts", "charge", "charges", "purchase", "buy", "checkout", "order", "orders",
+    "transfer", "transfers", "refund", "refunds", "donate", "subscribe", "subscription", "subscriptions",
+})
+_SEND_WORDS = frozenset({
+    "send", "reply", "forward", "post", "publish", "message", "messages", "email", "mail", "invite", "comment", "share",
+})
+
 
 def _connector(tool_name: str, args: dict[str, Any]) -> dict[str, Any] | None:
     """A connected service: anything but reading touches the person's real account."""
@@ -148,7 +156,14 @@ def _connector(tool_name: str, args: dict[str, Any]) -> dict[str, Any] | None:
     service = label_for(facts["server"])
     action = re.sub(r"[_\-.]+", " ", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", facts["tool"])).strip().lower()
     action = re.sub(rf"^{re.escape(facts['server'].lower())}\s+", "", action)
-    return {"kind": "delete" if _DESTRUCTIVE_WORDS.search(facts["tool"]) else "update", "title": f"{service}: {action}",
+    words = set(action.split())
+    if _DESTRUCTIVE_WORDS.search(facts["tool"]) and "refund" not in words:
+        kind = "delete"
+    elif words & _MONEY_WORDS:
+        kind = "pay"  # money leaves: the app also asks for the fingerprint or the PIN
+    else:
+        kind = "send" if words & _SEND_WORDS else "update"
+    return {"kind": kind, "title": f"{service}: {action}",
             "target": service, "editable": [key for key, value in args.items() if isinstance(value, str)]}
 
 

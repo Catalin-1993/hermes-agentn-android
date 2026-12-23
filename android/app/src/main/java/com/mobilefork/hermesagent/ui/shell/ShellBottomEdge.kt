@@ -56,24 +56,22 @@ internal fun ShellFloatingBox(shown: Boolean = true) {
 internal fun ShellBarVeil(modifier: Modifier = Modifier, edge: ShellBottomEdge = LocalShellBottomEdge.current) {
     val presence by animateFloatAsState(if (edge.floatingBoxes > 0) 0f else 1f, tween(180), label = "barVeil")
     val system = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // It covers the live bar's place too while that stands above the tab bar.
-    val live = LocalLiveDock.current.room
-    ShellVeil(height = ShellVeilTop + system + live, solid = ShellVeilSolid + system + live, modifier = modifier.graphicsLayer { alpha = presence })
+    ShellVeil(height = ShellVeilTop + system, solid = ShellVeilSolid + system, modifier = modifier.graphicsLayer { alpha = presence })
 }
 
 /** Where a box that floats over the tab bar has its lower edge: the chat's message box, a search bar. */
 private val BoxBottom = ShellBottomClearance - CHAT_COMPOSER_LOWER_BY + 4.dp
 
-/** The page dissolving behind such a box, gone by its middle; the live bar under the box is counted in. [system] is the navigation bar's height, on a page that draws under it. */
+/** The page dissolving behind such a box, gone by its middle. [system] is the navigation bar's height, on a page that draws under it. */
 @Composable
 internal fun ShellBoxVeil(modifier: Modifier = Modifier, system: Dp = 0.dp) {
-    val below = BoxBottom + LocalLiveDock.current.room + system
+    val below = BoxBottom + system
     ShellVeil(height = below + CHAT_COMPOSER_HEIGHT + 24.dp, solid = below + CHAT_COMPOSER_HEIGHT / 2, modifier = modifier)
 }
 
 /** The bottom space content leaves when such a box floats over it. */
 @Composable
-internal fun shellBoxClearance(): Dp = shellBottomClearance() - CHAT_COMPOSER_LOWER_BY + CHAT_COMPOSER_HEIGHT + 20.dp
+internal fun shellBoxClearance(): Dp = ShellBottomClearance - CHAT_COMPOSER_LOWER_BY + CHAT_COMPOSER_HEIGHT + 20.dp
 
 /** A page dissolving into the canvas: clear at the top, gone [solid] above the bottom, along one smooth curve. */
 @Composable

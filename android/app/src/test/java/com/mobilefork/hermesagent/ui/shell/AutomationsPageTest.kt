@@ -200,7 +200,7 @@ class AutomationsPageTest {
         open()
         tap("HermesChatMoreInputActionsButton")
         tap("HermesChatQuickMore")
-        compose.onAllNodesWithTag("HermesChatPermissionsRow").assertCountEquals(1)
+        compose.onAllNodesWithTag("HermesChatAgentsRow").assertCountEquals(1)
         compose.onAllNodesWithTag("HermesChatTeachRow").assertCountEquals(0)
         closeSheet()
         fromTheMenu()
@@ -238,7 +238,7 @@ class AutomationsPageTest {
         }
         tapInBox("HermesChatMoreInputActionsButton")
         tap("HermesChatQuickMore")
-        listOf("HermesChatCameraButton", "HermesChatModelRow", "HermesChatAgentsRow", "HermesChatPermissionsRow").forEach { compose.onNodeWithTag(it).assertExists() }
+        listOf("HermesChatCameraButton", "HermesChatModelRow", "HermesChatAgentsRow").forEach { compose.onNodeWithTag(it).assertExists() }
         press("HermesChatResearchSwitch")
         shot("33-atasare", "HermesChatContextSheet")
         closeSheet()

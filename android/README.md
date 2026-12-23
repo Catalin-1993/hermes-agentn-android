@@ -25,6 +25,11 @@ repository's application ID.
 | Release artifacts | One universal APK and one Android App Bundle |
 | F-Droid update source | Signed Git tags, via `fdroid/com.mobilefork.hermesagent.version` |
 
+The `Android APK (build only)` workflow builds two APKs with this fork's own key, made once with
+`android/tools/make-release-key.sh`. **Standard** (`assembleStandard`) leaves out screen control and
+notification access, which Play Protect may stop in an APK that did not come from a store; **Full**
+(`assembleRelease`) has them. They share the ID and the key, and each updates to its own kind.
+
 The Full release APK is intentionally universal. There are no 32-bit ABI splits.
 From v0.13.162 onward, releases contain only the normal Full/F-Droid edition.
 The separate Play edition is deprecated. Its retained build types and

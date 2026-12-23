@@ -624,7 +624,7 @@ private fun PermissionsStep(showPhoneControl: Boolean) {
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (showPhoneControl && !BuildConfig.HERMES_PLAY_EDITION) {
+        if (showPhoneControl && !BuildConfig.HERMES_PLAY_EDITION && BuildConfig.HERMES_PHONE_ACCESS) {
             ShellRowDivider(startInset = 16.dp)
             PermissionRow(extra.permPhone, extra.permPhoneBody, granted = false, testTag = "HermesOnboardingPermPhone") {
                 runCatching {

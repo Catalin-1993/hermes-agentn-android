@@ -122,7 +122,37 @@ private val germanCallStrings = CallStrings(
     liveToSpeaker = "Lautsprecher benutzen",
 )
 
+/** Only what a live conversation says; the Calls tab has no Romanian yet. */
+private val romanianCallStrings = CallStrings(
+    listening = "Te ascult…",
+    thinking = "Mă gândesc…",
+    speaking = "Vorbesc…",
+    micOff = "Microfon oprit",
+    mute = "Oprește microfonul",
+    unmute = "Pornește microfonul",
+    speaker = "Difuzor",
+    captions = "Subtitrare",
+    micNeeded = "Permite microfonul ca să vorbești cu un agent.",
+    speechUnavailable = "Recunoașterea vocii nu este disponibilă pe acest telefon.",
+    couldNotSend = "Agentul nu a putut răspunde. Încearcă din nou.",
+    busy = "Așteaptă să se termine răspunsul de acum, apoi sună.",
+    greeting = { name -> "Salut, sunt $name. Te ascult." },
+    youSaid = "Tu",
+    liveStart = "Pornește o conversație live",
+    voiceConfirm = "Pune textul în mesaj",
+    liveEnd = "Încheie conversația live",
+    liveHint = "Spune, te ascult",
+    liveMuted = "Microfonul este oprit",
+    liveInterrupt = "Atinge ca să întrerupi",
+    liveHold = "Lasă-mă să termin: așteaptă până apăs Gata",
+    liveHoldHint = "Ia-ți timp, apoi apasă ✓",
+    liveDone = "Gata, răspunde acum",
+    liveToEarpiece = "Folosește casca telefonului",
+    liveToSpeaker = "Folosește difuzorul",
+)
+
 fun callStringsFor(languageTag: String?): CallStrings = when (normalizeUiLanguageTag(languageTag)) {
+    UiLanguage.ROMANIAN.tag -> romanianCallStrings
     UiLanguage.GERMAN.tag -> germanCallStrings
     else -> englishCallStrings
 }

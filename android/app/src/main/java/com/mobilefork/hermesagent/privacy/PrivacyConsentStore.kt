@@ -7,7 +7,7 @@ import com.mobilefork.hermesagent.BuildConfig
 class PrivacyConsentStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("privacy-consent-v1", Context.MODE_PRIVATE)
 
-    fun accessibilityAllowed(): Boolean = !BuildConfig.HERMES_PLAY_EDITION &&
+    fun accessibilityAllowed(): Boolean = !BuildConfig.HERMES_PLAY_EDITION && BuildConfig.HERMES_PHONE_ACCESS &&
         preferences.getInt("accessibility-disclosure", 0) == ACCESSIBILITY_REVISION
 
     fun acceptAccessibility() {
