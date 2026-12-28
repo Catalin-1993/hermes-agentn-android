@@ -1,7 +1,5 @@
 package com.mobilefork.hermesagent.ui.automations
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -56,17 +54,21 @@ import com.mobilefork.hermesagent.automations.RoutineTime
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.ui.agents.AgentBrowserPeek
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.shell.ShellClockSheet
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellDaySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -144,6 +146,7 @@ internal fun RoutineScreen(
                     },
                 )
                 if (stored != null) RoutineFacts(stored, words)
+                if (stored != null && stored.shownTask.isNotBlank()) ShownTaskNow(stored, words)
                 ShellTextTabs(
                     options = listOf(words.settings, words.runs), selectedIndex = tab, onSelect = { if (!creating || it == 0) tab = it },
                     testTagPrefix = "HermesRoutineTab",
@@ -175,18 +178,20 @@ internal fun RoutineScreen(
         )
     }
     if (confirmDelete && stored != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(words.deleteRoutineConfirm) },
-            text = { Text(words.deleteRoutineHint) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    Automations.deleteRoutine(context, stored.id)
-                }, modifier = Modifier.testTag("HermesRoutineDeleteConfirm")) { Text(words.delete, color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(words.cancel) } },
+        ShellConfirm(
+            words.deleteRoutineConfirm, words.delete, { confirmDelete = false; Automations.deleteRoutine(context, stored.id) }, { confirmDelete = false },
+            text = words.deleteRoutineHint, dismiss = words.cancel, destructive = true, confirmTag = "HermesRoutineDeleteConfirm",
         )
+    }
+}
+
+/** For a routine that was shown in the browser: a first try right away, and the page while it is at work on it. */
+@Composable
+private fun ShownTaskNow(routine: Routine, words: AutomationWords) {
+    val context = LocalContext.current
+    when {
+        routineState(routine) == "running" -> AgentBrowserPeek(words.watchShown, Modifier.testTag("HermesRoutineBrowser"))
+        routine.runCount == 0 && routine.lastRunAt == 0L -> ShellMainButton(words.tryShown, Modifier.testTag("HermesRoutineTry")) { Automations.runRoutine(context, routine.id) }
     }
 }
 
@@ -380,10 +385,9 @@ internal fun ScheduleFields(schedule: String, showErrors: Boolean, onChange: (St
     }
     if (time.frequency == "once") {
         FormField(words.date) {
-            PillButton(time.date, {
-                val date = LocalDate.parse(time.date)
-                DatePickerDialog(context, { _, y, m, d -> set(time.copy(date = LocalDate.of(y, m + 1, d).toString())) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-            }, "HermesRoutineDate")
+            var picking by remember { mutableStateOf(false) }
+            PillButton(time.date, { picking = true }, "HermesRoutineDate")
+            if (picking) ShellDaySheet(words.date, LocalDate.parse(time.date), { set(time.copy(date = it.toString())) }) { picking = false }
         }
     }
     if (time.frequency == "hourly") {
@@ -393,9 +397,9 @@ internal fun ScheduleFields(schedule: String, showErrors: Boolean, onChange: (St
     }
     if (time.frequency in setOf("daily", "weekdays", "weekly", "monthly", "once")) {
         FormField(words.time) {
-            PillButton(time.time, {
-                TimePickerDialog(context, { _, h, m -> set(time.copy(time = "%02d:%02d".format(h, m))) }, hour, minute, true).show()
-            }, "HermesRoutineTime")
+            var picking by remember { mutableStateOf(false) }
+            PillButton(time.time, { picking = true }, "HermesRoutineTime")
+            if (picking) ShellClockSheet(words.time, LocalTime.of(hour, minute), true, { set(time.copy(time = "%02d:%02d".format(it.hour, it.minute))) }) { picking = false }
         }
     }
     if (time.frequency == "custom") {

@@ -3,25 +3,8 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,70 +21,42 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -114,26 +68,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -146,8 +87,6 @@ import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskEntity
 import com.example.data.model.WorkspaceTaskStatus
 import com.example.ui.components.AppleGlassBackButton
-import com.example.ui.components.avatar.AvatarProfile
-import com.example.ui.components.avatar.StandaloneWorkspaceTopHeaderAvatar
 import com.example.ui.components.dock.dockBottomGradientFade
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.EmeraldAccent
@@ -159,24 +98,28 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.hermesPageBackground
-import com.example.utils.LocalAppStrings
 import com.example.utils.WorkspaceDisplayUtils
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.brain.WithAppLook
 import com.mobilefork.hermesagent.ui.chat.CHAT_COMPOSER_LOWER_BY
 import com.mobilefork.hermesagent.ui.chat.ChatComposer
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellChipRow
+import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellFormLabel
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
-import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
 import com.mobilefork.hermesagent.ui.shell.shellPageSlide
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.IconButton
-import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.Switch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1637,171 +1580,58 @@ fun WorkspaceHubScreen(
     // ==================== DIALOG: DELEGATE TASK ====================
     if (isCreatingTaskDialog) {
         val targetWsId = selectedWorkspace?.id ?: activeWorkspaceId
-        AlertDialog(
-            onDismissRequest = { isCreatingTaskDialog = false },
-            title = { Text("Delegate task to the sub-agent", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Give the project's sub-agent a specific task.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-
-                    OutlinedTextField(
-                        value = newTaskTitle,
-                        onValueChange = { newTaskTitle = it },
-                        label = { Text("Task title", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. Code architecture review and optimisations", color = TextMuted, fontSize = 11.sp) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),)
-
-                    OutlinedTextField(
-                        value = newTaskInstructions,
-                        onValueChange = { newTaskInstructions = it },
-                        label = { Text("Detailed instructions", fontSize = 11.sp) },
-                        placeholder = { Text("Describe the steps and tools needed...", color = TextMuted, fontSize = 11.sp) },
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),)
-
-                    Text("Rol Sub-Agent Alocat:", fontSize = 11.sp, color = TextMuted, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Arhitect", "Executant", "Reviewer").forEach { role ->
-                            val isSel = newTaskAssignedRole == role
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(SurfaceCardHigh)
-                                    .clickable { newTaskAssignedRole = role }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(role, fontSize = 11.sp, color = if (isSel) TextPrimary else TextMuted)
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSel) EmeraldPrimary else SurfaceCardHigh)
-                                )
-                            }
-                        }
-                    }
+        ShellEntrySheet("Delegate a task", { isCreatingTaskDialog = false }, "HermesProjectTaskSheet", footer = {
+            ShellMainButton("Delegate", Modifier.testTag("HermesProjectTaskSave"), enabled = newTaskTitle.isNotBlank()) {
+                onCreateTask(targetWsId, newTaskTitle.trim(), newTaskInstructions.trim(), newTaskAssignedRole)
+                isCreatingTaskDialog = false
+                newTaskTitle = ""
+                newTaskInstructions = ""
+                Toast.makeText(context, "Task delegated", Toast.LENGTH_SHORT).show()
+            }
+        }) {
+            ShellEntryArea {
+                ShellEntryField(newTaskTitle, { newTaskTitle = it }, "What should be done?", "HermesProjectTaskTitle", primary = true, autoFocus = true)
+                ShellEntryField(newTaskInstructions, { newTaskInstructions = it }, "How, if it matters", "HermesProjectTaskDetails", minLines = 3)
+            }
+            ShellFormLabel("Who does it")
+            ShellChipRow {
+                // The roles are stored under the names they always had.
+                listOf("Arhitect" to "Architect", "Executant" to "Maker", "Reviewer" to "Reviewer").forEach { (role, label) ->
+                    ShellChoiceChip(label, newTaskAssignedRole == role, { newTaskAssignedRole = role }, "HermesProjectTaskRole_$role")
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newTaskTitle.isNotBlank()) {
-                            onCreateTask(targetWsId, newTaskTitle.trim(), newTaskInstructions.trim(), newTaskAssignedRole)
-                            isCreatingTaskDialog = false
-                            newTaskTitle = ""
-                            newTaskInstructions = ""
-                            Toast.makeText(context, "Task delegat cu succes!", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Delegate", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { isCreatingTaskDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = TextSecondary)
-                ) {
-                    Text("Cancel")
-                }
-            },)
+            }
+        }
     }
 
     // ==================== DIALOG: RUN SWARM WORKFLOW ====================
     if (isRunningSwarmDialog) {
         val currentWs = selectedWorkspace ?: workspaces.find { it.id == activeWorkspaceId }
-        AlertDialog(
-            onDismissRequest = { isRunningSwarmDialog = false },
-            title = { Text("Lansare Workflow Swarm Multi-Agent", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Run the sub-agent team (${formSwarmRoles.joinToString(", ")}) in turn to deliver a complete solution.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-
-                    OutlinedTextField(
-                        value = swarmTaskPrompt,
-                        onValueChange = { swarmTaskPrompt = it },
-                        label = { Text("Obiectivul Principal Swarm", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. Build a secure sign-in module and review the code", color = TextMuted, fontSize = 11.sp) },
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (swarmTaskPrompt.isNotBlank() && currentWs != null) {
-                            onRunSwarmWorkflow(currentWs, swarmTaskPrompt.trim())
-                            isRunningSwarmDialog = false
-                            swarmTaskPrompt = ""
-                            Toast.makeText(context, "Swarm workflow started in the background!", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.White),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Start swarm", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { isRunningSwarmDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = TextSecondary)
-                ) {
-                    Text("Cancel")
-                }
-            },)
+        ShellEntrySheet("Start the team", { isRunningSwarmDialog = false }, "HermesProjectTeamSheet", note = "Its agents work in turn: ${formSwarmRoles.joinToString(", ")}.", footer = {
+            ShellMainButton("Start", Modifier.testTag("HermesProjectTeamStart"), enabled = swarmTaskPrompt.isNotBlank() && currentWs != null) {
+                if (currentWs != null) onRunSwarmWorkflow(currentWs, swarmTaskPrompt.trim())
+                isRunningSwarmDialog = false
+                swarmTaskPrompt = ""
+                Toast.makeText(context, "The team has started", Toast.LENGTH_SHORT).show()
+            }
+        }) {
+            ShellEntryArea { ShellEntryField(swarmTaskPrompt, { swarmTaskPrompt = it }, "What should they achieve?", "HermesProjectTeamGoal", autoFocus = true, minLines = 3) }
+        }
     }
 
     // ==================== DIALOG: DELETE WORKSPACE ====================
     if (showDeleteConfirmDialog && selectedWorkspace != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Delete the project?", color = TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Delete '${selectedWorkspace!!.name}'? This cannot be undone.",
-                    color = TextSecondary,
-                    fontSize = 13.5.sp
-                )
+        ShellConfirm(
+            "Delete the project?", "Delete",
+            onConfirm = {
+                val idToDelete = selectedWorkspace!!.id
+                onDeleteWorkspace(idToDelete)
+                showDeleteConfirmDialog = false
+                viewMode = WorkspaceViewMode.LIST
+                Toast.makeText(context, "Project deleted", Toast.LENGTH_SHORT).show()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val idToDelete = selectedWorkspace!!.id
-                        onDeleteWorkspace(idToDelete)
-                        showDeleteConfirmDialog = false
-                        viewMode = WorkspaceViewMode.LIST
-                        Toast.makeText(context, "Project deleted", Toast.LENGTH_SHORT).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Șterge", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = { showDeleteConfirmDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = TextSecondary)
-                ) {
-                    Text("Cancel")
-                }
-            },)
+            onDismiss = { showDeleteConfirmDialog = false }, text = "“${selectedWorkspace!!.name}” goes away for good.", dismiss = "Cancel", destructive = true,
+            confirmTag = "HermesProjectDeleteConfirm",
+        )
     }
 }
 

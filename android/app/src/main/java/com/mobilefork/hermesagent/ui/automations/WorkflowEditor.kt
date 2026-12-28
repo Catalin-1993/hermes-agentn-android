@@ -78,8 +78,13 @@ import com.mobilefork.hermesagent.automations.updateNode
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
@@ -89,7 +94,6 @@ import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellSheet
 import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -381,21 +385,16 @@ internal fun WorkflowEditor(workflowId: String, memory: AssistMemory, host: Assi
     }
     if (renaming) {
         var name by remember { mutableStateOf(doc.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = false },
-            title = { Text(words.rename) },
-            text = { FormInput(name, { name = it.take(120) }, "HermesWorkflowRenameInput") },
-            confirmButton = { TextButton(onClick = { editor.edit { it.copy(name = name.trim().ifEmpty { it.name }) }; renaming = false }) { Text(words.save) } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text(words.cancel) } },
-        )
+        ShellEntrySheet(words.rename, { renaming = false }, "HermesWorkflowRename", footer = {
+            ShellMainButton(words.save, Modifier.testTag("HermesWorkflowRenameSave")) { editor.edit { it.copy(name = name.trim().ifEmpty { it.name }) }; renaming = false }
+        }) {
+            ShellEntryArea { ShellEntryField(name, { name = it.take(120) }, words.untitled, "HermesWorkflowRenameInput", primary = true, autoFocus = true) }
+        }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(words.confirmDelete(doc.name)) },
-            text = { Text(words.confirmDeleteHint) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; Automations.deleteWorkflow(context, workflowId) }, modifier = Modifier.testTag("HermesWorkflowDeleteConfirm")) { Text(words.delete, color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(words.cancel) } },
+        ShellConfirm(
+            words.confirmDelete(doc.name), words.delete, { confirmDelete = false; Automations.deleteWorkflow(context, workflowId) }, { confirmDelete = false },
+            text = words.confirmDeleteHint, dismiss = words.cancel, destructive = true, confirmTag = "HermesWorkflowDeleteConfirm",
         )
     }
 }
@@ -502,21 +501,17 @@ private fun VersionsPanel(workflowId: String, onRestored: (FlowDoc) -> Unit) {
         }
     }
     restoring?.let { version ->
-        AlertDialog(
-            onDismissRequest = { restoring = null },
-            title = { Text(words.restoreTitle(version)) },
-            text = { Text(words.restoreHint) },
-            confirmButton = {
-                TextButton(onClick = {
-                    restoring = null
-                    store.restoreVersion(workflowId, version)?.let {
-                        onRestored(it.doc)
-                        Automations.saveWorkflow(context, workflowId, it.doc)
-                        Toast.makeText(context, words.restored(version), Toast.LENGTH_SHORT).show()
-                    }
-                }, modifier = Modifier.testTag("HermesVersionRestoreConfirm")) { Text(words.restore) }
+        ShellConfirm(
+            words.restoreTitle(version), words.restore,
+            onConfirm = {
+                restoring = null
+                store.restoreVersion(workflowId, version)?.let {
+                    onRestored(it.doc)
+                    Automations.saveWorkflow(context, workflowId, it.doc)
+                    Toast.makeText(context, words.restored(version), Toast.LENGTH_SHORT).show()
+                }
             },
-            dismissButton = { TextButton(onClick = { restoring = null }) { Text(words.cancel) } },
+            onDismiss = { restoring = null }, text = words.restoreHint, dismiss = words.cancel, confirmTag = "HermesVersionRestoreConfirm",
         )
     }
 }

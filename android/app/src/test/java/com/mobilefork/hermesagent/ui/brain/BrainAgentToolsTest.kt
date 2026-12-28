@@ -67,7 +67,7 @@ class BrainAgentToolsTest {
         // Each keeps its own text: the second does not overwrite the first's file.
         val ids = library("action" to "list", "query" to "Dublura").getJSONArray("items").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") } }
         assertEquals(setOf("unu", "doi"), ids.map { library("action" to "read", "id" to it).getString("content") }.toSet())
-        val files = com.example.data.storage.LibraryStorageManager.loadLibraryIndex(context).map { it.filePath }
+        val files = BrainDataStore.library(context).map { it.filePath }
         assertEquals(2, files.toSet().size)
     }
 
@@ -75,7 +75,7 @@ class BrainAgentToolsTest {
     fun deletingANoteRemovesItsFileButNeverAFileOutsideTheApp() {
         val created = library("action" to "create", "title" to "Cu fișier", "content" to "text")
         val file = java.io.File(
-            com.example.data.storage.LibraryStorageManager.loadLibraryIndex(context).first { it.id == created.getString("id") }.filePath!!,
+            BrainDataStore.library(context).first { it.id == created.getString("id") }.filePath,
         )
         assertTrue(file.isFile)
         library("action" to "delete", "id" to created.getString("id"))
@@ -87,6 +87,81 @@ class BrainAgentToolsTest {
         library("action" to "delete", "id" to "l-out")
         assertTrue("a file outside the app's storage must stay", outside.exists())
         outside.delete()
+    }
+
+    @Test
+    fun addingToAPageKeepsWhatIsThereAndAListGoesOn() {
+        val id = library("action" to "create", "title" to "Cumpărături", "content" to "Pentru duminică\n\n- [x] pâine\n- [ ] lapte").getString("id")
+        library("action" to "append", "id" to id, "content" to "- [ ] ouă")
+        library("action" to "append", "title" to "Cumpărături", "content" to "Plătesc cu cardul.")
+        assertEquals("Pentru duminică\n\n- [x] pâine\n- [ ] lapte\n- [ ] ouă\n\nPlătesc cu cardul.", library("action" to "read", "id" to id).getString("content"))
+        assertTrue(library("action" to "append", "id" to id, "content" to " ").has("error"))
+        assertTrue("what the agent changes can be taken back", BrainDataStore.versions(context, id).any { "ouă" !in it.item.fullContent })
+    }
+
+    @Test
+    fun aPageGoesInsideAnotherAndIsFoundThere() {
+        val trip = library("action" to "create", "title" to "Lisabona").getString("id")
+        val food = library("action" to "create", "title" to "Restaurante", "content" to "Ramiro", "parent_id" to trip).getString("id")
+        val bag = library("action" to "create", "title" to "Bagaj").getString("id")
+        library("action" to "move", "id" to bag, "parent_id" to trip)
+        val inside = library("action" to "read", "id" to trip).getJSONArray("pages_inside")
+        assertEquals(setOf(food, bag), (0 until inside.length()).map { inside.getJSONObject(it).getString("id") }.toSet())
+        assertEquals(2, library("action" to "list", "parent_id" to trip).getInt("count"))
+        assertTrue("not into itself", library("action" to "move", "id" to trip, "parent_id" to food).has("error"))
+        library("action" to "move", "id" to bag, "parent_id" to "")
+        assertFalse(library("action" to "read", "id" to bag).has("parent_id"))
+        assertTrue(library("action" to "create", "title" to "x", "parent_id" to "nu-exista").has("error"))
+    }
+
+    @Test
+    fun whatTheAgentDeletesCanBeBroughtBackWithItsPages() {
+        val trip = library("action" to "create", "title" to "Lisabona", "content" to "Zbor la 7:40").getString("id")
+        library("action" to "create", "title" to "Restaurante", "parent_id" to trip)
+        assertEquals(2, library("action" to "delete", "id" to trip).getInt("deleted"))
+        assertEquals(2, library("action" to "trash").getInt("count"))
+        assertEquals(2, library("action" to "restore", "title" to "Lisabona").getInt("restored"))
+        assertEquals("Zbor la 7:40", library("action" to "read", "id" to trip).getString("content"))
+        assertEquals(0, library("action" to "trash").getInt("count"))
+    }
+
+    @Test
+    fun aFileIsReadAsItsWordsAndNeverWrittenOver() {
+        val file = java.io.File(context.filesDir, "library_imports/scan.pdf").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(37, 80, 68, 70, 0, 1, 2)) }
+        BrainDataStore.withLibrary(context) { it.add(com.example.data.model.LibraryItem(id = "l-pdf", title = "Scan", category = "Documente", filePath = file.path, originalFileName = "scan.pdf", mimeType = "application/pdf")) }
+        val read = library("action" to "read", "id" to "l-pdf")
+        assertEquals("", read.getString("content"))
+        assertTrue("the agent is told not to guess", read.getString("note").contains("do not guess"))
+        assertTrue(library("action" to "update", "id" to "l-pdf", "content" to "altceva").has("error"))
+        assertTrue(library("action" to "append", "id" to "l-pdf", "content" to "altceva").has("error"))
+        assertEquals("the file is as it was", 7, file.readBytes().size)
+        assertEquals("Contract", library("action" to "update", "id" to "l-pdf", "title" to "Contract").getString("title"))
+        assertEquals(1, library("action" to "list", "kind" to "documents").getInt("count"))
+        assertEquals(0, library("action" to "list", "kind" to "notes").getInt("count"))
+    }
+
+    @Test
+    fun thePersonReadsNamesOnTheCardWhereTheAgentGaveIds() {
+        com.mobilefork.hermesagent.approval.ChangeApprovalCenter.load(context)
+        val trip = library("action" to "create", "title" to "Lisabona").getString("id")
+        val food = library("action" to "create", "title" to "Restaurante").getString("id")
+        val proposal = JSONObject().put("tool", "brain_library").put("kind", "move").put("title", "Move a Library page").put("target", food)
+            .put("fields", JSONObject().put("action", "move").put("id", food).put("parent_id", trip))
+        val answer = java.util.concurrent.CompletableFuture.supplyAsync { com.mobilefork.hermesagent.approval.ChangeApprovalCenter.request(proposal.toString(), 5_000) }
+        val pending = com.mobilefork.hermesagent.approval.ChangeApprovalCenter.pending
+        while (pending.value.isEmpty() && !answer.isDone) Thread.sleep(2)
+        val change = pending.value.single()
+        assertEquals("Restaurante", change.target)
+        assertEquals("Lisabona", change.fields.toMap()["parent_id"])
+        com.mobilefork.hermesagent.approval.ChangeApprovalCenter.accept(change.id, mapOf("parent_id" to "Lisabona"))
+        assertEquals("the name never takes the id's place in the call", 0, JSONObject(answer.get()).getJSONObject("arguments").length())
+    }
+
+    @Test
+    fun aPageKnowsItsEvents() {
+        val page = library("action" to "create", "title" to "Lisabona").getString("id")
+        calendar("action" to "create", "title" to "Zbor", "date" to "2027-03-04", "start_time" to "07:40", "page_id" to page)
+        assertEquals("Zbor", library("action" to "read", "id" to page).getJSONArray("events").getJSONObject(0).getString("title"))
     }
 
     @Test
@@ -111,13 +186,43 @@ class BrainAgentToolsTest {
 
     @Test
     fun anEventWithoutATimeIsAllDayAndBadInputIsRefused() {
-        assertEquals("Toată ziua", calendar("action" to "create", "title" to "Concediu", "date" to "2026-12-24").getString("time"))
+        assertEquals("All day", calendar("action" to "create", "title" to "Concediu", "date" to "2026-12-24").getString("time"))
         assertTrue(calendar("action" to "create", "title" to "x", "date" to "24.12.2026").has("error"))
         assertTrue(calendar("action" to "create", "title" to "x", "date" to "2026-02-30").has("error"))
         assertTrue(calendar("action" to "create", "title" to "x", "date" to "2026-12-24", "start_time" to "25:00").has("error"))
         assertTrue(calendar("action" to "create", "date" to "2026-12-24").has("error"))
         assertTrue(calendar("action" to "update", "id" to "nu-exista", "title" to "y").has("error"))
         assertTrue(calendar("action" to "delete", "id" to "nu-exista").has("error"))
+    }
+
+    @Test
+    fun aRepeatingEventIsListedOnItsDaysAndOneOfThemCanBeChangedOrDropped() {
+        val id = calendar("action" to "create", "title" to "Sală", "date" to "2027-02-01", "start_time" to "18:00", "repeat" to "weekly", "reminders" to listOf(30)).getString("id")
+        fun days() = calendar("action" to "list", "from" to "2027-02-01", "to" to "2027-02-28").getJSONArray("events")
+            .let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { it.getString("date") + " " + it.getString("time") }
+        assertEquals(4, days().size)
+        val moved = calendar("action" to "update", "id" to id, "on_date" to "2027-02-08", "start_time" to "20:00")
+        assertEquals("2027-02-08", moved.getString("date"))
+        assertEquals("30", moved.getJSONArray("reminders").getString(0))
+        assertEquals(listOf("2027-02-01 18:00 - 19:00", "2027-02-08 20:00 - 21:00", "2027-02-15 18:00 - 19:00", "2027-02-22 18:00 - 19:00"), days())
+        calendar("action" to "delete", "id" to id, "on_date" to "2027-02-15", "scope" to "following")
+        assertEquals(2, days().size)
+        assertTrue(calendar("action" to "update", "id" to id, "on_date" to "2027-02-02", "title" to "x").getString("error").contains("does not happen"))
+        assertTrue(calendar("action" to "create", "title" to "x", "date" to "2027-02-01", "repeat" to "sometimes").has("error"))
+    }
+
+    @Test
+    fun theAgentFindsFreeTimeAndIsToldOfAClash() {
+        calendar("action" to "create", "title" to "Echipă", "date" to "2027-03-01", "start_time" to "10:00", "end_time" to "12:00")
+        val free = calendar("action" to "free", "date" to "2027-03-01", "minutes" to 60).getJSONArray("free")
+        assertEquals(listOf("09:00-10:00", "12:00-18:00"), (0 until free.length()).map { free.getJSONObject(it).run { getString("start_time") + "-" + getString("end_time") } })
+        val clash = calendar("action" to "create", "title" to "Doctor", "date" to "2027-03-01", "start_time" to "11:30")
+        assertTrue(clash.getJSONArray("same_time_as").getString(0).startsWith("Echipă"))
+        val night = calendar("action" to "create", "title" to "Petrecere", "date" to "2027-03-05", "start_time" to "22:00", "end_time" to "02:00")
+        assertEquals("2027-03-06", night.getString("end_date"))
+        val trip = calendar("action" to "create", "title" to "Lisabona", "date" to "2027-03-10", "end_date" to "2027-03-14")
+        assertTrue(trip.getBoolean("all_day"))
+        assertEquals(1, calendar("action" to "list", "date" to "2027-03-12").getInt("count"))
     }
 
     @Test

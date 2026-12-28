@@ -1,6 +1,5 @@
 package com.mobilefork.hermesagent.ui.hub
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -19,11 +18,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
+import com.mobilefork.hermesagent.ui.shell.ShellActionRow
 import com.mobilefork.hermesagent.ui.shell.ShellAddMark
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellMainButton
-import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
@@ -69,7 +69,9 @@ internal fun DockEditorContent(
     val full = items.size >= DockItem.MAX
     val barKeys = items.map { it.key }.toSet()
     val addable = DockItem.entries.map(DockEntry::of).filter { it.key !in barKeys }
-    ShellSheetBody("HermesDockEditor") {
+    ShellSheetBody("HermesDockEditor", footer = {
+        ShellMainButton(words.dockDone, Modifier.testTag("HermesDockDone"), onClick = onDismiss)
+    }) {
         ShellSheetHeader(words.dockEditTitle, note = words.dockEditHint)
         ShellSectionLabel(words.dockInBar)
         ShellGroupCard {
@@ -99,7 +101,7 @@ internal fun DockEditorContent(
         }
         if (addable.isNotEmpty()) {
             ShellSectionLabel(words.dockAvailable)
-            if (full) Text(words.dockFull, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
+            if (full) Text(words.dockFull, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
             AddCard(addable, full, templates) { onChange(items + it) }
         }
         projects.filter { it.key !in barKeys }.takeIf { it.isNotEmpty() }?.let { more ->
@@ -110,10 +112,7 @@ internal fun DockEditorContent(
             ShellSectionLabel(words.dockLibraryPages)
             AddCard(more, full, templates) { onChange(items + it) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ShellQuietButton(words.dockReset, Modifier.weight(1f).testTag("HermesDockReset"), onClick = onReset)
-            ShellMainButton(words.dockDone, Modifier.weight(1f).testTag("HermesDockDone"), onClick = onDismiss)
-        }
+        ShellGroup { ShellActionRow(words.dockReset, R.drawable.ic_page_undo, Modifier.testTag("HermesDockReset"), onClick = onReset) }
     }
 }
 

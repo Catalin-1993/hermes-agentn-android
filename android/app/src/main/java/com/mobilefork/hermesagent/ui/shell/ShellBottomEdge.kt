@@ -79,6 +79,13 @@ internal fun ShellVeil(height: Dp, solid: Dp, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(height).canvasVeil { veilStops((height - solid) / height) })
 }
 
+/** What scrolls under the head of a page dissolves there instead of being cut; it shows only while something is hidden. */
+@Composable
+internal fun ShellTopVeil(scrolled: Boolean, modifier: Modifier = Modifier) {
+    val presence by animateFloatAsState(if (scrolled) 1f else 0f, tween(180), label = "topVeil")
+    Box(modifier.fillMaxWidth().height(28.dp).graphicsLayer { alpha = presence }.canvasVeil { veilStops(1f).map { (at, cover) -> at to 1f - cover } })
+}
+
 /** How opaque the veil is at each height: nothing at the top, everything from [end] down. */
 internal fun veilStops(end: Float): List<Pair<Float, Float>> = List(VEIL_STEPS + 2) { i ->
     val t = (i / VEIL_STEPS.toFloat()).coerceAtMost(1f)

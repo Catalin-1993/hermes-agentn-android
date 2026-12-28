@@ -1,17 +1,18 @@
 package com.mobilefork.hermesagent.ui.brain
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
-import com.example.data.model.CalendarEventItem
 import com.example.data.model.InterAgentMessageEntity
 import com.example.data.model.LibraryItem
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskEntity
 import com.example.data.model.WorkspaceTaskStatus
-import com.example.data.storage.LibraryStorageManager
+import com.mobilefork.hermesagent.calendar.CalendarChange
+import com.mobilefork.hermesagent.calendar.CalendarEvent
+import com.mobilefork.hermesagent.library.LibraryDesk
+import com.mobilefork.hermesagent.library.newPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,11 +32,11 @@ class BrainViewModel(application: Application) : AndroidViewModel(application) {
     private val workspaceStore = BrainWorkspaceStore(application)
     private val database by lazy { AppDatabase.getDatabase(application) }
 
-    private val _libraryItems = MutableStateFlow<List<LibraryItem>>(emptyList())
-    val libraryItems: StateFlow<List<LibraryItem>> = _libraryItems.asStateFlow()
+    internal val library = LibraryDesk(application, viewModelScope)
+    val libraryItems: StateFlow<List<LibraryItem>> = library.items.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val _calendarEvents = MutableStateFlow<List<CalendarEventItem>>(emptyList())
-    val calendarEvents: StateFlow<List<CalendarEventItem>> = _calendarEvents.asStateFlow()
+    private val _calendarEvents = MutableStateFlow<List<CalendarEvent>>(emptyList())
+    val calendarEvents: StateFlow<List<CalendarEvent>> = _calendarEvents.asStateFlow()
 
     private val _workspaces = MutableStateFlow(workspaceStore.load() ?: defaultBrainWorkspaces())
     val workspaces: StateFlow<List<WorkspaceProfile>> = _workspaces.asStateFlow()
@@ -57,68 +59,20 @@ class BrainViewModel(application: Application) : AndroidViewModel(application) {
         // Collecting also delivers the current value, which is the first load; after that, every
         // change by a page or by the agent reloads what is on screen.
         viewModelScope.launch(Dispatchers.IO) {
-            BrainDataStore.revision.collect {
-                _libraryItems.value = BrainDataStore.library(application)
-                _calendarEvents.value = BrainDataStore.calendar(application)
-            }
+            BrainDataStore.revision.collect { _calendarEvents.value = BrainDataStore.calendar(application) }
         }
     }
 
     // ---------------------------------------------------------------- library
 
-    fun addLibraryItem(item: LibraryItem) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (item.filePath.isNullOrBlank()) {
-                BrainDataStore.addNote(getApplication(), item)
-            } else {
-                BrainDataStore.withLibrary(getApplication()) { it.add(0, item) }
-            }
-        }
-    }
-
-    fun updateLibraryItem(item: LibraryItem) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (!item.filePath.isNullOrBlank()) {
-                runCatching {
-                    File(item.filePath!!).writeText(item.fullContent.ifBlank { item.blocks.joinToString("\n\n") { it.content } })
-                }
-            }
-            BrainDataStore.withLibrary(getApplication()) { list ->
-                val index = list.indexOfFirst { it.id == item.id }
-                if (index >= 0) list[index] = item
-            }
-        }
-    }
-
-    fun deleteLibraryItem(id: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            BrainDataStore.withLibrary(getApplication()) { list -> list.removeAll { it.id == id } }
-        }
-    }
-
-    fun importLibraryFile(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val item = runCatching { LibraryStorageManager.importFileToLibrary(getApplication(), uri) }.getOrNull() ?: return@launch
-            BrainDataStore.withLibrary(getApplication()) { list ->
-                list.removeAll { it.id == item.id }
-                list.add(0, item)
-            }
-        }
-    }
+    /** The page of the library that stays with [event]; its id is known at once, the page follows. */
+    fun addPageFor(event: CalendarEvent): String = newPage(event.title).also { library.add(it) }.id
 
     // ---------------------------------------------------------------- calendar
 
-    fun addCalendarEvent(event: CalendarEventItem) = changeEvents { it.add(event) }
-
-    fun updateCalendarEvent(event: CalendarEventItem) = changeEvents { list ->
-        val index = list.indexOfFirst { it.id == event.id }
-        if (index >= 0) list[index] = event
-    }
-
-    fun deleteCalendarEvent(id: String) = changeEvents { list -> list.removeAll { it.id == id } }
-
-    private fun changeEvents(change: (MutableList<CalendarEventItem>) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) { BrainDataStore.withCalendar(getApplication(), change) }
+    /** Adds, changes or takes out events; the same change [CalendarChange.undone] puts them back. */
+    fun changeCalendar(change: CalendarChange) {
+        viewModelScope.launch(Dispatchers.IO) { BrainDataStore.withCalendar(getApplication(), change::applyTo) }
     }
 
     // ---------------------------------------------------------------- projects

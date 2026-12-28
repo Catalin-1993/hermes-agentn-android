@@ -25,7 +25,7 @@ def test_cloudflare_worker_scans_unsloth_gguf_and_exposes_http_get_fallback():
     assert "CREATE TABLE IF NOT EXISTS worker_state" in migration
 
 
-def test_android_verifies_signed_catalog_and_queues_dropdown_selection():
+def test_android_verifies_signed_catalog_and_queues_the_chosen_model():
     client = (REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/models/HuggingFaceModelIndexClient.kt").read_text(encoding="utf-8")
     downloads_view_model = (
         REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/ui/settings/LocalModelDownloadsViewModel.kt"
@@ -45,11 +45,7 @@ def test_android_verifies_signed_catalog_and_queues_dropdown_selection():
     assert "refreshDetectedModels()" in downloads_view_model
     assert "startDetectedModelDownload(" in downloads_view_model
     assert "HuggingFaceModelIndexClient.fetchDetectedModels()" in downloads_view_model
-    assert "DropdownMenu(" in downloads_section
-    assert "DropdownMenuItem(" in downloads_section
-    assert "selectedDetectedModel" in downloads_section
-    assert "strings.detectedModelCatalogTitle()" in downloads_section
-    assert "detectedModelCatalogTitle" in strings
+    assert "HermesDetectedModel-" in downloads_section
     assert "detectedModelCatalogDescription" in strings
     assert "detectedModelDropdownPlaceholder" in strings
     assert "refreshCatalog" in strings

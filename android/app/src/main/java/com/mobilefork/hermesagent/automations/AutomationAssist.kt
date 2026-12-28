@@ -134,7 +134,8 @@ Answer with ONE JSON object and nothing else:
         return raw.entries.associate { it.key.toString() to it.value } + ("nodes" to placed)
     }
 
-    private fun json(text: String): Map<*, *>? {
+    /** The JSON object in a model's answer, also when it wrapped it in words. */
+    internal fun json(text: String): Map<*, *>? {
         val bare = text.trim().let { Regex("^```(?:json)?\\s*(.*?)\\s*```$", RegexOption.DOT_MATCHES_ALL).find(it)?.groupValues?.get(1) ?: it }
         val start = bare.indexOf('{')
         val end = bare.lastIndexOf('}')

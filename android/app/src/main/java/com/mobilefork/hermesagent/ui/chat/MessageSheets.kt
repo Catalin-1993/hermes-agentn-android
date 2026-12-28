@@ -3,8 +3,6 @@ package com.mobilefork.hermesagent.ui.chat
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,33 +18,22 @@ import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
 import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
 import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
-import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 
 @Composable
 internal fun EditReplySheet(text: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     val words = LocalConversationStrings.current
     var draft by rememberSaveable { mutableStateOf(text) }
-    ShellEntrySheet(title = words.editReplyTitle, onDismiss = onDismiss, testTag = "HermesEditReplySheet") {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth().testTag("HermesEditReplyInput"),
-            textStyle = MaterialTheme.typography.bodyLarge,
-            minLines = 6,
-            maxLines = 14,
-        )
-        Text(words.editReplyNote, style = MaterialTheme.typography.bodySmall, color = LocalHermesGlassTokens.current.mutedText)
-        Button(
-            onClick = { onSave(draft) },
-            enabled = draft.isNotBlank() && draft.trim() != text.trim(),
-            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("HermesEditReplySave"),
-        ) { Text(LocalShellStrings.current.save) }
+    ShellEntrySheet(title = words.editReplyTitle, onDismiss = onDismiss, testTag = "HermesEditReplySheet", note = words.editReplyNote, footer = {
+        ShellMainButton(LocalShellStrings.current.save, Modifier.testTag("HermesEditReplySave"), enabled = draft.isNotBlank() && draft.trim() != text.trim()) { onSave(draft) }
+    }) {
+        ShellEntryArea { ShellEntryField(draft, { draft = it }, "", "HermesEditReplyInput", minLines = 6, maxLines = 14) }
     }
 }
 
@@ -69,7 +56,7 @@ internal fun ReplySourcesSheet(sources: List<ReplySource>, onDismiss: () -> Unit
                     title = source.title,
                     subtitle = source.detail,
                     onClick = if (isPage) { { openPage(context, source.url) } } else null,
-                    leading = { ShellRowIcon(if (isPage) R.drawable.ic_set_globe else R.drawable.ic_tab_library) },
+                    leading = { SourceIcon(source, 28.dp) },
                     trailing = if (isPage) { { ShellChevron() } } else null,
                 )
             }

@@ -37,6 +37,9 @@ class ApprovalWords(languageTag: String) {
                 "create" -> t("Add to Library", "Adaugă în librărie", "Zur Bibliothek hinzufügen")
                 "update" -> t("Change a Library page", "Modifică o pagină din librărie", "Eine Seite der Bibliothek ändern")
                 "delete" -> t("Delete from Library", "Șterge din librărie", "Aus der Bibliothek löschen")
+                "append" -> t("Add to a Library page", "Adaugă într-o pagină din librărie", "Eine Seite der Bibliothek ergänzen")
+                "move" -> t("Move a Library page", "Mută o pagină din librărie", "Eine Seite der Bibliothek verschieben")
+                "restore" -> t("Bring back from the trash", "Readu din coș", "Aus dem Papierkorb zurückholen")
                 else -> title
             }
             "brain_calendar" -> when (kind) {
@@ -85,7 +88,10 @@ class ApprovalWords(languageTag: String) {
     }
 
     fun note(note: String): String = when {
-        note.startsWith("Pages inside") -> t("Pages inside this one are deleted with it.", "Paginile din interior se șterg odată cu ea.", "Die Seiten darin werden mitgelöscht.")
+        note.startsWith("Pages inside") -> t(
+            "It waits in the trash for 30 days, with the pages inside it.", "Stă 30 de zile în coș, împreună cu paginile din interior.",
+            "Sie bleibt 30 Tage im Papierkorb, mit den Seiten darin.",
+        )
         note.startsWith("This looks like a payment") -> t(
             "The details are read from the page. Check them before you pay.", "Datele sunt citite din pagină. Verifică-le înainte să plătești.",
             "Die Angaben stammen von der Seite. Prüfe sie vor dem Bezahlen.",
@@ -105,6 +111,17 @@ class ApprovalWords(languageTag: String) {
         "steps" -> t("Steps", "Pași", "Schritte")
         "category" -> t("Category", "Categorie", "Kategorie")
         "tags" -> t("Tags", "Etichete", "Schlagwörter")
+        "favorite" -> t("Favorite", "Favorită", "Favorit")
+        "parent_id" -> t("Inside the page", "În pagina", "In der Seite")
+        "page_id" -> t("Library page", "Pagina din librărie", "Seite der Bibliothek")
+        "end_date" -> t("Last day", "Ultima zi", "Letzter Tag")
+        "all_day" -> t("All day", "Toată ziua", "Ganztägig")
+        "repeat" -> t("Repeats", "Se repetă", "Wiederholung")
+        "repeat_every" -> t("Every how many", "O dată la", "Alle wie viele")
+        "repeat_until" -> t("Repeats until", "Se repetă până pe", "Wiederholt bis")
+        "reminders" -> t("Reminders", "Mementouri", "Erinnerungen")
+        "on_date" -> t("Day", "Ziua", "Tag")
+        "scope" -> t("Which ones", "Care dintre ele", "Welche")
         "path", "relative_path" -> t("File", "Fișier", "Datei")
         "command" -> t("Command", "Comandă", "Befehl")
         "old_string", "old_text" -> t("Replaces", "Înlocuiește", "Ersetzt")
@@ -123,5 +140,40 @@ class ApprovalWords(languageTag: String) {
         "button" -> t("Button", "Buton", "Knopf")
         "page" -> t("Page", "Pagina", "Seite")
         else -> key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
+    /** What a part says, where the agent's tools have a word of their own for it. */
+    fun value(key: String, value: String): String = if (value == "none" && key in setOf("parent_id", "location", "description", "repeat_until", "reminders", "page_id")) {
+        if (key == "parent_id") t("None, at the top of the Library", "Niciuna, direct în librărie", "Keine, direkt in der Bibliothek") else t("None", "Fără", "Ohne")
+    } else when (key) {
+        "scope" -> when (value) {
+            "this" -> t("Only this day", "Doar ziua aceasta", "Nur dieser Tag")
+            "following" -> t("This day and the later ones", "Ziua aceasta și cele de după", "Dieser Tag und alle späteren")
+            "all" -> t("Every one", "Toate", "Alle")
+            else -> value
+        }
+        "repeat" -> when (value) {
+            "none" -> t("Never", "Niciodată", "Nie")
+            "daily" -> t("Every day", "În fiecare zi", "Jeden Tag")
+            "weekdays" -> t("Monday to Friday", "De luni până vineri", "Montag bis Freitag")
+            "weekly" -> t("Every week", "În fiecare săptămână", "Jede Woche")
+            "monthly" -> t("Every month", "În fiecare lună", "Jeden Monat")
+            "yearly" -> t("Every year", "În fiecare an", "Jedes Jahr")
+            else -> value
+        }
+        "all_day", "favorite" -> when (value.lowercase()) {
+            "true" -> t("Yes", "Da", "Ja")
+            "false" -> t("No", "Nu", "Nein")
+            else -> value
+        }
+        "reminders" -> Regex("\\d+").findAll(value).map { it.value.toInt() }.toList().takeIf { it.isNotEmpty() }?.joinToString(", ") { minutes ->
+            when {
+                minutes == 0 -> t("when it starts", "când începe", "zu Beginn")
+                minutes % 1440 == 0 -> (minutes / 1440).let { if (it == 1) t("1 day before", "cu o zi înainte", "1 Tag vorher") else t("$it days before", "cu $it zile înainte", "$it Tage vorher") }
+                minutes % 60 == 0 -> (minutes / 60).let { if (it == 1) t("1 hour before", "cu o oră înainte", "1 Stunde vorher") else t("$it hours before", "cu $it ore înainte", "$it Stunden vorher") }
+                else -> t("$minutes min before", "cu $minutes min înainte", "$minutes Min. vorher")
+            }
+        } ?: value
+        else -> value
     }
 }

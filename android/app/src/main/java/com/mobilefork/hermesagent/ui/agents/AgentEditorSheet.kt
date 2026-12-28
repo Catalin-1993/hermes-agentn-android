@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -33,26 +34,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.ProviderPresets
 import com.mobilefork.hermesagent.ui.chat.freeFirst
 import com.mobilefork.hermesagent.ui.chat.usesDirectOpenAiCompatibleTransport
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.settings.SettingsDisclosure
+import com.mobilefork.hermesagent.ui.shell.ShellActionRow
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellNotice
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
-import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.shell.ShellSheetBody
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.shell.ShellSwitchRow
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.TonalButton
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -194,25 +198,18 @@ internal fun AgentEditorSheet(
         )
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(shell.deleteAgent) },
-            text = { Text(shell.deleteAgentConfirm(draft.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.delete(draft.id)
-                            .onSuccess {
-                                discardUnsavedPhoto(draft.avatarPath)
-                                onDismiss()
-                            }
-                            .onFailure { errorText = shell.agentSaveFailed }
-                    },
-                    modifier = Modifier.testTag("AgentDeleteConfirm"),
-                ) { Text(shell.delete) }
+        ShellConfirm(
+            shell.deleteAgent, shell.delete,
+            onConfirm = {
+                confirmDelete = false
+                viewModel.delete(draft.id)
+                    .onSuccess {
+                        discardUnsavedPhoto(draft.avatarPath)
+                        onDismiss()
+                    }
+                    .onFailure { errorText = shell.agentSaveFailed }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(shell.cancel) } },
+            onDismiss = { confirmDelete = false }, text = shell.deleteAgentConfirm(draft.name), destructive = true, confirmTag = "AgentDeleteConfirm",
         )
     }
 }
@@ -264,16 +261,16 @@ internal fun AgentEditorForm(
 ) {
     val shell = LocalShellStrings.current
     val nameTaken = !nameAvailable && draft.name.isNotBlank()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = ShellPageMargin)
-            .padding(bottom = bottomClearance)
-            .testTag("AgentEditor"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val saveButton: @Composable ColumnScope.() -> Unit = {
+        ShellMainButton(
+            if (isNew) shell.agentCreate else shell.save,
+            Modifier.testTag("AgentSave"),
+            enabled = saveEnabled && draft.name.isNotBlank() && nameAvailable,
+            done = savedNow,
+            onClick = onSave,
+        )
+    }
+    val fields: @Composable ColumnScope.() -> Unit = {
         if (showAvatar) Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,14 +335,29 @@ internal fun AgentEditorForm(
             }
         }
         if (errorText.isNotBlank()) ShellNotice(errorText, Modifier.testTag("AgentEditorError"), tone = MaterialTheme.colorScheme.error)
-        ShellMainButton(
-            if (isNew) shell.agentCreate else shell.save,
-            Modifier.testTag("AgentSave"),
-            enabled = saveEnabled && draft.name.isNotBlank() && nameAvailable,
-            done = savedNow,
-            onClick = onSave,
-        )
-        if (!isMain && !isNew) ShellQuietButton(shell.deleteAgent, Modifier.testTag("AgentDelete"), destructive = true, onClick = onDelete)
+        if (!isMain && !isNew) {
+            ShellGroup { ShellActionRow(shell.deleteAgent, R.drawable.ic_action_trash, Modifier.testTag("AgentDelete"), destructive = true, onClick = onDelete) }
+        }
+    }
+    if (showAvatar) {
+        ShellSheetBody("AgentEditor", footer = saveButton) {
+            ShellSheetHeader(if (isNew) shell.newAgent else draft.name)
+            fields()
+        }
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = ShellPageMargin)
+            .padding(bottom = bottomClearance)
+            .testTag("AgentEditor"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        fields()
+        saveButton()
     }
 }
 

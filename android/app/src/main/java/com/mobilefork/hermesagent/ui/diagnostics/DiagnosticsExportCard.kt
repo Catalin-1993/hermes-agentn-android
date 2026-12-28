@@ -39,6 +39,19 @@ internal fun DiagnosticsExportCard() {
     }
 }
 
+/** The same as a small page of its own: what the report holds, and one button that saves it. */
+@Composable
+internal fun DiagnosticsExportSheet(onDismiss: () -> Unit) {
+    val language = LocalHermesStrings.current.language
+    val muted = com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens.current.mutedText
+    val shell = com.mobilefork.hermesagent.ui.i18n.LocalShellStrings.current
+    val words = androidx.compose.runtime.remember(shell) { com.mobilefork.hermesagent.ui.i18n.ModelWords(shell.extra.mkLanguage) }
+    com.mobilefork.hermesagent.ui.shell.ShellEntrySheet(words.report, onDismiss, "AgentDiagnosticsCard", footer = { DiagnosticsExportControls() }) {
+        Text(diagnosticsExportText(language, "description"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(diagnosticsExportText(language, "privacy"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+    }
+}
+
 /** The same save operation is exposed in Settings and the older Device diagnostics card. */
 @Composable
 internal fun DiagnosticsExportControls(

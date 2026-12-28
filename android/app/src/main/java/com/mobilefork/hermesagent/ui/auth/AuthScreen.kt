@@ -50,7 +50,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.settings.DetailTitle
 import com.mobilefork.hermesagent.ui.settings.SettingsDisclosure
 import com.mobilefork.hermesagent.ui.shell.ShellActionItem
 import com.mobilefork.hermesagent.ui.shell.ShellActionRow
@@ -68,6 +67,7 @@ import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
 import com.mobilefork.hermesagent.ui.shell.ShellSearchField
 import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.shell.ShellStatusDot
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.HermesEasing
@@ -260,10 +260,7 @@ private fun AccountSheetFor(optionId: String?, uiState: AuthUiState, viewModel: 
         onOpenSettings()
     }
     ShellSheet(onDismiss, "AuthAccountSheet", Modifier.animateContentSize(tween(280, easing = HermesEasing))) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            MarketAppIcon(option.id, option.label, connected = false, size = 60.dp)
-            DetailTitle(option.label, option.description, Modifier.weight(1f))
-        }
+        ShellSheetHeader(option.label, note = option.description, leading = { MarketAppIcon(option.id, option.label, connected = false, size = 52.dp) })
         // Sign-in codes and failures arrive here, so they must stay visible over the page.
         AccountNotices(uiState, uiState.globalStatus.takeIf { it != before }.orEmpty(), viewModel, openSettings)
         ShellGroupCard {

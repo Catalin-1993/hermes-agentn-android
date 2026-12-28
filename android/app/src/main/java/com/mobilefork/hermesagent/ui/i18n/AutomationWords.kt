@@ -2,6 +2,9 @@ package com.mobilefork.hermesagent.ui.i18n
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mobilefork.hermesagent.automations.NodeKind
+import com.mobilefork.hermesagent.teach.TeachAct
+import com.mobilefork.hermesagent.teach.TeachStep
+import com.mobilefork.hermesagent.teach.shownAddress
 
 /**
  * The words of Automations (routines and workflows), the same ones Brain uses on the Mac, in English,
@@ -26,7 +29,55 @@ class AutomationWords(languageTag: String) {
     val onSchedule = t("On a schedule", "După un program", "Nach Zeitplan")
     val onScheduleHint = t("Pick the days and the time. It joins your automations.", "Alegi zilele și ora. Apare la automatizările tale.", "Wähle Tage und Uhrzeit. Es kommt zu deinen Automatisierungen.")
     val whenAsked = t("Only when I ask", "Doar când cer eu", "Nur wenn ich darum bitte")
-    val whenAskedHint = t("The agent learns it as a skill you can ask for in chat.", "Agentul o învață ca abilitate, pe care o ceri în chat.", "Der Agent lernt es als Skill, den du im Chat abrufen kannst.")
+    val whenAskedHint = t("The agent keeps it as a skill you can ask for in chat.", "Agentul o păstrează ca abilitate, pe care o ceri în chat.", "Der Agent behält es als Skill, den du im Chat abrufen kannst.")
+
+    // Showing it in the browser
+    val teachHint = t("Press Record, then do the task as you normally would.", "Apasă Înregistrează, apoi fă sarcina ca de obicei.", "Tippe auf Aufnehmen und erledige die Aufgabe wie gewohnt.")
+    val teachSearch = t("Search or type an address", "Caută sau scrie o adresă", "Suchen oder Adresse eingeben")
+    val teachRecord = t("Record", "Înregistrează", "Aufnehmen")
+    val teachRecording = t("Recording · Stop", "Înregistrez · Stop", "Aufnahme · Stopp")
+    val teachUndo = t("Remove the last step", "Scoate ultimul pas", "Letzten Schritt entfernen")
+    val teachFinish = t("Teach the agent", "Învață agentul", "Dem Agenten beibringen")
+    val planning = t("Making the plan…", "Fac planul…", "Ich mache den Plan…")
+    fun planningHint(steps: Int) = when (lang) {
+        1 -> "Agentul citește ${if (steps == 1) "pasul arătat" else "cei $steps pași arătați"}."
+        2 -> "Der Agent liest ${if (steps == 1) "den gezeigten Schritt" else "die $steps gezeigten Schritte"}."
+        else -> "The agent is reading the ${if (steps == 1) "step" else "$steps steps"} you showed."
+    }
+    val planFailed = t("The agent could not write the plan now, so these are your steps as you did them.", "Agentul n-a putut scrie planul acum, așa că aceștia sunt pașii tăi, așa cum i-ai făcut.", "Der Agent konnte den Plan gerade nicht schreiben, hier sind deine Schritte, wie du sie gemacht hast.")
+    val planAgain = t("Try again", "Încearcă din nou", "Erneut versuchen")
+    val planEnd = t("At the end", "La final", "Am Ende")
+    val planNote = t("Anything to add? (optional)", "Mai ai ceva de adăugat? (opțional)", "Noch etwas hinzufügen? (optional)")
+    fun quoted(name: String) = t("“$name”", "„$name”", "„$name“")
+    fun pressAlone(buttons: String) = t("Press $buttons without asking", "Apasă $buttons fără să întrebe", "$buttons ohne Rückfrage drücken")
+    val pressAloneHint = t("When it runs by itself. Payments and deletions always ask you.", "Când rulează singură. Plățile și ștergerile te întreabă mereu.", "Wenn es von selbst läuft. Zahlungen und Löschungen fragen dich immer.")
+    val leaveShowing = t("Leave without teaching?", "Ieși fără să-l înveți?", "Ohne Beibringen verlassen?")
+    val leaveShowingHint = t("The steps recorded so far are lost.", "Pașii înregistrați până acum se pierd.", "Die bisher aufgenommenen Schritte gehen verloren.")
+    val leave = t("Leave", "Ieși", "Verlassen")
+    fun learned(name: String) = t("Learned: $name", "Învățat: $name", "Gelernt: $name")
+    fun keepShown(name: String) = t("Keep this as a skill called “$name”, so I can ask you for it by name:", "Păstrează asta ca abilitate, cu numele „$name”, ca să ți-o pot cere după nume:", "Behalte das als Skill namens „$name“, damit ich dich danach fragen kann:")
+    fun askForShown(name: String) = t("Do “$name” now", "Fă acum „$name”", "Mach jetzt „$name“")
+    val tryShown = t("Try it now", "Încearcă acum", "Jetzt ausprobieren")
+    val watchShown = t("Working in the browser", "Lucrează în browser", "Arbeitet im Browser")
+
+    /** A recorded step in a few words, as the person reads it. */
+    fun shownStep(step: TeachStep): String {
+        val name = step.label.take(60)
+        val on = if (name.isBlank()) t("the page", "pagină", "der Seite") else quoted(name)
+        return when (step.act) {
+            TeachAct.Open -> t("Open", "Deschide", "Öffne") + " " + shownAddress(step.url)
+            TeachAct.Click -> t("Press $on", "Apasă $on", "Drücke $on")
+            TeachAct.Type -> if (step.secret) t("You sign in ($on)", "Te autentifici tu ($on)", "Du meldest dich an ($on)")
+                else t("Type “${step.value.take(60)}” in $on", "Scrie „${step.value.take(60)}” în $on", "Schreibe „${step.value.take(60)}“ in $on")
+            TeachAct.Choose -> t("Choose “${step.value.take(60)}” in $on", "Alege „${step.value.take(60)}” în $on", "Wähle „${step.value.take(60)}“ in $on")
+            TeachAct.Check -> if (step.value == "off") t("Clear $on", "Debifează $on", "Entferne den Haken bei $on") else t("Tick $on", "Bifează $on", "Setze den Haken bei $on")
+            TeachAct.Press -> t("Press Enter in $on", "Apasă Enter în $on", "Drücke Enter in $on")
+            TeachAct.Scroll -> if (step.value == "up") t("Scroll up", "Derulează în sus", "Scrolle nach oben") else t("Scroll down", "Derulează în jos", "Scrolle nach unten")
+            TeachAct.Back -> t("Go back", "Înapoi", "Zurück")
+            TeachAct.File -> t("You pick a file", "Alegi tu un fișier", "Du wählst eine Datei")
+            TeachAct.Frame -> t("Tap inside $on", "Apasă înăuntru, în $on", "Tippe innerhalb von $on")
+        }
+    }
     val newRoutine = t("New routine", "Rutină nouă", "Neue Routine")
     val newWorkflow = t("New workflow", "Workflow nou", "Neuer Workflow")
     val startTitle = t("What do you want to automate?", "Ce vrei să automatizezi?", "Was möchtest du automatisieren?")

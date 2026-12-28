@@ -1,9 +1,6 @@
 package com.mobilefork.hermesagent.ui.chat
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenuItem
@@ -24,10 +21,12 @@ import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.ui.i18n.LocalConversationStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
-import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.chosenInk
 
 /** What can be done with a conversation from a list of them. A null action is not offered there. */
@@ -104,35 +103,13 @@ internal fun ConversationMenu(
         MenuDivider()
         MenuRow(shell.delete, R.drawable.ic_action_trash, "ConversationDelete", destructive = true, onClick = choose { deleting = true })
     }
-    if (renaming) AlertDialog(
-        onDismissRequest = { renaming = false },
-        title = { Text(shell.rename) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it.take(192) },
-                    singleLine = true,
-                    label = { Text(shell.titleField) },
-                    modifier = Modifier.fillMaxWidth().testTag("HermesHistoryTitleInput"),
-                )
-                Text(shell.localOnlyNote)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = draft.isNotBlank(), onClick = { actions.onRename(id, draft); renaming = false }) { Text(shell.save) }
-        },
-        dismissButton = { TextButton(onClick = { renaming = false }) { Text(shell.cancel) } },
-    )
-    if (deleting) AlertDialog(
-        onDismissRequest = { deleting = false },
-        title = { Text(shell.delete) },
-        text = { Text(shell.deleteConfirm) },
-        confirmButton = {
-            TextButton(onClick = { deleting = false; actions.onDelete(id) }, modifier = Modifier.testTag("ConversationDeleteConfirm")) {
-                Text(shell.delete, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text(shell.cancel) } },
+    if (renaming) ShellEntrySheet(shell.rename, { renaming = false }, "HermesConversationRename", note = shell.localOnlyNote, footer = {
+        ShellMainButton(shell.save, Modifier.testTag("HermesConversationRenameSave"), enabled = draft.isNotBlank()) { actions.onRename(id, draft); renaming = false }
+    }) {
+        ShellEntryArea { ShellEntryField(draft, { draft = it.take(192) }, shell.titleField, "HermesHistoryTitleInput", primary = true, autoFocus = true) }
+    }
+    if (deleting) ShellConfirm(
+        shell.delete, shell.delete, { deleting = false; actions.onDelete(id) }, { deleting = false },
+        text = shell.deleteConfirm, destructive = true, confirmTag = "ConversationDeleteConfirm",
     )
 }

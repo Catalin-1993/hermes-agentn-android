@@ -1,30 +1,17 @@
 package com.mobilefork.hermesagent.ui.privacy
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.mobilefork.hermesagent.ui.i18n.*
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
 
 @Composable
 fun VoiceInputDisclosureDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
     val strings = LocalHermesStrings.current
-    AlertDialog(
-        modifier = Modifier.testTag("VoiceInputDisclosure"),
-        onDismissRequest = onDecline,
-        title = { Text(VoicePrivacyText.title(strings.language)) },
-        text = { Text(VoicePrivacyText.body(strings.language)) },
-        confirmButton = {
-            TextButton(onClick = onAccept, modifier = Modifier.testTag("VoiceInputConsentAccept")) {
-                Text(VoicePrivacyText.accept(strings.language))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDecline, modifier = Modifier.testTag("VoiceInputConsentDecline")) {
-                Text(strings.privacyText(PrivacyText.CANCEL))
-            }
-        },
+    ShellConfirm(
+        VoicePrivacyText.title(strings.language), VoicePrivacyText.accept(strings.language), onAccept, onDecline, Modifier.testTag("VoiceInputDisclosure"),
+        text = VoicePrivacyText.body(strings.language), dismiss = strings.privacyText(PrivacyText.CANCEL),
+        confirmTag = "VoiceInputConsentAccept", dismissTag = "VoiceInputConsentDecline",
     )
 }

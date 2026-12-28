@@ -10,9 +10,15 @@ import com.mobilefork.hermesagent.data.AppSettings
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.data.LocalModelDownloadRecord
 import com.mobilefork.hermesagent.data.LocalModelDownloadStore
-import com.mobilefork.hermesagent.models.VerifiedLocalModelArtifacts
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
+import com.mobilefork.hermesagent.models.VerifiedLocalModelArtifacts
 import com.mobilefork.hermesagent.models.persistPreferredModelRuntimeSelection
+import com.mobilefork.hermesagent.ui.i18n.settingsGenerationText
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -28,11 +34,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)

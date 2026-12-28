@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +28,13 @@ import com.mobilefork.hermesagent.data.McpRuntimePhase
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
 import com.mobilefork.hermesagent.ui.i18n.McpRuntimeText
 import com.mobilefork.hermesagent.ui.i18n.mcpRuntimeText
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.FilterChip
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.Switch
-import com.mobilefork.hermesagent.ui.theme.TextButton
 
 @Composable
 fun McpSettingsSection(
@@ -153,15 +153,9 @@ fun McpSettingsCard(
         }
     }
     if (confirmEnable) {
-        AlertDialog(
-            onDismissRequest = { confirmEnable = false },
-            title = { Text(strings.mcpRuntimeText(McpRuntimeText.ENABLE)) },
-            text = { Text(strings.mcpRuntimeText(McpRuntimeText.DISCLOSURE)) },
-            confirmButton = { TextButton(onClick = { confirmEnable = false; onEnable(true) },
-                modifier = Modifier.testTag("McpEnableConfirm")) {
-                Text(strings.mcpRuntimeText(McpRuntimeText.ENABLE_CONFIRM))
-            } },
-            dismissButton = { TextButton(onClick = { confirmEnable = false }) { Text(strings.mcpCancel()) } },
+        ShellConfirm(
+            strings.mcpRuntimeText(McpRuntimeText.ENABLE), strings.mcpRuntimeText(McpRuntimeText.ENABLE_CONFIRM), { confirmEnable = false; onEnable(true) }, { confirmEnable = false },
+            text = strings.mcpRuntimeText(McpRuntimeText.DISCLOSURE), dismiss = strings.mcpCancel(), confirmTag = "McpEnableConfirm",
         )
     }
 }
@@ -192,32 +186,26 @@ private fun McpQuickAddControls(
         }
     }
     dialog?.let { kind ->
-        AlertDialog(
-            onDismissRequest = { dialog = null; endpoint = ""; authorization = "" },
-            title = { Text(labels.getValue(kind)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, singleLine = true,
-                        label = { Text(if (kind == McpQuickTransport.STDIO) strings.mcpRuntimeText(McpRuntimeText.EXECUTABLE)
-                            else strings.mcpServerUrlLabel()) },
-                        modifier = Modifier.testTag("McpServerEndpointInput"))
-                    if (kind == McpQuickTransport.HTTP) {
-                        OutlinedTextField(value = authorization, onValueChange = { authorization = it }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            label = { Text(strings.optionalApiTokenLabel()) },
-                            modifier = Modifier.testTag("McpStreamableHttpAuthInput"))
-                    }
-                }
-            },
-            confirmButton = { TextButton(enabled = endpoint.isNotBlank(), onClick = {
+        val close = { dialog = null; endpoint = ""; authorization = "" }
+        ShellEntrySheet(labels.getValue(kind), close, "McpQuickAddSheet", footer = {
+            ShellMainButton(strings.mcpAddAndTest(), Modifier.testTag("McpQuickAddSave"), enabled = endpoint.isNotBlank()) {
                 when (kind) {
                     McpQuickTransport.STDIO -> onStdio(endpoint)
                     McpQuickTransport.SSE -> onSse(endpoint)
                     McpQuickTransport.HTTP -> onHttp(endpoint, authorization)
                 }
-                dialog = null; endpoint = ""; authorization = ""
-            }) { Text(strings.mcpAddAndTest()) } },
-            dismissButton = { TextButton(onClick = { dialog = null; endpoint = ""; authorization = "" }) { Text(strings.mcpCancel()) } },
-        )
+                close()
+            }
+        }) {
+            OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, singleLine = true,
+                label = { Text(if (kind == McpQuickTransport.STDIO) strings.mcpRuntimeText(McpRuntimeText.EXECUTABLE) else strings.mcpServerUrlLabel()) },
+                modifier = Modifier.fillMaxWidth().testTag("McpServerEndpointInput"))
+            if (kind == McpQuickTransport.HTTP) {
+                OutlinedTextField(value = authorization, onValueChange = { authorization = it }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(strings.optionalApiTokenLabel()) },
+                    modifier = Modifier.fillMaxWidth().testTag("McpStreamableHttpAuthInput"))
+            }
+        }
     }
 }

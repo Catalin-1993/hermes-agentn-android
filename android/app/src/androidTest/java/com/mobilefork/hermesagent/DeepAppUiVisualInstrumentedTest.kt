@@ -49,7 +49,7 @@ import com.mobilefork.hermesagent.ui.i18n.AppLanguage
 import com.mobilefork.hermesagent.ui.i18n.hermesStringsFor
 import com.mobilefork.hermesagent.ui.settings.LocalModelDownloadsSection
 import com.mobilefork.hermesagent.ui.settings.LocalModelDownloadsViewModel
-import com.mobilefork.hermesagent.ui.settings.settingsGenerationText
+import com.mobilefork.hermesagent.ui.i18n.settingsGenerationText
 import com.mobilefork.hermesagent.ui.shell.AppSection
 import com.mobilefork.hermesagent.ui.shell.AppShellScreen
 import com.mobilefork.hermesagent.ui.theme.HermesTheme

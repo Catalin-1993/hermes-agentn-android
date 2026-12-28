@@ -187,6 +187,7 @@ class ShellBottomEdgeTest {
         shadowOf(app.packageManager).addServiceIfNotPresent(service)
         shadowOf(app.packageManager).addIntentFilterForService(service, IntentFilter(RecognitionService.SERVICE_INTERFACE))
         com.mobilefork.hermesagent.ui.chat.VoiceSettings(app).phoneServiceExplained = true
+        com.mobilefork.hermesagent.voice.listenThroughOneRecognizer(app)
         open()
         tap("HermesChatMicButton")
         shadowOf(android.os.Looper.getMainLooper()).idle()

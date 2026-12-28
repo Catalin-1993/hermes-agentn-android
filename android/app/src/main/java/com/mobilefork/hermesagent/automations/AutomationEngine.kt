@@ -11,6 +11,10 @@ interface AutomationWorker {
     /** One turn of an agent (by its name; blank is the main agent), with its tools; returns its reply. */
     suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String? = null, model: String = ""): String
 
+    /** Does again what the person showed once in the browser ([shownTask]), then lets the agent finish it and say what came of it. */
+    suspend fun shown(shownTask: String, agentName: String, task: String, timeoutMinutes: Int, sessionId: String? = null, model: String = ""): String =
+        agent(agentName, task, timeoutMinutes, sessionId, model)
+
     /** One completion on the active model (or the one named), without tools; [images] are data URLs shown with the prompt. */
     suspend fun complete(system: String, prompt: String, model: String, images: List<String> = emptyList()): String
 
@@ -146,7 +150,11 @@ class AutomationEngine(
                 val task = FlowTemplates.render(template, values).trim()
                 if (task.isEmpty()) return Outcome(StepStatus.failed, error = w.errAgentTask)
                 val session = run.trigger["session"] as? String
-                val reply = worker.agent(node.text("agent"), withInput(task, template), node.int("timeout_min").coerceAtLeast(1), session, run.trigger["model"] as? String ?: "")
+                val shown = run.trigger["shown"] as? String
+                val model = run.trigger["model"] as? String ?: ""
+                val minutes = node.int("timeout_min").coerceAtLeast(1)
+                val reply = if (shown.isNullOrBlank()) worker.agent(node.text("agent"), withInput(task, template), minutes, session, model)
+                else worker.shown(shown, node.text("agent"), withInput(task, template), minutes, session, model)
                 Outcome(StepStatus.succeeded, reply, FlowTemplates.dataMap(reply))
             }
             NodeKind.Llm -> {

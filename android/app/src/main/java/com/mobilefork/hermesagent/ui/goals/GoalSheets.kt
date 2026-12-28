@@ -5,10 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,19 +41,23 @@ import com.mobilefork.hermesagent.goals.GoalStore
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellExtraStrings
+import com.mobilefork.hermesagent.ui.shell.ShellActionRow
+import com.mobilefork.hermesagent.ui.shell.ShellChipRow
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
 import com.mobilefork.hermesagent.ui.shell.ShellEntryField
 import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.shell.ShellFormLabel
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
+import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.shell.ShellSwitchRow
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.OutlinedButton
-import com.mobilefork.hermesagent.ui.theme.Switch
-import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.theme.SheetFieldShape
+import com.mobilefork.hermesagent.ui.theme.sheetFieldGround
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -108,54 +110,8 @@ internal fun NewGoalSheet(
         title = if (startCategory == GoalCategory.Other) shell.newGoal else category.title,
         onDismiss = onDismiss,
         testTag = "HermesNewGoalSheet",
-    ) {
-        ShellGroupCard {
-            ShellEntryField(
-                value = title,
-                onValueChange = { title = it.take(GoalStore.MAX_TITLE_CHARS) },
-                placeholder = shell.extra.goalNamePrompt,
-                testTag = "HermesKanbanTitleInput",
-                primary = true,
-                autoFocus = true,
-            )
-            ShellRowDivider(startInset = 16.dp)
-            ShellEntryField(
-                value = details,
-                onValueChange = { details = it },
-                placeholder = shell.extra.goalDetailsPrompt,
-                testTag = "HermesKanbanBodyInput",
-            )
-        }
-        if (category.examples.isNotEmpty()) {
-            ChipRow {
-                category.examples.forEachIndexed { index, example ->
-                    ShellChoiceChip(label = example, selected = title == example, onClick = { title = example }, testTag = "HermesGoalExample$index")
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(shell.extra.goalDeadlineTitle, style = MaterialTheme.typography.labelMedium, color = glass.mutedText)
-            ChipRow {
-                GoalDeadline.entries.forEach { choice ->
-                    ShellChoiceChip(
-                        label = choice.label(shell.extra),
-                        selected = deadline == choice,
-                        onClick = { deadline = choice },
-                        testTag = "HermesGoalDeadline_${choice.name}",
-                    )
-                }
-            }
-        }
-        ShellGroupCard {
-            ShellListRow(
-                title = words.goalPlanTitle(agentName),
-                subtitle = words.goalPlanBody,
-                onClick = { withPlan = !withPlan },
-                trailing = { Switch(checked = withPlan, onCheckedChange = { withPlan = it }, modifier = Modifier.testTag("HermesGoalPlanSwitch")) },
-            )
-        }
-        Button(
-            onClick = {
+        footer = {
+            ShellMainButton(shell.createGoal, Modifier.testTag("HermesKanbanCreateButton"), enabled = title.isNotBlank()) {
                 onCreate(
                     Goal(
                         id = "",
@@ -166,16 +122,55 @@ internal fun NewGoalSheet(
                     ),
                     withPlan,
                 )
-            },
-            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("HermesKanbanCreateButton"),
-            enabled = title.isNotBlank(),
-        ) { Text(shell.createGoal) }
+            }
+        },
+    ) {
+        ShellEntryArea {
+            ShellEntryField(
+                value = title,
+                onValueChange = { title = it.take(GoalStore.MAX_TITLE_CHARS) },
+                placeholder = shell.extra.goalNamePrompt,
+                testTag = "HermesKanbanTitleInput",
+                primary = true,
+                autoFocus = true,
+            )
+            ShellEntryField(
+                value = details,
+                onValueChange = { details = it },
+                placeholder = shell.extra.goalDetailsPrompt,
+                testTag = "HermesKanbanBodyInput",
+            )
+        }
+        // Only until something is written: after that they would replace the person's own words.
+        if (category.examples.isNotEmpty() && (title.isBlank() || title in category.examples)) {
+            ShellChipRow {
+                category.examples.forEachIndexed { index, example ->
+                    ShellChoiceChip(label = example, selected = title == example, onClick = { title = example }, testTag = "HermesGoalExample$index")
+                }
+            }
+        }
+        ShellFormLabel(shell.extra.goalDeadlineTitle)
+        ShellChipRow {
+            GoalDeadline.entries.forEach { choice ->
+                ShellChoiceChip(
+                    label = choice.label(shell.extra),
+                    selected = deadline == choice,
+                    onClick = { deadline = choice },
+                    testTag = "HermesGoalDeadline_${choice.name}",
+                )
+            }
+        }
+        ShellGroup {
+            ShellSwitchRow(
+                title = words.goalPlanTitle(agentName),
+                subtitle = words.goalPlanBody,
+                checked = withPlan,
+                onChange = { withPlan = it },
+                switchTag = "HermesGoalPlanSwitch",
+                leading = { ShellRowIcon(R.drawable.ic_menu_sparkle) },
+            )
+        }
     }
-}
-
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 /** One goal: its words, its plan as a list to tick, and what can be done with it. Changes are kept at once. */
@@ -194,9 +189,25 @@ internal fun GoalSheet(
     var details by rememberSaveable(goal.id) { mutableStateOf(goal.details) }
     var newStep by rememberSaveable(goal.id) { mutableStateOf("") }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    val meta = listOf(goal.category.words(words).title, goalDateText(goal.deadline).let { if (it.isBlank()) "" else shell.extra.goalDeadlineLine(it) })
-    ShellEntrySheet(title = meta.filter { it.isNotBlank() }.joinToString(" · "), onDismiss = onDismiss, testTag = "HermesGoalSheet") {
-        ShellGroupCard {
+    ShellEntrySheet(
+        title = goal.category.words(words).title,
+        note = goalDateText(goal.deadline).let { if (it.isBlank()) "" else shell.extra.goalDeadlineLine(it) },
+        onDismiss = onDismiss,
+        testTag = "HermesGoalSheet",
+        footer = {
+            val finish = {
+                onChange { it.copy(doneAtEpochMs = if (goal.isDone) 0L else System.currentTimeMillis()) }
+                onDismiss()
+            }
+            if (goal.isDone) {
+                ShellMainButton(words.goalReopen, Modifier.testTag("HermesGoalDone"), onClick = finish)
+            } else {
+                ShellMainButton(if (goal.steps.isEmpty()) words.goalAskPlan else words.goalAskUpdate, Modifier.testTag("HermesGoalAskAgent"), iconRes = R.drawable.ic_menu_sparkle, onClick = onAskAgent)
+                ShellQuietButton(shell.completeGoal, Modifier.testTag("HermesGoalDone"), onClick = finish)
+            }
+        },
+    ) {
+        ShellEntryArea {
             ShellEntryField(
                 value = title,
                 onValueChange = { text ->
@@ -208,88 +219,60 @@ internal fun GoalSheet(
                 testTag = "HermesGoalTitle",
                 primary = true,
             )
-            ShellRowDivider(startInset = 16.dp)
             ShellEntryField(
                 value = details,
                 onValueChange = { text -> details = text; onChange { it.copy(details = text.trim()) } },
                 placeholder = shell.goalDetails,
                 testTag = "HermesGoalDetails",
+                minLines = 1,
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     words.goalStepsTitle,
                     modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
-                Text(
-                    if (goal.steps.isEmpty()) words.goalStepsEmpty else words.goalStepsDone(goal.stepsDone, goal.steps.size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = glass.mutedText,
+                if (goal.steps.isNotEmpty()) {
+                    Text(words.goalStepsDone(goal.stepsDone, goal.steps.size), style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
+                }
+            }
+            goal.steps.forEachIndexed { index, step ->
+                GoalStepRow(
+                    step = step,
+                    onToggle = { done -> onChange { now -> now.withStep(index, step) { it.copy(done = done) } } },
+                    onRemove = { onChange { now -> now.withStep(index, step) { null } } },
                 )
             }
-            ShellGroupCard {
-                goal.steps.forEachIndexed { index, step ->
-                    GoalStepRow(
-                        step = step,
-                        onToggle = { done -> onChange { now -> now.withStep(index, step) { it.copy(done = done) } } },
-                        onRemove = { onChange { now -> now.withStep(index, step) { null } } },
-                    )
-                    ShellRowDivider(startInset = 52.dp)
-                }
-                fun addStep() {
-                    val text = newStep.trim()
-                    if (text.isEmpty()) return
-                    onChange { it.copy(steps = (it.steps + GoalStep(text)).take(GoalStore.MAX_STEPS)) }
-                    newStep = ""
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ShellEntryField(
-                        value = newStep,
-                        onValueChange = { newStep = it },
-                        placeholder = words.goalAddStep,
-                        testTag = "HermesGoalNewStep",
-                        primary = true,
-                        onDone = ::addStep,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = ::addStep, enabled = newStep.isNotBlank(), modifier = Modifier.padding(end = 4.dp).testTag("HermesGoalAddStep")) {
-                        Icon(painterResource(R.drawable.ic_ui_plus), contentDescription = words.goalAddStep, modifier = Modifier.size(20.dp))
-                    }
+            fun addStep() {
+                val text = newStep.trim()
+                if (text.isEmpty()) return
+                onChange { it.copy(steps = (it.steps + GoalStep(text)).take(GoalStore.MAX_STEPS)) }
+                newStep = ""
+            }
+            Row(Modifier.padding(top = 10.dp).background(sheetFieldGround(), SheetFieldShape), verticalAlignment = Alignment.CenterVertically) {
+                ShellEntryField(
+                    value = newStep,
+                    onValueChange = { newStep = it },
+                    placeholder = words.goalAddStep,
+                    testTag = "HermesGoalNewStep",
+                    maxLines = 1,
+                    minLines = 1,
+                    onDone = ::addStep,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = ::addStep, enabled = newStep.isNotBlank(), modifier = Modifier.padding(end = 4.dp).testTag("HermesGoalAddStep")) {
+                    Icon(painterResource(R.drawable.ic_ui_plus), contentDescription = words.goalAddStep, modifier = Modifier.size(20.dp))
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!goal.isDone) {
-                Button(onClick = onAskAgent, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("HermesGoalAskAgent")) {
-                    Text(if (goal.steps.isEmpty()) words.goalAskPlan else words.goalAskUpdate)
-                }
-            }
-            OutlinedButton(
-                onClick = {
-                    onChange { it.copy(doneAtEpochMs = if (goal.isDone) 0L else System.currentTimeMillis()) }
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("HermesGoalDone"),
-            ) { Text(if (goal.isDone) words.goalReopen else shell.completeGoal) }
-            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().testTag("HermesGoalDelete")) {
-                Text(words.goalDelete, color = MaterialTheme.colorScheme.error)
-            }
+        ShellGroup {
+            ShellActionRow(words.goalDelete, R.drawable.ic_action_trash, Modifier.testTag("HermesGoalDelete"), destructive = true) { confirmDelete = true }
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(words.goalDelete) },
-            text = { Text(words.goalDeleteConfirm) },
-            confirmButton = {
-                TextButton(onClick = onDelete, modifier = Modifier.testTag("HermesGoalDeleteConfirm")) {
-                    Text(shell.delete, color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(shell.cancel) } },
-        )
+        ShellConfirm(words.goalDelete, shell.delete, onDelete, { confirmDelete = false }, text = words.goalDeleteConfirm, destructive = true, confirmTag = "HermesGoalDeleteConfirm")
     }
 }
 
@@ -307,7 +290,7 @@ private fun GoalStepRow(step: GoalStep, onToggle: (Boolean) -> Unit, onRemove: (
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .toggleable(value = step.done, role = Role.Checkbox, onValueChange = onToggle)
-            .padding(start = 16.dp),
+            .padding(start = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

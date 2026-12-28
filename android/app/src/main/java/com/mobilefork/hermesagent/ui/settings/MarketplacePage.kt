@@ -923,7 +923,7 @@ private fun MarketDetailSheet(
             is MarketItem.Agent -> {
                 val agent = item.agent
                 AgentHero(agent.art, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)))
-                DetailTitle(agent.name, "${extra.mkAgent} · ${agent.category.pick(lang)}")
+                ShellSheetHeader(agent.name, note = "${extra.mkAgent} · ${agent.category.pick(lang)}")
                 Text(agent.pitch.pick(lang), style = MaterialTheme.typography.bodyLarge)
                 Text(agent.title.pick(lang), style = MaterialTheme.typography.bodyMedium, color = glass.mutedText)
                 DetailButton(
@@ -990,10 +990,7 @@ private fun MarketDetailSheet(
 
 @Composable
 internal fun DetailHeading(@DrawableRes icon: Int, title: String, subtitle: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        ShellTile(icon, 56.dp)
-        DetailTitle(title, subtitle, Modifier.weight(1f))
-    }
+    ShellSheetHeader(title, note = subtitle, leading = { ShellTile(icon, 52.dp) })
 }
 
 @Composable

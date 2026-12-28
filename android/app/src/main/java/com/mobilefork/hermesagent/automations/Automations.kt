@@ -3,6 +3,7 @@ package com.mobilefork.hermesagent.automations
 import android.content.Context
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.teach.TaughtTasks
 import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ object Automations {
     private fun recoverOnce(context: Context, store: AutomationStore) {
         if (recovered === context) return
         recovered = context
+        TaughtTasks.tidy(context, store.routines().map { it.shownTask }.toSet())
         val engine = engine(context)
         store.activeRuns().forEach { run ->
             when (run.status) {
@@ -132,6 +134,7 @@ object Automations {
 
     fun deleteRoutine(context: Context, id: String) {
         store(context).runs(id).filter { it.status.active }.forEach { cancel(context, it.id) }
+        store(context).routine(id)?.let { TaughtTasks.delete(context, it.shownTask) }
         store(context).deleteRoutine(id)
         reschedule(context)
     }
@@ -162,6 +165,7 @@ object Automations {
             put("type", reason)
             if (routine.conversation == "same") put("session", routine.conversationId)
             if (routine.model.isNotBlank()) put("model", routine.model)
+            if (routine.shownTask.isNotBlank()) put("shown", routine.shownTask)
         }
         val runId = engine(context).start(id, routine = true, doc = routineDoc(context, routine), version = 1, trigger = trigger)
         store(context).saveRoutine(routine.copy(lastStatus = RunStatus.running.name))

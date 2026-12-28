@@ -27,6 +27,9 @@ import com.mobilefork.hermesagent.voice.DictationSession
 import com.mobilefork.hermesagent.voice.LocalSpeechEngine
 import com.mobilefork.hermesagent.voice.LocalVoiceListener
 import com.mobilefork.hermesagent.voice.LocalVoiceSession
+import com.mobilefork.hermesagent.voice.NO_INTERNET
+import com.mobilefork.hermesagent.voice.NO_LANGUAGE
+import com.mobilefork.hermesagent.voice.SpokenLanguages
 import com.mobilefork.hermesagent.voice.SystemDictationSession
 import com.mobilefork.hermesagent.voice.joinWords
 import kotlinx.coroutines.CoroutineScope
@@ -225,7 +228,7 @@ internal fun rememberChatDictation(
     /** The phone's own speech window, for phones whose recognizer works only that way. */
     fun openSpeechWindow() {
         dictation.onListening(true)
-        runCatching { speechLauncher.launch(SpeechInputController.buildIntent()) }.onFailure {
+        runCatching { speechLauncher.launch(SpeechInputController.buildIntent(SpokenLanguages.of(context).first())) }.onFailure {
             dictation.onListening(false)
             dictation.notice = VoiceNotice(strings.voiceRecognitionUnavailable())
         }
@@ -260,7 +263,8 @@ internal fun rememberChatDictation(
             override fun onFailed(message: String) {
                 dictation.ended()
                 // A recognizer that gives up at once does not work from inside an app on this phone.
-                if (!local && SystemClock.elapsedRealtime() - startedAt < 1_500L) openSpeechWindow() else dictation.notice = VoiceNotice(message)
+                val saysWhy = message == NO_INTERNET || message == NO_LANGUAGE
+                if (!local && !saysWhy && SystemClock.elapsedRealtime() - startedAt < 1_500L) openSpeechWindow() else dictation.notice = VoiceNotice(message)
             }
         }
         val session = if (local) LocalVoiceSession(context, listener, continuous = true) else SystemDictationSession(context, listener)

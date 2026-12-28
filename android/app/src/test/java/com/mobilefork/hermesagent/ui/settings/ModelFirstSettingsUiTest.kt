@@ -87,18 +87,26 @@ class ModelFirstSettingsUiTest {
         // Cloud is the first tab; the on-device model picker leads the second one.
         compose.onNodeWithTag("HermesModelsTab1").performClick()
         compose.onNodeWithTag("HermesImportModelButton").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithTag("HermesSettingsContentList")
-            .performScrollToNode(hasTestTag("ModelSettings-advanced"))
-        compose.onNodeWithTag("ModelSettings-advanced").performClick()
+        // Advanced is the fourth tab, after Cloud, On device and Voice: a short list, each row a page of its own.
+        compose.onNodeWithTag("HermesModelsTab3").performClick()
+        for (row in listOf("generation", "runtime", "advanced", "computer", "report")) compose.onNodeWithTag("ModelSettings-$row").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("LlamaCppRuntimeLane-turboquant").assertDoesNotExist()
+        compose.onNodeWithTag("ModelSettings-advanced").performScrollTo().performClick()
         val advancedChoice = compose.onNodeWithTag("LlamaCppRuntimeLane-turboquant")
         advancedChoice.performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle { assertEquals("turboquant", vm.uiState.value.llamaCppRuntimeLane) }
 
-        // Advanced is the fourth tab, after Cloud, On device and Voice.
-        compose.onNodeWithTag("HermesModelsTab3").performClick()
-        compose.onNodeWithTag("HermesSettingsContentList")
-            .performScrollToNode(hasTestTag("ModelSettings-generation"))
-        compose.onNodeWithTag("ModelSettings-generation").assertIsDisplayed()
+        // Voice: the language that is spoken is chosen by itself until the person picks one.
+        compose.onNodeWithTag("HermesModelsTab2").performClick()
+        val voice = com.mobilefork.hermesagent.ui.chat.VoiceSettings(application)
+        assertEquals("", voice.spokenLanguage)
+        compose.onNodeWithTag("HermesSpokenLanguage").performScrollTo().performClick()
+        compose.onNodeWithTag("HermesSpokenLanguage_ro-RO").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("ro-RO", voice.spokenLanguage) }
+        compose.onNodeWithTag("HermesSpokenLanguage").performScrollTo().performClick()
+        compose.onNodeWithTag("HermesSpokenLanguage_auto").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("", voice.spokenLanguage) }
+
         compose.onNodeWithTag("HermesModelsTab1").performClick()
         compose.onNodeWithTag("HermesSettingsContentList")
             .performScrollToNode(hasTestTag("HermesImportModelButton"))

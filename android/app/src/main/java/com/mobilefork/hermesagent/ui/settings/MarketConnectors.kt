@@ -35,6 +35,7 @@ import com.mobilefork.hermesagent.ui.i18n.MarketWords
 import com.mobilefork.hermesagent.ui.shell.ShellNotice
 import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
 import com.mobilefork.hermesagent.ui.shell.ShellSheet
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.theme.HermesEasing
 import com.mobilefork.hermesagent.ui.theme.HermesTileColors
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
@@ -100,10 +101,7 @@ internal fun ConnectorSheet(connector: Connector, state: MarketUiState, model: M
     val signing = state.signingIn?.takeIf { it.id == connector.id }
     val working = signing != null || state.busy == connector.id
     MarketSheet("HermesConnectorDetail", onDismiss) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ConnectorIcon(connector, 60.dp, check = false)
-            DetailTitle(connector.label, if (connector.account) words.withAccount else words.withoutAccount, Modifier.weight(1f))
-        }
+        ShellSheetHeader(connector.label, note = if (connector.account) words.withAccount else words.withoutAccount, leading = { ConnectorIcon(connector, 52.dp, check = false) })
         Text(connector.description, style = MaterialTheme.typography.bodyLarge)
         val problem = state.problems[connector.id] ?: connector.problem
         when {

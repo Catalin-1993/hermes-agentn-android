@@ -55,6 +55,10 @@ object SkillsBridge {
         return parseSnapshot(json)
     }
 
+    /** Keeps a task the person showed as a skill of their own; false when the agent's runtime is not there to take it. */
+    fun learnShownTask(context: Context, name: String, description: String, instructions: String): Boolean =
+        call("learn_shown_task", name, description, instructions, hermesHome(context)).optBoolean("ok", false)
+
     private fun parseSnapshot(json: JSONObject): SkillsSnapshot {
         return SkillsSnapshot(
             ok = json.optBoolean("ok", false),

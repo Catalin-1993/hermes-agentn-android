@@ -47,13 +47,20 @@ def _action(args: dict[str, Any]) -> str:
 
 def _library(args: dict[str, Any]) -> dict[str, Any] | None:
     action = _action(args)
-    titles = {"create": "Add to Library", "update": "Change a Library note", "delete": "Delete from Library"}
+    titles = {"create": "Add to Library", "update": "Change a Library note", "append": "Add to a Library page",
+              "move": "Move a Library page", "delete": "Delete from Library", "restore": "Bring back from the trash"}
     if action not in titles:
         return None
     target = args.get("title") or args.get("id") or ""
-    editable = [] if action == "delete" else ["title", "content", "tags"]
-    note = "Pages inside this note are deleted with it." if action == "delete" else ""
-    return {"kind": action, "title": titles[action], "target": str(target), "editable": editable, "note": note}
+    editable = {"create": ["title", "content", "tags"], "update": ["title", "content", "tags"], "append": ["content"]}.get(action, [])
+    note = "Pages inside this one go to the trash with it, for 30 days." if action == "delete" else ""
+    return {"kind": action, "title": titles[action], "target": str(target), "editable": editable, "note": note,
+            "emptied": _emptied(args, "parent_id")}
+
+
+def _emptied(args: dict[str, Any], *names: str) -> dict[str, str]:
+    """What the call takes away. An empty value is said on the card as well, or the person would accept it unseen."""
+    return {name: "none" for name in names if name in args and args[name] in ("", [])}
 
 
 def _calendar(args: dict[str, Any]) -> dict[str, Any] | None:
@@ -63,7 +70,8 @@ def _calendar(args: dict[str, Any]) -> dict[str, Any] | None:
         return None
     editable = [] if action == "delete" else ["title", "date", "start_time", "end_time", "location", "description"]
     return {"kind": action, "title": titles[action], "target": str(args.get("title") or args.get("id") or ""),
-            "editable": editable}
+            "editable": editable, "emptied": {} if action != "update" else _emptied(
+                args, "location", "description", "repeat", "repeat_until", "reminders", "page_id")}
 
 
 def _goals(args: dict[str, Any]) -> dict[str, Any] | None:
@@ -176,10 +184,10 @@ def proposal_for(tool_name: str, args: dict[str, Any] | None) -> dict[str, Any] 
         return None
     shown = {key: value for key, value in arguments.items() if value not in (None, "", [], {})}
     text = {key: _as_text(value) for key, value in shown.items()}
-    preview = {key: value[:_PREVIEW_CHARS] for key, value in text.items()}
+    preview = {**{key: value[:_PREVIEW_CHARS] for key, value in text.items()}, **proposal.pop("emptied", {})}
     # A shortened field stays read-only: accepting an edit of it would save the shortened text.
     truncated = [key for key, value in text.items() if len(value) > _PREVIEW_CHARS]
-    proposal["editable"] = [key for key in proposal["editable"] if key in preview and key not in truncated]
+    proposal["editable"] = [key for key in proposal["editable"] if key in text and key not in truncated]
     return {"tool": tool_name, "fields": preview, "truncated": truncated, **proposal}
 
 

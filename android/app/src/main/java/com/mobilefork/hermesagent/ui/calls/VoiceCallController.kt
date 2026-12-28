@@ -1,23 +1,22 @@
 package com.mobilefork.hermesagent.ui.calls
 
 import android.content.Context
-import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
 import com.mobilefork.hermesagent.ui.i18n.CallStrings
+import com.mobilefork.hermesagent.voice.DictationSession
+import com.mobilefork.hermesagent.voice.LocalVoiceListener
+import com.mobilefork.hermesagent.voice.LocalVoiceSession
+import com.mobilefork.hermesagent.voice.SystemDictationSession
 import com.mobilefork.hermesagent.voice.VoiceMouth
 import com.mobilefork.hermesagent.voice.followRecording
 import com.mobilefork.hermesagent.voice.joinWords
@@ -87,11 +86,12 @@ class VoiceCallController(
     private val _level = MutableStateFlow(0f)
     /** How loud the person is, 0..1, kept apart from [state] because it changes ten times a second. */
     val level: StateFlow<Float> = _level.asStateFlow()
-    private var localSession: com.mobilefork.hermesagent.voice.LocalVoiceSession? = null
+    /** What listens to the person's turn, whichever recognizer it uses. */
+    private var turnSession: DictationSession? = null
     private var bargeIn: com.mobilefork.hermesagent.voice.BargeInMonitor? = null
     private var preRoll: FloatArray? = null
     /** The dictation behind [VoiceCallState.holding], and the words of its earlier stretches. */
-    private var heldSession: com.mobilefork.hermesagent.voice.DictationSession? = null
+    private var heldSession: DictationSession? = null
     private var heldText = ""
     /** Each listening has its own number, so a result that arrives after it was stopped is ignored. */
     private var hearing = 0
@@ -111,8 +111,6 @@ class VoiceCallController(
     private val startedAtWall = System.currentTimeMillis()
     private var connectedAt = 0L
     private var ended = false
-    private var recognizer: SpeechRecognizer? = null
-    private var recognizerErrors = 0
     private var speech: TextToSpeech? = null
     private var speechReady = false
     private var speechFailed = false
@@ -339,9 +337,8 @@ class VoiceCallController(
         if (_state.value.holding) heldText = _state.value.heard
         heldSession?.cancel()
         heldSession = null
-        localSession?.cancel()
-        localSession = null
-        runCatching { recognizer?.cancel() }
+        turnSession?.cancel()
+        turnSession = null
         _level.value = 0f
     }
 
@@ -392,8 +389,6 @@ class VoiceCallController(
         stopHearing()
         interruptSpeech()
         runCatching { com.mobilefork.hermesagent.voice.LocalTtsEngine.stop() }
-        runCatching { recognizer?.cancel(); recognizer?.destroy() }
-        recognizer = null
         runCatching { speech?.stop(); speech?.shutdown() }
         speech = null
         runCatching { tones?.stopTone(); tones?.release() }
@@ -423,34 +418,7 @@ class VoiceCallController(
         val holding = _state.value.holding
         _state.update { it.copy(phase = CallPhase.Listening, heard = if (holding) heldText else "", error = "") }
         if (_state.value.muted || paused) return
-        if (holding) {
-            listenHeld()
-            return
-        }
-        if (localListeningReady()) {
-            listenLocal()
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            _state.update { it.copy(error = words.speechUnavailable) }
-            return
-        }
-        val active = recognizer ?: runCatching {
-            SpeechRecognizer.createSpeechRecognizer(context).also {
-                it.setRecognitionListener(listener)
-                recognizer = it
-            }
-        }.getOrNull()
-        if (active == null) {
-            _state.update { it.copy(error = words.speechUnavailable) }
-            return
-        }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
-            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-        runCatching { active.startListening(intent) }.onFailure { _state.update { s -> s.copy(error = words.speechUnavailable) } }
+        if (holding) listenHeld() else listenToTurn()
     }
 
     private fun localListeningReady(): Boolean =
@@ -458,50 +426,56 @@ class VoiceCallController(
             com.mobilefork.hermesagent.ui.chat.VoiceSettings(context).useLocalRecognition &&
             com.mobilefork.hermesagent.voice.LocalSpeechEngine.isAvailable(context)
 
-    /** Listens with the speech model on this phone: live words while speaking, and a pause ends the turn. */
-    private fun listenLocal() {
-        if (localSession?.isRunning == true) return
+    /** Live words while the person speaks, and a pause ends their turn. */
+    private fun listenToTurn() {
+        if (turnSession != null) return
         val mine = ++hearing
-        val session = com.mobilefork.hermesagent.voice.LocalVoiceSession(
-            context,
-            object : com.mobilefork.hermesagent.voice.LocalVoiceListener {
-                override fun onLevel(level: Float) {
-                    if (mine == hearing) _level.value = level
-                }
+        val voice = object : LocalVoiceListener {
+            override fun onLevel(level: Float) {
+                if (mine == hearing) _level.value = level
+            }
 
-                override fun onPartial(text: String) {
-                    if (mine == hearing && _state.value.phase == CallPhase.Listening) _state.update { it.copy(heard = text) }
-                }
+            override fun onPartial(text: String) {
+                if (mine == hearing && _state.value.phase == CallPhase.Listening) _state.update { it.copy(heard = text) }
+            }
 
-                override fun onListening() = Unit
-                override fun onTranscribing() = Unit
+            override fun onLanguage(tag: String) = speakIn(tag)
+            override fun onListening() = Unit
+            override fun onTranscribing() = Unit
 
-                override fun onResult(text: String) {
-                    if (mine != hearing) return
-                    localSession = null
-                    _level.value = 0f
-                    if (ended || _state.value.muted || _state.value.phase != CallPhase.Listening) return
-                    if (text.isBlank()) listenSoon() else submit(text)
-                }
+            override fun onResult(text: String) {
+                if (mine != hearing) return
+                turnSession = null
+                _level.value = 0f
+                if (ended || _state.value.muted || _state.value.phase != CallPhase.Listening) return
+                if (text.isBlank()) listenSoon() else submit(text)
+            }
 
-                override fun onFailed(message: String) {
-                    if (mine != hearing) return
-                    localSession = null
-                    _level.value = 0f
-                    if (!ended) _state.update { it.copy(error = message) }
-                }
-            },
-            preRoll.also { preRoll = null },
-        )
-        localSession = session
+            override fun onFailed(message: String) {
+                if (mine != hearing) return
+                turnSession = null
+                _level.value = 0f
+                if (!ended) _state.update { it.copy(error = message) }
+            }
+        }
+        val firstWords = preRoll.also { preRoll = null }
+        val session = if (localListeningReady()) LocalVoiceSession(context, voice, firstWords) else SystemDictationSession(context, voice, untilPause = true, before = firstWords)
+        turnSession = session
         session.start()
+    }
+
+    /** Someone who is heard in one language is answered in it: the phone's voice reads in that language too. */
+    private fun speakIn(tag: String) {
+        val engine = speech?.takeIf { speechReady } ?: return
+        val spoken = Locale.forLanguageTag(tag)
+        runCatching { if (engine.isLanguageAvailable(spoken) >= TextToSpeech.LANG_AVAILABLE) engine.language = spoken }
     }
 
     /** Keeps listening through every pause; only [doneTalking] sends what was said. */
     private fun listenHeld() {
         if (heldSession != null) return
         val mine = ++hearing
-        val voice = object : com.mobilefork.hermesagent.voice.LocalVoiceListener {
+        val voice = object : LocalVoiceListener {
             override fun onLevel(level: Float) {
                 if (mine == hearing) _level.value = level
             }
@@ -510,6 +484,7 @@ class VoiceCallController(
                 if (mine == hearing && _state.value.holding) _state.update { it.copy(heard = joinWords(heldText, text)) }
             }
 
+            override fun onLanguage(tag: String) = speakIn(tag)
             override fun onListening() = Unit
             override fun onTranscribing() = Unit
 
@@ -533,11 +508,7 @@ class VoiceCallController(
                 if (_state.value.holding) _state.update { it.copy(error = message) } else submitHeld("")
             }
         }
-        val session = if (localListeningReady()) {
-            com.mobilefork.hermesagent.voice.LocalVoiceSession(context, voice, continuous = true)
-        } else {
-            com.mobilefork.hermesagent.voice.SystemDictationSession(context, voice, locale)
-        }
+        val session = if (localListeningReady()) LocalVoiceSession(context, voice, continuous = true) else SystemDictationSession(context, voice)
         heldSession = session
         session.start()
     }
@@ -556,44 +527,6 @@ class VoiceCallController(
     private fun listenSoon(afterMs: Long = 350) {
         handler.removeCallbacks(listenAgain)
         handler.postDelayed(listenAgain, afterMs)
-    }
-
-    private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = Unit
-        override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) {
-            _level.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-        }
-        override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
-        override fun onEvent(eventType: Int, params: Bundle?) = Unit
-
-        override fun onPartialResults(partialResults: Bundle?) {
-            val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            if (text.isNotBlank() && _state.value.phase == CallPhase.Listening && !_state.value.holding) _state.update { it.copy(heard = text) }
-        }
-
-        override fun onResults(results: Bundle?) {
-            if (ended || _state.value.muted || _state.value.phase != CallPhase.Listening || _state.value.holding) return
-            recognizerErrors = 0
-            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-            if (text.isBlank()) listenSoon() else submit(text)
-        }
-
-        override fun onError(error: Int) {
-            if (ended || _state.value.phase != CallPhase.Listening || _state.value.muted || _state.value.holding) return
-            when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenSoon()
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> _state.update { it.copy(error = words.micNeeded) }
-                SpeechRecognizer.ERROR_CLIENT -> Unit
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                    runCatching { recognizer?.destroy() }
-                    recognizer = null
-                    listenSoon(700)
-                }
-                else -> if (++recognizerErrors <= 3) listenSoon(700) else _state.update { it.copy(error = words.speechUnavailable) }
-            }
-        }
     }
 
     // ---- the agent's turn ----

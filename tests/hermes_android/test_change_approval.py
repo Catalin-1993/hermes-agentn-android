@@ -11,7 +11,9 @@ def test_reads_pass_without_a_card():
     for tool, args in [
         ("brain_library", {"action": "list"}),
         ("brain_library", {"action": "read", "id": "l-1"}),
+        ("brain_library", {"action": "trash"}),
         ("brain_calendar", {"action": "list", "date": "2026-11-19"}),
+        ("brain_calendar", {"action": "free", "date": "2026-11-19"}),
         ("brain_goals", {"action": "read", "id": "g-1"}),
         ("read_file", {"path": "/x"}),
         ("terminal", {"command": "ls -la | grep notes"}),
@@ -22,7 +24,10 @@ def test_reads_pass_without_a_card():
 def test_every_change_waits_for_the_person():
     changes = [
         ("brain_library", {"action": "create", "title": "Grafice", "content": "x"}),
+        ("brain_library", {"action": "append", "id": "l-1", "content": "- [ ] milk"}),
+        ("brain_library", {"action": "move", "id": "l-1", "parent_id": "l-2"}),
         ("brain_library", {"action": "delete", "id": "l-1"}),
+        ("brain_library", {"action": "restore", "id": "l-1"}),
         ("brain_calendar", {"action": "update", "id": "e1", "title": "Dentist"}),
         ("brain_goals", {"action": "update", "id": "g-1", "steps": "Run 1 km"}),
         ("write_file", {"path": "/sdcard/a.html", "content": "<p>"}),
@@ -84,6 +89,25 @@ def test_a_field_too_long_to_show_whole_cannot_be_edited():
     answer = {"decision": "accept", "arguments": {"content": "short"}}
     _, edited = review_change("write_file", {"path": "/a", "content": long_text}, ask=lambda p: answer)
     assert edited is None or edited["content"] == long_text
+
+
+def test_what_a_call_takes_away_is_said_on_the_card():
+    moved = proposal_for("brain_library", {"action": "move", "id": "l-1", "parent_id": ""})
+    assert moved["fields"]["parent_id"] == "none"
+    event = proposal_for("brain_calendar", {"action": "update", "id": "e-1", "location": "", "reminders": [], "start_time": "10:00"})
+    assert (event["fields"]["location"], event["fields"]["reminders"]) == ("none", "none")
+    assert event["editable"] == ["start_time"]
+
+
+def test_no_action_that_changes_something_is_offered_without_a_card():
+    import tools.android_brain_tool  # noqa: F401  registers the tools
+    from tools.registry import registry
+
+    looks = {"list", "read", "free", "trash", "status"}
+    for name in ("brain_library", "brain_calendar"):
+        entry = registry.get_entry(name) if hasattr(registry, "get_entry") else registry._tools[name]
+        for action in set(entry.schema["parameters"]["properties"]["action"]["enum"]) - looks:
+            assert proposal_for(name, {"action": action, "id": "x"}), f"{name} {action}"
 
 
 def test_a_card_shows_what_will_change():

@@ -1,5 +1,8 @@
 package com.mobilefork.hermesagent.ui.chat
 
+import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
+import com.mobilefork.hermesagent.approval.PendingChange
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +38,42 @@ class NativeBrainToolsTest {
         assertEquals(setOf(NativeBrainTools.CALENDAR), NativeBrainTools.requestedFor("la 10", recent))
         assertTrue("a subject of its own is not an answer", NativeBrainTools.requestedFor("Scrie un eseu ".repeat(20), recent).isEmpty())
         assertEquals(setOf(NativeBrainTools.LIBRARY), NativeBrainTools.requestedFor("Pune asta în librărie", recent))
+    }
+
+    /** A phone model is offered exactly what a call may hold, and nothing that changes something runs unasked. */
+    @Test
+    fun everyActionOfferedIsAskedAboutWhenItChangesSomething() {
+        val specs = NativeBrainTools.specs()
+        for (at in 0 until specs.length()) {
+            val function = specs.getJSONObject(at).getJSONObject("function")
+            val name = function.getString("name")
+            val properties = function.getJSONObject("parameters").getJSONObject("properties")
+            assertEquals(name, NativeBrainTools.allowedKeys(name), properties.keys().asSequence().toSet())
+            val actions = properties.getJSONObject("action").getJSONArray("enum").let { all -> (0 until all.length()).map { all.getString(it) } }
+            (actions - setOf("list", "read", "free", "trash", "status")).forEach { action ->
+                assertEquals("$name $action", listOf(name to action), asked { NativeBrainTools.execute(name, JSONObject().put("action", action).put("id", "x").put("parent_id", "")) }.map { it.tool to it.kind })
+            }
+        }
+    }
+
+    @Test
+    fun whatACallTakesAwayIsSaidOnTheCard() {
+        val change = asked { NativeBrainTools.execute(NativeBrainTools.CALENDAR, JSONObject().put("action", "update").put("id", "e-1").put("location", "").put("start_time", "10:00")) }.single()
+        assertEquals(mapOf("location" to "none", "start_time" to "10:00"), change.fields.toMap() - setOf("action", "id"))
+        assertEquals("a value that is not there cannot be edited", setOf("start_time"), change.editable)
+    }
+
+    /** What the person is asked while [call] runs; every question is refused. */
+    private fun asked(call: () -> String): List<PendingChange> {
+        val seen = mutableListOf<PendingChange>()
+        val answer = java.util.concurrent.CompletableFuture.supplyAsync(call)
+        val end = System.currentTimeMillis() + 5_000
+        while (!answer.isDone && System.currentTimeMillis() < end) {
+            ChangeApprovalCenter.pending.value.filter { change -> seen.none { it.id == change.id } }.forEach { seen += it; ChangeApprovalCenter.reject(it.id) }
+            Thread.sleep(2)
+        }
+        assertTrue(answer.get(), JSONObject(answer.get()).optBoolean("rejected"))
+        return seen
     }
 
     private fun pinnedRoute(text: String, chatCompletions: Boolean = true, deviceTools: Boolean = false, playEdition: Boolean = false) =

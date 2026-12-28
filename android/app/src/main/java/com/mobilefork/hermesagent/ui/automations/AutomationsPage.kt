@@ -68,8 +68,10 @@ import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
 import com.mobilefork.hermesagent.ui.shell.ShellBoxVeil
 import com.mobilefork.hermesagent.ui.shell.ShellChoiceChip
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
 import com.mobilefork.hermesagent.ui.shell.ShellFloatingBox
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
@@ -79,12 +81,10 @@ import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellSubpageHeader
 import com.mobilefork.hermesagent.ui.shell.shellAboveBarAndKeyboardInsideSystemBars
 import com.mobilefork.hermesagent.ui.shell.shellBoxClearance
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.HermesBackdrop
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.Job
 
 /**
@@ -326,17 +326,14 @@ internal fun AutomationRow(item: AutomationItem, onOpen: () -> Unit) {
         },
     )
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(if (item.routine) words.deleteRoutineConfirm else words.confirmDelete(item.name)) },
-            text = { Text(if (item.routine) words.deleteRoutineHint else words.confirmDeleteHint) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = false
-                    if (item.routine) Automations.deleteRoutine(context, id) else Automations.deleteWorkflow(context, id)
-                }, modifier = Modifier.testTag("HermesAutomationDeleteConfirm")) { Text(words.delete, color = MaterialTheme.colorScheme.error) }
+        ShellConfirm(
+            if (item.routine) words.deleteRoutineConfirm else words.confirmDelete(item.name), words.delete,
+            onConfirm = {
+                confirm = false
+                if (item.routine) Automations.deleteRoutine(context, id) else Automations.deleteWorkflow(context, id)
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(words.cancel) } },
+            onDismiss = { confirm = false }, text = if (item.routine) words.deleteRoutineHint else words.confirmDeleteHint, dismiss = words.cancel,
+            destructive = true, confirmTag = "HermesAutomationDeleteConfirm",
         )
     }
 }

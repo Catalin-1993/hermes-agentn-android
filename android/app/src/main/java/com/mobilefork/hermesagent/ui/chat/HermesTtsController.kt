@@ -49,6 +49,21 @@ class VoiceSettings(context: Context) {
         get() = preferences.getBoolean("speech_service_accepted", false)
         set(value) = preferences.edit().putBoolean("speech_service_accepted", value).apply()
 
+    /** The language the person said they speak to the microphone. Empty: it is found out while they speak. */
+    var spokenLanguage: String
+        get() = preferences.getString("spoken_language", "").orEmpty()
+        set(value) = preferences.edit().putString("spoken_language", value).apply()
+
+    /** The language that was understood last. */
+    var lastSpokenLanguage: String
+        get() = preferences.getString("last_spoken_language", "").orEmpty()
+        set(value) = preferences.edit().putString("last_spoken_language", value).apply()
+
+    /** The phone whose recognizer turned out to listen only to the microphone, never to a recording. */
+    var deafRecognizer: String
+        get() = preferences.getString("deaf_recognizer", "").orEmpty()
+        set(value) = preferences.edit().putString("deaf_recognizer", value).apply()
+
     /** Whether the microphone uses the speech model on this phone, once it is downloaded. */
     var useLocalRecognition: Boolean
         get() = preferences.getBoolean("local_recognition", true)

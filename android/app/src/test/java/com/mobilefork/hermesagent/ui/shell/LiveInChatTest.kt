@@ -55,6 +55,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSpeechRecognizer
+import com.mobilefork.hermesagent.voice.listenThroughOneRecognizer
 import java.io.File
 
 /** Talking live without leaving the chat: the call's controls and its light are on the message box. */
@@ -98,6 +99,7 @@ class LiveInChatTest {
             )
             AppSettingsStore(app).update { it.copy(languageTag = "ro") }
         }
+        listenThroughOneRecognizer(app)
         val settings = AppSettingsStore(app).update {
             if (dark) {
                 it.copy(themeBackgroundHex = "#000000", themeSurfaceHex = "#17171A", themeSurfaceVariantHex = "#2A2A2E")
@@ -257,6 +259,8 @@ class LiveInChatTest {
         compose.onNodeWithTag("HermesChatInput").performTextInput("half a draft")
         settle()
         hear { triggerOnResults(words("spoken words")) }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        settle()
         isInTheChat("spoken words")
         compose.onNodeWithText("half a draft").assertExists()
     }

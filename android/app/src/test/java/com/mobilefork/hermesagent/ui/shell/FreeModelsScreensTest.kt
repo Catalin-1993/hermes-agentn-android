@@ -107,7 +107,10 @@ class FreeModelsScreensTest {
     /** performScrollTo never ends while the clock is held, so the list is moved by hand. */
     private fun reveal(what: SemanticsMatcher): SemanticsNodeInteraction {
         val node = compose.onNode(what)
-        val list = compose.onAllNodes(hasScrollAction() and hasAnyDescendant(what))[0]
+        val lists = compose.onAllNodes(hasScrollAction() and hasAnyDescendant(what))
+        // A sheet's buttons stand still below what scrolls.
+        if (lists.fetchSemanticsNodes().isEmpty()) return node
+        val list = lists[0]
         val at = node.fetchSemanticsNode()
         val view = list.fetchSemanticsNode().boundsInRoot
         val top = at.positionInRoot.y

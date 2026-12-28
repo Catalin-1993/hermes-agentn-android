@@ -21,6 +21,7 @@ import com.mobilefork.hermesagent.api.HermesSseClient
 import com.mobilefork.hermesagent.backend.BackendKind
 import com.mobilefork.hermesagent.backend.HermesRuntimeManager
 import com.mobilefork.hermesagent.backend.OnDeviceBackendManager
+import com.mobilefork.hermesagent.browser.AgentBrowserTools
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettings
@@ -33,6 +34,8 @@ import com.mobilefork.hermesagent.freemodels.FreeModels
 import com.mobilefork.hermesagent.freemodels.FreeModelsRouter
 import com.mobilefork.hermesagent.models.LocalModelRuntimeSelectionAuthority
 import com.mobilefork.hermesagent.privacy.RemoteProcessingConsentStore
+import com.mobilefork.hermesagent.teach.ShownTaskRun
+import com.mobilefork.hermesagent.teach.TaughtTasks
 import com.mobilefork.hermesagent.ui.chat.RESPONSES_API_PROVIDERS
 import com.mobilefork.hermesagent.ui.chat.chatRuntimeRoutingAllowed
 import com.mobilefork.hermesagent.ui.chat.hermesLoopRoute
@@ -44,6 +47,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -156,6 +160,24 @@ class AppAutomationWorker(private val context: Context, private val words: () ->
             add(ChatMessage("user", task))
         }
         return ask(endpoint, messages, sessionId ?: "automation-" + java.util.UUID.randomUUID(), timeoutMinutes)
+    }
+
+    override suspend fun shown(shownTask: String, agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String): String {
+        val taught = TaughtTasks.get(context, shownTask) ?: return agent(agentName, task, timeoutMinutes, sessionId, model)
+        // Only the Hermes loop hands the agent the browser; any other model is led through it action by action.
+        val withBrowser = withContext(Dispatchers.IO) { endpointFor(agentNamed(agentName), model) }.agentLoop
+        val run = ShownTaskRun(
+            task = taught,
+            words = task,
+            browser = { args -> runInterruptible(Dispatchers.IO) { AgentBrowserTools(context).run(args) } },
+            complete = { system, prompt -> complete(system, prompt, model, emptyList()) },
+            agent = if (withBrowser) { text -> agent(agentName, text, timeoutMinutes, sessionId, model) } else null,
+        )
+        return try {
+            withTimeout(timeoutMinutes * 60_000L) { TaughtTasks.doing(taught) { run.go() } }
+        } catch (_: TimeoutCancellationException) {
+            throw StepFailed(words().errAgentTimeout(timeoutMinutes))
+        }
     }
 
     override suspend fun complete(system: String, prompt: String, model: String, images: List<String>): String {

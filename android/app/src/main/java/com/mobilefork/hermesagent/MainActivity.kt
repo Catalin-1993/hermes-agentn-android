@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import com.mobilefork.hermesagent.calendar.EventReminders
 import com.mobilefork.hermesagent.auth.AuthRuntimeApplier
 import com.mobilefork.hermesagent.automations.Automations
 import com.mobilefork.hermesagent.auth.OpenRouterOAuthClient
@@ -74,10 +75,14 @@ class MainActivity : ComponentActivity() {
         handleAutomationIntent(intent)
     }
 
-    /** A notification of a routine, a workflow or a chat opens it. */
+    /** A notification of a routine, a workflow, a chat or a calendar event opens it. */
     private fun handleAutomationIntent(intent: Intent?) {
         if (intent?.action == IslandNotice.ACTION_OPEN_CHAT) {
             Island.openRequests.value = intent.getStringExtra(IslandNotice.EXTRA_CONVERSATION)?.takeIf { it.isNotBlank() }
+            return
+        }
+        if (intent?.action == EventReminders.ACTION_OPEN) {
+            EventReminders.openRequests.value = EventReminders.target(intent)
             return
         }
         if (intent?.action != Automations.ACTION_OPEN) return

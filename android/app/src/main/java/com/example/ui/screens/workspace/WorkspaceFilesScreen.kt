@@ -27,9 +27,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.KnowledgeItem
 import com.example.data.model.WorkspaceMemoryScope
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import java.io.File
 import java.util.UUID
 
@@ -191,18 +193,12 @@ private fun TwoFieldDialog(
 ) {
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag(tag)) {
-                ProjectField(first, { first = it }, label = firstLabel)
-                ProjectField(second, { second = it }, label = secondLabel, minLines = 4)
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = first.isNotBlank(), onClick = { onConfirm(first, second) }) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    ShellEntrySheet(title, onDismiss, tag, footer = {
+        ShellMainButton("Add", Modifier.testTag("${tag}Save"), enabled = first.isNotBlank()) { onConfirm(first, second) }
+    }) {
+        ShellEntryArea {
+            ShellEntryField(first, { first = it }, firstLabel, "${tag}First", primary = true, autoFocus = true)
+            ShellEntryField(second, { second = it }, secondLabel, "${tag}Second", minLines = 4)
+        }
+    }
 }

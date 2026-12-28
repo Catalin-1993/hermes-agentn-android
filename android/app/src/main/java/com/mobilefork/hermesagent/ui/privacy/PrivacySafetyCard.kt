@@ -3,7 +3,6 @@ package com.mobilefork.hermesagent.ui.privacy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,13 +26,12 @@ import com.mobilefork.hermesagent.ui.i18n.privacyText
 import com.mobilefork.hermesagent.ui.i18n.revokeAccessibilityDisclosure
 import com.mobilefork.hermesagent.ui.i18n.revokeRemoteProcessing
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellRowDividerInset
 import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
-import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,12 +125,10 @@ fun PrivacySafetyCard(strings: HermesStrings) {
         LocalDataDeletionControl(strings)
     }
     selected?.let { receipt ->
-        AlertDialog(
-            onDismissRequest = { if (!busy) selected = null },
-            title = { Text(strings.privacyText(PrivacyText.DELETE)) },
-            text = { Text(receipt.id) },
-            confirmButton = {
-                TextButton(enabled = !busy, modifier = Modifier.testTag("ConfirmDeleteReport"), onClick = {
+        ShellConfirm(
+            strings.privacyText(PrivacyText.DELETE), strings.privacyText(PrivacyText.DELETE),
+            onConfirm = {
+                if (!busy) {
                     busy = true
                     scope.launch {
                         try {
@@ -145,11 +141,10 @@ fun PrivacySafetyCard(strings: HermesStrings) {
                             selected = null
                         } finally { busy = false }
                     }
-                }) { Text(strings.privacyText(PrivacyText.DELETE)) }
+                }
             },
-            dismissButton = {
-                TextButton(enabled = !busy, onClick = { selected = null }) { Text(strings.privacyText(PrivacyText.CANCEL)) }
-            },
+            onDismiss = { if (!busy) selected = null }, text = receipt.id, dismiss = strings.privacyText(PrivacyText.CANCEL),
+            destructive = true, confirmTag = "ConfirmDeleteReport",
         )
     }
 }

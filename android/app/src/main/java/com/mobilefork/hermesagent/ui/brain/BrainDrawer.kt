@@ -67,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.library.edited
+import com.mobilefork.hermesagent.library.isNote
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
@@ -258,7 +260,7 @@ private fun DrawerPages(brainViewModel: BrainViewModel, onOpenPage: (BrainPage, 
     val hub = LocalHubStrings.current
     val words = LocalConversationStrings.current
     val items by brainViewModel.libraryItems.collectAsState()
-    val latest = remember(items) { items.sortedByDescending { it.lastModified }.take(LATEST_PAGES) }
+    val latest = remember(items) { items.filter { it.isNote && it.title.isNotBlank() }.sortedByDescending { it.edited }.take(LATEST_PAGES) }
     var unfolded by rememberSaveable { mutableStateOf(false) }
 
     @Composable

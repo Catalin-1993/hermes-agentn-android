@@ -28,11 +28,6 @@ class FreeWords(languageTag: String) {
 
     // The services.
     val title = t("Free models", "Modele gratuite", "Kostenlose Modelle")
-    val intro = t(
-        "Connect one or more. When one reaches its limit, the next one answers. Paid models are never used.",
-        "Conectează unul sau mai multe. Când unul își atinge limita, răspunde următorul. Modelele cu plată nu sunt folosite niciodată.",
-        "Verbinde einen oder mehrere. Ist einer am Limit, antwortet der nächste. Kostenpflichtige Modelle werden nie verwendet.",
-    )
     fun about(service: FreeService) = when (service) {
         FreeService.OpenRouter -> t("Start here: sign in, no key to copy", "Începe de aici: te conectezi, fără chei de copiat", "Hier beginnen: anmelden, kein Schlüssel nötig")
         FreeService.Gemini -> t("A good second one, also understands pictures", "O rezervă bună, înțelege și imagini", "Gute Reserve, versteht auch Bilder")
@@ -67,9 +62,9 @@ class FreeWords(languageTag: String) {
     val now = t("Models available now", "Modele disponibile acum", "Jetzt verfügbare Modelle")
     val seesImages = t("understands pictures", "înțelege imagini", "versteht Bilder")
     val privacy = t(
-        "Free services may keep your messages and use them to improve their products. Do not send passwords or private documents.",
-        "Serviciile gratuite pot păstra mesajele și le pot folosi ca să-și îmbunătățească produsele. Nu trimite parole sau documente private.",
-        "Kostenlose Dienste können deine Nachrichten speichern und zur Verbesserung ihrer Produkte nutzen. Sende keine Passwörter oder privaten Dokumente.",
+        "Paid models are never used. Free services may keep your messages, so send nothing private.",
+        "Modelele cu plată nu sunt folosite niciodată. Serviciile gratuite pot păstra mesajele, deci nu trimite nimic privat.",
+        "Kostenpflichtige Modelle werden nie verwendet. Kostenlose Dienste können Nachrichten speichern, sende also nichts Privates.",
     )
     fun used(count: Int, limit: Int) = when {
         limit > 0 -> t("Today: $count of about $limit requests", "Azi: $count din aproximativ $limit${de(limit)} cereri", "Heute: $count von etwa $limit Anfragen")

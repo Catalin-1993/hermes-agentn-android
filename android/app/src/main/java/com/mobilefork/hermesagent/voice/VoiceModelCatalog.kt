@@ -131,7 +131,7 @@ object VoiceModelCatalog {
             downloads = listOf(
                 VoiceDownload(
                     "kokoro-int8-multi-lang-v1_0.tar.bz2", "$TTS/kokoro-int8-multi-lang-v1_0.tar.bz2",
-                    132_353_410L, "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653", extract = true,
+                    132_371_493L, "986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7", extract = true,
                 ),
             ),
             voiceNames = KOKORO_VOICES.map { kokoroVoiceLabel(it) },
@@ -148,7 +148,7 @@ object VoiceModelCatalog {
             downloads = listOf(
                 VoiceDownload(
                     "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2", "$TTS/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2",
-                    98_336_520L, "2f3b88823cbbb9bf0b2477ec8ae7b3fec417b3a87b6bb5f256dba66f2ad967cb", extract = true,
+                    98_337_865L, "f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293", extract = true,
                 ),
             ),
         ),

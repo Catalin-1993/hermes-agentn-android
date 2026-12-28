@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
@@ -256,24 +257,12 @@ object AgentBrowser {
         view.layout(0, 0, width, height)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun view(context: Context): WebView {
         webView?.let { return it }
         val app = context.applicationContext
         val holder = MutableContextWrapper(app)
         val view = WebView(holder)
-        view.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            loadWithOverviewMode = true
-            useWideViewPort = true
-            builtInZoomControls = true
-            displayZoomControls = false
-            allowFileAccess = false
-            allowContentAccess = false
-            // A link that asks for a new window opens here, in the one page there is.
-            setSupportMultipleWindows(false)
-        }
+        view.setUpAsBrowser()
         view.webChromeClient = Chrome()
         view.webViewClient = Client(app)
         layOutOffScreen(view)
@@ -312,10 +301,7 @@ object AgentBrowser {
 
     private class Client(private val app: Context) : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val url = request.url.toString()
-            // Links to other apps (intent:, tel:, market:) are not followed: a page must not leave the browser.
-            if (!url.startsWith("http://") && !url.startsWith("https://")) return true
-            return HermesNetworkPolicy.isExternalNetworkBlocked(app, url)
+            return browserKeepsOut(app, request.url.toString())
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -339,11 +325,41 @@ object AgentBrowser {
     }
 }
 
-/** What was typed in an address field as a page to open: an address as it is, anything else a search. */
-internal fun browserAddressToUrl(raw: String): String? {
+/**
+ * One way of showing pages for every browser in the app, so what the person records in one looks the same to
+ * the agent in the other. They share their cookies too: a sign-in made in one holds in both.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+internal fun WebView.setUpAsBrowser() {
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        loadWithOverviewMode = true
+        useWideViewPort = true
+        builtInZoomControls = true
+        displayZoomControls = false
+        allowFileAccess = false
+        allowContentAccess = false
+        // A link that asks for a new window opens here, in the one page there is.
+        setSupportMultipleWindows(false)
+    }
+    // Sign-ins and cookie choices that sit in a frame of another site are kept, as in any browser.
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+}
+
+/** Links to other apps (intent:, tel:, market:) are not followed: a page must not leave the browser. Nor anything while offline. */
+internal fun browserKeepsOut(context: Context, url: String): Boolean =
+    (!url.startsWith("http://") && !url.startsWith("https://")) || HermesNetworkPolicy.isExternalNetworkBlocked(context, url)
+
+internal const val GOOGLE_HOME = "https://www.google.com/"
+internal const val GOOGLE_SEARCH = "https://www.google.com/search?q="
+private const val DUCK_SEARCH = "https://duckduckgo.com/?q="
+
+/** What was typed in an address field as a page to open: an address as it is, anything else a [search]. */
+internal fun browserAddressToUrl(raw: String, search: String = DUCK_SEARCH): String? {
     val text = raw.trim()
     if (text.isEmpty()) return null
     if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) return text
     val looksLikeAddress = !text.contains(' ') && !text.contains("://") && text.contains('.') && !text.endsWith('.')
-    return if (looksLikeAddress) "https://$text" else "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(text, "UTF-8")
+    return if (looksLikeAddress) "https://$text" else search + java.net.URLEncoder.encode(text, "UTF-8")
 }

@@ -756,6 +756,7 @@ fun ChatScreen(
                                     if (message.role != "user" && message.eventType != AgentEventType.FinalAnswer) {
                                         AgentEventCard(message = message)
                                     } else {
+                                        val latest = !uiState.isSending && index == visibleMessages.lastIndex && message.role != "user" && message.content.isNotBlank()
                                         ChatBubble(
                                             message = message,
                                             groupSender = message.senderAgentId
@@ -775,7 +776,8 @@ fun ChatScreen(
                                                     stepsSheetReplyId = reply.id
                                                 }
                                             },
-                                            latest = !uiState.isSending && index == visibleMessages.lastIndex && message.role != "user" && message.content.isNotBlank(),
+                                            latest = latest,
+                                            sources = remember(latest, message.id, uiState.messages) { if (latest) replySources(uiState.messages, message.id, conversationWords) else emptyList() },
                                         )
                                     }
                                     asksByMessage[message.id]?.let { ChatAsks(it, uiState.activeConversationId) }
@@ -1284,6 +1286,8 @@ private fun ChatBubble(
     workTrail: WorkTrail? = null,
     /** The newest reply, and it is finished: what is done most with one stands under it. */
     latest: Boolean = false,
+    /** What the newest reply rests on, for the dots after its buttons. */
+    sources: List<ReplySource> = emptyList(),
 ) {
     val isUser = message.role == "user"
     // A reply that was empty when it first showed is being written now, so its words come in one after
@@ -1385,7 +1389,7 @@ private fun ChatBubble(
                         Text(message.reaction, Modifier.padding(horizontal = 4.dp).testTag("HermesMessageReaction"), style = MaterialTheme.typography.titleMedium)
                     }
                     AnimatedVisibility(visible = latest, enter = fadeIn(tween(260, delayMillis = 120)) + expandVertically(tween(260, easing = HermesEasing)), exit = fadeOut(tween(90)) + shrinkVertically(tween(180))) {
-                        ReplyActions(actions, onMore = ::openActions)
+                        ReplyActions(actions, sources, onMore = ::openActions)
                     }
                 }
                 ChatMessageActionMenu(
@@ -1427,7 +1431,7 @@ private fun MessageText(onTap: (androidx.compose.ui.geometry.Offset) -> Unit, mo
 
 /** What is done most with a reply, as bare icons in line with its words; the last one opens all the rest. */
 @Composable
-private fun ReplyActions(actions: MessageActions, onMore: (androidx.compose.ui.geometry.Offset) -> Unit) {
+private fun ReplyActions(actions: MessageActions, sources: List<ReplySource>, onMore: (androidx.compose.ui.geometry.Offset) -> Unit) {
     val shell = LocalShellStrings.current
     var more by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // The first icon, not the room around it, stands where the words start.
@@ -1435,7 +1439,8 @@ private fun ReplyActions(actions: MessageActions, onMore: (androidx.compose.ui.g
         CopyAction("HermesReplyCopy", actions.copy)
         actions.speak?.let { ReplyAction(R.drawable.ic_action_speaker, shell.speakReply, "HermesReplySpeak", onClick = it) }
         actions.regenerate?.let { ReplyAction(R.drawable.ic_action_refresh, LocalConversationStrings.current.regenerate, "HermesReplyRegenerate", onClick = it) }
-        ReplyAction(R.drawable.ic_ui_more_horiz, shell.more, "HermesReplyMore", Modifier.onGloballyPositioned { more = it.positionInWindow() }) { onMore(more) }
+        ReplyAction(R.drawable.ic_ui_more_vert, shell.more, "HermesReplyMore", Modifier.onGloballyPositioned { more = it.positionInWindow() }) { onMore(more) }
+        actions.sources?.let { open -> SourceDots(sources, open) }
     }
 }
 

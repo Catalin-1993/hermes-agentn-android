@@ -80,6 +80,9 @@ import com.mobilefork.hermesagent.data.AppSettingsPersistenceException
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.data.OnboardingStore
 import com.mobilefork.hermesagent.data.ProviderPresets
+import com.mobilefork.hermesagent.data.SkillsBridge
+import com.mobilefork.hermesagent.teach.TaughtTask
+import com.mobilefork.hermesagent.teach.TaughtTasks
 import com.mobilefork.hermesagent.island.Island
 import com.mobilefork.hermesagent.island.IslandTarget
 import com.mobilefork.hermesagent.ui.agents.AgentBrowserControlPage
@@ -95,8 +98,13 @@ import com.mobilefork.hermesagent.ui.automations.AutomationTarget
 import com.mobilefork.hermesagent.ui.automations.AutomationsPage
 import com.mobilefork.hermesagent.ui.boot.BootUiState
 import com.mobilefork.hermesagent.ui.brain.BrainDrawer
+import com.mobilefork.hermesagent.calendar.EventReminders
+import com.mobilefork.hermesagent.ui.brain.AgentDoor
 import com.mobilefork.hermesagent.ui.brain.BrainPage
 import com.mobilefork.hermesagent.ui.brain.BrainPageHost
+import com.mobilefork.hermesagent.ui.chat.LibraryPick
+import com.mobilefork.hermesagent.ui.chat.LibraryPickKind
+import com.mobilefork.hermesagent.ui.chat.attachLibraryPick
 import com.mobilefork.hermesagent.ui.brain.BrainViewModel
 import com.mobilefork.hermesagent.ui.calls.AgentCallHost
 import com.mobilefork.hermesagent.ui.calls.CallKind
@@ -122,6 +130,7 @@ import com.mobilefork.hermesagent.ui.hub.ShortcutsScreen
 import com.mobilefork.hermesagent.ui.hub.TemplateState
 import com.mobilefork.hermesagent.ui.hub.launchApp
 import com.mobilefork.hermesagent.ui.hub.openStorePage
+import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.AppLanguage
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalCallStrings
@@ -154,7 +163,9 @@ import com.mobilefork.hermesagent.ui.theme.normalizeThemeCardShape
 import com.mobilefork.hermesagent.ui.theme.normalizeThemeHex
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class ShellSettingsState(
     val languageTag: String = AppLanguage.ENGLISH.tag,
@@ -242,6 +253,8 @@ fun AppShellScreen(
     val menuScope = rememberCoroutineScope()
     var brainPageName by rememberSaveable { mutableStateOf<String?>(null) }
     var brainProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The calendar or library page this one was opened from, as "Calendar 2026-03-01"; closing goes back to it.
+    var brainReturn by rememberSaveable { mutableStateOf<String?>(null) }
     val brainChat: ChatViewModel = viewModel()
     val brainData: BrainViewModel = viewModel()
     // The agent being called, or null. Not saved: turning the phone ends a call, it never redials.
@@ -340,9 +353,19 @@ fun AppShellScreen(
         }
     }
 
+    fun openBrainPage(page: BrainPage?, id: String? = null, returnTo: String? = null) {
+        brainPageName = page?.name
+        brainProjectId = id
+        brainReturn = returnTo
+    }
+
+    fun closeBrainPage() {
+        val back = brainReturn
+        openBrainPage(back?.let { BrainPage.valueOf(it.substringBefore(' ')) }, back?.substringAfter(' ', "")?.ifBlank { null })
+    }
+
     fun navigateToSection(section: AppSection) {
-        brainPageName = null
-        brainProjectId = null
+        openBrainPage(null)
         libraryChild = false
         refreshShellSettings()
         settingsPageTitle = null
@@ -360,9 +383,8 @@ fun AppShellScreen(
         val page = item.page
         if (page != null) {
             val section = currentSection
-            brainProjectId = null
             libraryChild = false
-            brainPageName = page.name
+            openBrainPage(page)
             if (section != currentSection) showActionSheet = false
         } else {
             item.section?.let(::navigateToSection)
@@ -374,21 +396,15 @@ fun AppShellScreen(
         val project = entry.projectId
         val page = entry.pageId
         when {
-            project != null -> {
-                brainProjectId = project
-                brainPageName = BrainPage.Projects.name
-            }
-            page != null -> {
-                brainProjectId = page
-                brainPageName = BrainPage.Library.name
-            }
+            project != null -> openBrainPage(BrainPage.Projects, project)
+            page != null -> openBrainPage(BrainPage.Library, page)
             entry.item != null -> openDockItem(entry.item!!)
         }
     }
 
     fun openTemplate(template: LibraryTemplate) {
         when (template) {
-            LibraryTemplate.Notes -> brainPageName = BrainPage.Library.name
+            LibraryTemplate.Notes -> openBrainPage(BrainPage.Library)
             LibraryTemplate.Ideas -> {
                 navigateToSection(AppSection.Ideas)
                 libraryChild = true
@@ -430,8 +446,12 @@ fun AppShellScreen(
         subpageParent = AppSection.Hermes
     }
 
-    /** Sends a request written by a page of the app to the agent, and opens the chat on it. */
-    fun askAgent(prompt: String) {
+    fun attachFromLibrary(id: String) {
+        attachLibraryPick(context, LibraryPick(id, "", LibraryPickKind.Document))?.let(brainChat::attachFile)
+    }
+
+    /** Sends a request written by a page of the app to the agent, with an item of the library if it is about one, and opens the chat on it. */
+    fun askAgent(prompt: String, libraryItem: String? = null) {
         val now = brainChat.uiState.value
         // A page asks one agent, not a whole group.
         if (!now.isSending && brainChat.participantsFor(now.activeConversationId).isGroup) brainChat.startNewConversation(AgentProfile.MAIN_ID)
@@ -439,10 +459,26 @@ fun AppShellScreen(
         val chatNow = brainChat.uiState.value
         // A busy agent or a draft in the box would refuse a quick prompt without a word, and the request
         // would be lost; then it waits in the box, ready to send.
-        if (chatNow.isSending || chatNow.input.isNotBlank() || chatNow.attachments.isNotEmpty()) {
-            brainChat.updateInput(listOf(chatNow.input.trim(), prompt).filter { it.isNotBlank() }.joinToString("\n\n"))
-        } else {
-            brainChat.sendQuickPrompt(prompt)
+        val waits = chatNow.isSending || chatNow.input.isNotBlank() || chatNow.attachments.isNotEmpty()
+        libraryItem?.let(::attachFromLibrary)
+        when {
+            waits -> brainChat.updateInput(listOf(chatNow.input.trim(), prompt).filter { it.isNotBlank() }.joinToString("\n\n"))
+            libraryItem == null -> brainChat.sendQuickPrompt(prompt)
+            else -> brainChat.sendSpoken(prompt)
+        }
+    }
+
+    /** Keeps what was shown in the browser as a skill, and leaves the words that ask for it ready in a new chat. */
+    fun learnShownTask(task: TaughtTask, note: String) {
+        val words = AutomationWords(shellSettings.languageTag)
+        val kept = TaughtTasks.save(context, task.copy(name = task.name.ifBlank { words.untitled }, learned = true))
+        menuScope.launch {
+            val learned = withContext(Dispatchers.IO) { SkillsBridge.learnShownTask(context, kept.name, kept.goal.ifBlank { kept.name }, kept.guide(note)) }
+            if (!learned) return@launch askAgent(words.keepShown(kept.name) + "\n\n" + kept.guide(note))
+            Toast.makeText(context, words.learned(kept.name), Toast.LENGTH_LONG).show()
+            navigateToSection(AppSection.Hermes)
+            if (!brainChat.uiState.value.isSending) brainChat.startNewConversation(AgentProfile.MAIN_ID)
+            brainChat.updateInput(words.askForShown(kept.name))
         }
     }
 
@@ -454,7 +490,7 @@ fun AppShellScreen(
         if (libraryChild) {
             // Ideas and Goals come back to the library list they were opened from.
             navigateToSection(AppSection.Hermes)
-            brainPageName = BrainPage.Library.name
+            openBrainPage(BrainPage.Library)
             return
         }
         // One page opened from another (Settings > Connectors) returns to the page it came from.
@@ -464,10 +500,7 @@ fun AppShellScreen(
     }
 
     BackHandler(enabled = currentSection != AppSection.Hermes) { goBack() }
-    BackHandler(enabled = brainPageName != null) {
-        brainPageName = null
-        brainProjectId = null
-    }
+    BackHandler(enabled = brainPageName != null) { closeBrainPage() }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val activityContext = LocalContext.current
     fun openIslandTarget(target: IslandTarget) {
@@ -495,6 +528,15 @@ fun AppShellScreen(
         Island.openRequests.value = null
         Island.dismiss("chat-$id")
         openIslandTarget(IslandTarget.Chat(id))
+    }
+    // A calendar reminder that was tapped, or an event named on a page of the library: the calendar opens on it.
+    val askedEvent by EventReminders.openRequests.collectAsState()
+    LaunchedEffect(askedEvent) {
+        if (askedEvent == null) return@LaunchedEffect
+        automationTarget = null
+        agentPageId = null
+        // Opened from a page of the library, the calendar is already there and knows the way back.
+        if (brainPageName != BrainPage.Calendar.name) openDockItem(DockItem.Calendar)
     }
     val conversationActions = ConversationActions(
         onRename = brainChat::renameConversation,
@@ -540,8 +582,7 @@ fun AppShellScreen(
                         conversationActions = conversationActions,
                         brainViewModel = brainData,
                         onOpenPage = { page, projectId ->
-                            brainProjectId = projectId
-                            brainPageName = page.name
+                            openBrainPage(page, projectId)
                             menuScope.launch { drawerState.close() }
                         },
                         onOpenConversation = { id ->
@@ -608,11 +649,18 @@ fun AppShellScreen(
                                     chatViewModel = brainChat,
                                     brainViewModel = brainData,
                                     onOpenDrawer = { menuScope.launch { drawerState.open() } },
-                                    onClose = {
-                                        brainPageName = null
-                                        brainProjectId = null
-                                    },
+                                    onClose = ::closeBrainPage,
                                     onOpenChat = { navigateToSection(AppSection.Hermes) },
+                                    onOpenPage = { page, id, from -> openBrainPage(page, id, returnTo = "${shown.brainPage.name} ${from.orEmpty()}") },
+                                    returns = brainReturn != null,
+                                    door = AgentDoor(
+                                        onAsk = ::askAgent,
+                                        onWrite = { words, item ->
+                                            navigateToSection(AppSection.Hermes)
+                                            brainChat.updateInput(words)
+                                            item?.let(::attachFromLibrary)
+                                        },
+                                    ),
                                     onOpenSettingsTools = { openSettingsPage(com.mobilefork.hermesagent.ui.settings.SettingsPage.Tools) },
                                     templates = templates,
                                     onOpenTemplate = ::openTemplate,
@@ -810,7 +858,7 @@ fun AppShellScreen(
                                     agentName = remember(chatState.activeConversationId) {
                                         brainChat.participantsFor(chatState.activeConversationId).agent.name
                                     },
-                                    onAskAgent = ::askAgent,
+                                    onAskAgent = { askAgent(it) },
                                     modifier = Modifier.fillMaxSize(),
                                     extraBottomSpacing = ShellBottomClearance,
                                     showTitle = !shown.libraryChild,
@@ -943,15 +991,15 @@ fun AppShellScreen(
                 ShellOverlay(Unit.takeIf { teachBrowserOpen }) {
                     com.mobilefork.hermesagent.ui.teach.TeachBrowserHost(
                         onClose = { teachBrowserOpen = false },
-                        onTeach = { prompt ->
+                        onSchedule = { task, note ->
+                            taughtRoutine = TaughtTasks.save(context, task).asRoutine(note)
+                            teachBrowserOpen = false
+                            automationTarget = AutomationTarget.TAUGHT
+                        },
+                        onLearn = { task, note ->
                             teachBrowserOpen = false
                             automationTarget = null
-                            askAgent(prompt)
-                        },
-                        onSchedule = { routine ->
-                            teachBrowserOpen = false
-                            taughtRoutine = routine
-                            automationTarget = AutomationTarget.TAUGHT
+                            learnShownTask(task, note)
                         },
                     )
                 }

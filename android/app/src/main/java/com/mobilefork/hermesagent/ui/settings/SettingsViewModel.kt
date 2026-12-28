@@ -447,13 +447,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Answers through [provider] from now on: what its page was filled in with is saved in one go. A blank [key] keeps the saved one. */
+    fun useProvider(provider: String, baseUrl: String, model: String, key: String) {
+        updateProvider(provider)
+        _uiState.update { it.copy(baseUrl = baseUrl.trim(), model = model.trim(), apiKey = key.trim()) }
+        save()
+    }
+
     fun updateBaseUrl(value: String) = _uiState.update { it.copy(baseUrl = value) }
     fun updateModel(value: String) = _uiState.update { it.copy(model = value) }
     fun updateApiKey(value: String) {
         if (value.isNotBlank()) leaveOnDeviceModel()
         _uiState.update { it.copy(apiKey = value) }
     }
-    fun updateDataSaverMode(enabled: Boolean) = _uiState.update { it.copy(dataSaverMode = enabled) }
+    /** A switch does what it says at once: there is no Save beside it. */
+    fun updateDataSaverMode(enabled: Boolean) {
+        val saved = persistSettingsOrReport { it.copy(dataSaverMode = enabled) } ?: return
+        _uiState.update { it.copy(dataSaverMode = saved.dataSaverMode) }
+    }
+
     fun updateOfflineAirplaneMode(enabled: Boolean) {
         val generation = settingsSaveGeneration.beginSave()
         val persisted = try {
@@ -1107,9 +1119,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         copyProviderKeyPage(providerId, url, updateSuccessStatus = true)
     }
 
-    fun importSavedProviderCredential() {
-        val snapshot = _uiState.value
-        val preset = ProviderPresets.find(snapshot.provider)
+    fun importSavedProviderCredential() = importSavedProviderCredential(_uiState.value.provider)
+
+    fun importSavedProviderCredential(providerId: String) {
+        val preset = ProviderPresets.find(providerId)
+        // Another provider than the one in use: nothing about the one in use changes unless a credential is found.
+        val snapshot = _uiState.value.let {
+            if (it.provider == providerId) it else it.copy(provider = providerId, baseUrl = preset?.baseUrl.orEmpty(), model = preset?.modelHint.orEmpty())
+        }
         val providerLabel = preset?.label ?: snapshot.provider
         val strings = currentStrings()
         if (snapshot.provider.isBlank() || snapshot.provider == "custom") {
@@ -1218,6 +1235,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 settingsSaveGeneration.runIfCurrent(selectionGeneration) {
                     _uiState.update {
                         it.copy(
+                            provider = snapshot.provider,
                             baseUrl = resolvedBaseUrl,
                             model = resolvedModel,
                             apiKey = apiKey,

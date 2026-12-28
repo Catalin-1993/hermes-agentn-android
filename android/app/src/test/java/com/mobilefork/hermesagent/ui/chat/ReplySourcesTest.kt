@@ -50,4 +50,46 @@ class ReplySourcesTest {
         val found = sources(message("user", "q"), message("tool_result", "web_search\n$result"), message("assistant", "ok"))
         assertEquals(listOf("A", "B"), found.map { it.title })
     }
+
+    /** What the browser answers, cut where the app cuts a long tool result. */
+    private fun opened(url: String, title: String, text: String = "words ".repeat(2_000)) =
+        message("tool_result", "brain_browser\n" + org.json.JSONObject().put("url", url).put("title", title).put("text", text).toString().take(8_192))
+
+    @Test
+    fun aLongPageThatWasCutShortIsStillASource() {
+        val found = sources(
+            message("user", "q"),
+            opened("https://a.org/long", "A \"quoted\" title"),
+            opened("https://b.org/", "B"),
+            message("assistant", "ok"),
+        )
+        assertEquals(listOf("A \"quoted\" title" to "a.org", "B" to "b.org"), found.map { it.title to it.detail })
+    }
+
+    @Test
+    fun aSearchPageIsASourceOnlyWhenNothingElseWasOpened() {
+        val search = opened("https://duckduckgo.com/?q=best+phone&ia=web", "best phone at DuckDuckGo")
+        assertEquals(listOf("a.org"), sources(message("user", "q"), search, opened("https://a.org/x", "A"), message("assistant", "ok")).map { it.site })
+        val only = sources(message("user", "q"), search, message("assistant", "ok")).single()
+        assertEquals("best phone" to "Web search", only.title to only.detail)
+    }
+
+    @Test
+    fun aPageCountsOnceUnderItsOwnTitleAndPicturesDoNotCount() {
+        val found = sources(
+            message("user", "q"),
+            message("tool_call", "brain_browser\n{\"action\":\"open\",\"url\":\"https://www.a.org/x\"}"),
+            opened("https://www.a.org/x#part", "The page's title"),
+            message("tool_result", "brain_browser failed\n{\"error\":\"no\",\"url\":\"https://down.org\"}"),
+            message("assistant", "As [they say](https://a.org/x/) here. ![photo](https://img.org/p.png) https://img.org/q.jpg"),
+        )
+        assertEquals(listOf("The page's title"), found.map { it.title })
+        assertEquals(listOf("a.org"), found.map { it.site })
+    }
+
+    @Test
+    fun allSourcesAreListedNotOnlyTheFirstTwenty() {
+        val pages = (1..35).map { opened("https://site$it.org/", "Page $it") }
+        assertEquals(35, sources(message("user", "q"), *pages.toTypedArray(), message("assistant", "ok")).size)
+    }
 }

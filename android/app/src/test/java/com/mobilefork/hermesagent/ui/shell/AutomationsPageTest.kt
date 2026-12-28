@@ -47,6 +47,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -71,6 +72,8 @@ class AutomationsPageTest {
     private var chatBarAnswer = ""
     private val asked = mutableListOf<Triple<String, String, List<String>>>()
     private var modelIsSlow = false
+    private var modelWaits: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private val shownRuns = mutableListOf<String>()
 
     @Before
     fun answerWithoutAModel() {
@@ -79,9 +82,14 @@ class AutomationsPageTest {
         Automations.workerFor = { _, _ ->
             object : AutomationWorker {
                 override suspend fun agent(agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String) = "Azi ai două întâlniri și plouă după-amiază."
+                override suspend fun shown(shownTask: String, agentName: String, task: String, timeoutMinutes: Int, sessionId: String?, model: String): String {
+                    synchronized(shownRuns) { shownRuns += shownTask }
+                    return "Trimis."
+                }
                 override suspend fun complete(system: String, prompt: String, model: String, images: List<String>): String {
                     synchronized(asked) { asked += Triple(system, prompt, images) }
                     if (modelIsSlow) kotlinx.coroutines.awaitCancellation()
+                    modelWaits?.await()
                     return chatBarAnswer
                 }
                 override suspend fun media(kind: String, args: Map<String, Any?>) = "https://x/$kind"
@@ -270,6 +278,7 @@ class AutomationsPageTest {
     @Test
     fun whatIsSpokenAndCorrectedInTheChatBarIsWhatTheAgentGets() {
         chatBarAnswer = """{"action":"none","reply":"ok"}"""
+        com.mobilefork.hermesagent.voice.listenThroughOneRecognizer(app)
         shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         val service = android.content.ComponentName(app, "test.Recognition")
         shadowOf(app.packageManager).addServiceIfNotPresent(service)
@@ -294,25 +303,58 @@ class AutomationsPageTest {
     private fun webView(root: android.view.View = view.rootView): android.webkit.WebView? = root as? android.webkit.WebView
         ?: (root as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { webView(group.getChildAt(it)) } }
 
-    @Test
-    fun whatIsShownInTheBrowserBecomesARoutineOnceItHasItsTime() {
+    private fun recorder() = org.robolectric.Shadows.shadowOf(webView()!!).getJavascriptInterface("HermesTeach") as com.mobilefork.hermesagent.ui.teach.TeachBridge
+
+    private fun showTheAgent() {
         open()
         fromTheMenu()
         tap("HermesAutomationsStartShow")
-        tap("HermesTeachRecord")
-        val recorder = org.robolectric.Shadows.shadowOf(webView()!!).getJavascriptInterface("HermesTeach") as com.mobilefork.hermesagent.ui.teach.TeachBridge
-        recorder.event("""{"type":"click","selector":"#export","text":"Export"}""")
+        assertEquals("it opens on Google", "https://www.google.com/", org.robolectric.Shadows.shadowOf(webView()!!).lastLoadedUrl)
+        recorder().event("""{"type":"click","selector":"#early","label":"Early"}""")
         settle()
+        compose.onAllNodesWithTag("HermesTeachStepCount").assertCountEquals(0)
+        tap("HermesTeachRecord")
+        compose.onNodeWithTag("HermesTeachRecordingDot").assertExists()
+        recorder().event("""{"type":"input","selector":"#mail","label":"Către","value":"ana@example.com"}""")
+        recorder().event("""{"type":"click","selector":"#send","label":"Trimite","kind":"button","submits":true}""")
+        settle()
+        shot("30-inregistrare")
+        val answering = kotlinx.coroutines.CompletableDeferred<Unit>().also { modelWaits = it }
         tap("HermesTeachFinish")
-        shot("30-cand", "HermesTeachWhen")
-        tap("HermesTeachOnSchedule")
+        waitFor { compose.onAllNodesWithTag("HermesTeachPlanning").fetchSemanticsNodes().isNotEmpty() }
+        answering.complete(Unit)
+    }
+
+    @Test
+    fun whatIsShownInTheBrowserBecomesARoutineOnceItHasItsTime() {
+        chatBarAnswer = """{"name":"Raport către Ana","goal":"Ana primește raportul.","steps":["Deschid pagina","Scriu adresa Anei","Apăs Trimite"],"changes":[],"result":"Că raportul a plecat."}"""
+        showTheAgent()
+        waitFor { compose.onAllNodesWithTag("HermesTeachPlanSteps").fetchSemanticsNodes().isNotEmpty() }
+        val (_, prompt) = asked.single()
+        assertTrue("the agent is given every step", "ana@example.com" in prompt && "Press \"Trimite\"" in prompt)
+        assertFalse("what was done before Record is not in it", "Early" in prompt)
+        shot("30-plan", "HermesTeachPlan")
+        compose.onNodeWithTag("HermesTeachNote").performTextReplacement("doar luni")
+        settle()
+        compose.onNodeWithTag("HermesTeachPressAlone").assertExists()
+        press("HermesTeachOnSchedule")
         compose.onAllNodesWithTag("HermesTeachBrowser").assertCountEquals(0)
         compose.onAllNodesWithTag("HermesRoutineBlank").assertCountEquals(0)
         shot("31-invatat")
         press("HermesRoutineCreate")
         val made = store.routines().single()
-        assertTrue(made.task.contains("Click \"Export\""))
+        assertEquals("Raport către Ana", made.name)
+        assertTrue("Apăs Trimite" in made.task && "doar luni" in made.task)
         assertTrue("it is scheduled", made.nextRunAt > System.currentTimeMillis())
+        val taught = com.mobilefork.hermesagent.teach.TaughtTasks.get(app, made.shownTask)!!
+        assertTrue("it may press what was shown", taught.mayPress)
+        assertEquals("the page it began on, then what was done", listOf("Open", "Type", "Click"), taught.steps.map { it.act.name })
+
+        // It can be tried at once, and a run does the shown task.
+        press("HermesRoutineTry")
+        waitFor { store.routine(made.id)!!.runCount == 1 }
+        assertEquals(listOf(made.shownTask), shownRuns.toList())
+        compose.onAllNodesWithTag("HermesRoutineTry").assertCountEquals(0)
 
         tap("HermesShellBack")
         shot("32-lista")
@@ -321,6 +363,43 @@ class AutomationsPageTest {
         tap("HermesAutomationsNewRoutine")
         // A new one does not start from the recording.
         compose.onAllNodesWithTag("HermesRoutineBlank").assertCountEquals(1)
+    }
+
+    @Test
+    fun withoutAPlanFromTheModelTheTaskStillWorksWithItsSteps() {
+        chatBarAnswer = "no"
+        showTheAgent()
+        waitFor { compose.onAllNodesWithTag("HermesTeachPlanAgain").fetchSemanticsNodes().isNotEmpty() }
+        shot("30-plan-fara-model", "HermesTeachPlan")
+        press("HermesTeachPressAlone")
+        press("HermesTeachOnSchedule")
+        press("HermesRoutineCreate")
+        val made = store.routines().single()
+        assertTrue("„ana@example.com”" in made.task)
+        assertFalse(com.mobilefork.hermesagent.teach.TaughtTasks.get(app, made.shownTask)!!.mayPress)
+    }
+
+    @Test
+    fun leavingARecordingAsksFirst() {
+        chatBarAnswer = "no"
+        open()
+        fromTheMenu()
+        tap("HermesAutomationsStartShow")
+        tap("HermesTeachRecord")
+        repeat(2) { recorder().event("""{"type":"click","selector":"#b$it","label":"B$it"}""") }
+        settle()
+        repeat(2) { tap("HermesTeachUndo") }
+        tap("HermesTeachClose")
+        // Nothing was done yet but opening the page.
+        compose.onAllNodesWithTag("HermesTeachBrowser").assertCountEquals(0)
+        tap("HermesAutomationsStartShow")
+        tap("HermesTeachRecord")
+        repeat(2) { recorder().event("""{"type":"click","selector":"#b$it","label":"B$it"}""") }
+        settle()
+        tap("HermesTeachClose")
+        compose.onNodeWithTag("HermesTeachBrowser").assertExists()
+        press("HermesTeachLeave")
+        compose.onAllNodesWithTag("HermesTeachBrowser").assertCountEquals(0)
     }
 
     @Test

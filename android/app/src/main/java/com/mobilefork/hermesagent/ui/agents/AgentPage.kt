@@ -59,9 +59,10 @@ import com.mobilefork.hermesagent.ui.i18n.AgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
 import com.mobilefork.hermesagent.ui.shell.ShellEntryField
 import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellTabContent
@@ -253,8 +254,12 @@ private fun RenameAgentSheet(agent: AgentProfile, viewModel: AgentsViewModel, on
     var name by rememberSaveable(agent.id) { mutableStateOf(agent.name) }
     var failed by remember { mutableStateOf(false) }
     val free = name.isBlank() || viewModel.isNameAvailable(name, agent.id)
-    ShellEntrySheet(title = words.editName, onDismiss = onDismiss, testTag = "HermesAgentRenameSheet") {
-        ShellGroupCard {
+    ShellEntrySheet(title = words.editName, onDismiss = onDismiss, testTag = "HermesAgentRenameSheet", footer = {
+        ShellMainButton(shell.save, Modifier.testTag("HermesAgentRenameSave"), enabled = name.isNotBlank() && free) {
+            viewModel.rename(agent, name).onSuccess { onDismiss() }.onFailure { failed = true }
+        }
+    }) {
+        ShellEntryArea {
             ShellEntryField(
                 value = name,
                 onValueChange = { name = it.take(AgentProfile.MAX_NAME_CHARS); failed = false },
@@ -267,15 +272,11 @@ private fun RenameAgentSheet(agent: AgentProfile, viewModel: AgentsViewModel, on
         if (!free || failed) {
             Text(
                 text = if (!free) shell.agentNameTaken else shell.agentSaveFailed,
-                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Button(
-            onClick = { viewModel.rename(agent, name).onSuccess { onDismiss() }.onFailure { failed = true } },
-            enabled = name.isNotBlank() && free,
-            modifier = Modifier.fillMaxWidth().testTag("HermesAgentRenameSave"),
-        ) { Text(shell.save) }
     }
 }
 

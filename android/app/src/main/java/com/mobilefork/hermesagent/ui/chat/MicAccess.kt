@@ -30,8 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
-import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 
@@ -59,22 +58,14 @@ internal fun rememberMicAccess(onAllowed: () -> Unit, onRefused: () -> Unit): ()
     }
     if (blocked) {
         val words = LocalChatStrings.current
-        AlertDialog(
-            onDismissRequest = { blocked = false },
-            modifier = Modifier.testTag("HermesMicBlocked"),
-            title = { Text(words.micBlockedTitle) },
-            text = { Text(words.micBlockedBody) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        blocked = false
-                        val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        runCatching { settings.launch(page) }.onFailure { refused() }
-                    },
-                    modifier = Modifier.testTag("HermesMicOpenSettings"),
-                ) { Text(words.micBlockedOpen) }
+        ShellConfirm(
+            words.micBlockedTitle, words.micBlockedOpen,
+            onConfirm = {
+                blocked = false
+                val page = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                runCatching { settings.launch(page) }.onFailure { refused() }
             },
-            dismissButton = { TextButton(onClick = { blocked = false }) { Text(LocalShellStrings.current.cancel) } },
+            onDismiss = { blocked = false }, modifier = Modifier.testTag("HermesMicBlocked"), text = words.micBlockedBody, confirmTag = "HermesMicOpenSettings",
         )
     }
     return { if (granted()) allowed() else question.launch(Manifest.permission.RECORD_AUDIO) }

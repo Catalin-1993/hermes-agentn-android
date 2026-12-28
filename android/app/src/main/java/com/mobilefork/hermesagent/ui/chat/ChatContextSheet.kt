@@ -44,10 +44,8 @@ import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.shell.ShellChevron
-import com.mobilefork.hermesagent.ui.shell.ShellChoiceRow
 import com.mobilefork.hermesagent.ui.shell.ShellEmptyState
 import com.mobilefork.hermesagent.ui.shell.ShellGroup
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowBleed
@@ -64,11 +62,9 @@ import com.mobilefork.hermesagent.ui.shell.bleed
 import com.mobilefork.hermesagent.ui.theme.Button
 import com.mobilefork.hermesagent.ui.theme.Checkbox
 import com.mobilefork.hermesagent.ui.theme.DropdownMenu
-import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.chosenInk
 import kotlinx.coroutines.Dispatchers
@@ -551,135 +547,6 @@ private fun ContextModelPicker(
             leading = { ShellRowIcon(R.drawable.ic_set_model) },
             trailing = { ShellChevron() },
         )
-    }
-}
-
-/**
- * Picks the voice that reads replies and the speech model that hears the person: the phone's own, an
- * online voice with a key, or voices and models downloaded to this phone. It lives in Settings, under Models.
- */
-@Composable
-internal fun VoiceSettingsContent(onSaved: () -> Unit = {}) {
-    val words = LocalChatStrings.current
-    val context = LocalContext.current
-    val settings = remember { VoiceSettings(context) }
-    var provider by rememberSaveable { mutableStateOf(settings.provider) }
-    var key by rememberSaveable { mutableStateOf("") }
-    var voice by rememberSaveable { mutableStateOf(settings.elevenLabsVoiceId) }
-    val hasKey = remember { settings.elevenLabsKey.isNotBlank() }
-    Text(words.voiceNote, style = MaterialTheme.typography.bodyMedium, color = LocalHermesGlassTokens.current.mutedText)
-    if (!BuildConfig.HERMES_PLAY_EDITION) LocalSpeechCard(settings)
-    ShellTextTabs(
-        options = if (BuildConfig.HERMES_PLAY_EDITION) {
-            listOf(words.voiceSystem, "ElevenLabs")
-        } else {
-            listOf(words.voiceSystem, "ElevenLabs", "On this phone")
-        },
-        selectedIndex = when (provider) {
-            VoiceSettings.ELEVENLABS -> 1
-            VoiceSettings.LOCAL -> 2
-            else -> 0
-        },
-        onSelect = {
-            provider = when (it) {
-                1 -> VoiceSettings.ELEVENLABS
-                2 -> VoiceSettings.LOCAL
-                else -> VoiceSettings.SYSTEM
-            }
-            settings.provider = provider
-        },
-        testTagPrefix = "HermesVoiceProvider",
-    )
-    if (provider == VoiceSettings.LOCAL && !BuildConfig.HERMES_PLAY_EDITION) {
-        VoiceModelsCard(settings)
-    }
-    if (provider == VoiceSettings.ELEVENLABS) {
-        OutlinedTextField(
-            value = key,
-            onValueChange = { key = it },
-            modifier = Modifier.fillMaxWidth().testTag("HermesVoiceKey"),
-            singleLine = true,
-            label = { Text(if (hasKey) words.voiceKeySaved else "API key") },
-        )
-        OutlinedTextField(
-            value = voice,
-            onValueChange = { voice = it },
-            modifier = Modifier.fillMaxWidth().testTag("HermesVoiceId"),
-            singleLine = true,
-            label = { Text(words.voiceId) },
-        )
-        Button(
-            onClick = {
-                if (key.isNotBlank()) settings.elevenLabsKey = key
-                settings.elevenLabsVoiceId = voice
-                onSaved()
-            },
-            modifier = Modifier.fillMaxWidth().testTag("HermesVoiceSave"),
-        ) { Text(words.voiceSave) }
-    }
-}
-
-/** Download, switch and remove for the speech model that runs on this phone. */
-@Composable
-private fun LocalSpeechCard(settings: VoiceSettings) {
-    val words = LocalChatStrings.current
-    val glass = LocalHermesGlassTokens.current
-    val context = LocalContext.current
-    val status by com.mobilefork.hermesagent.voice.LocalSpeechModelStore.status.collectAsState()
-    var useLocal by rememberSaveable { mutableStateOf(settings.useLocalRecognition) }
-    LaunchedEffect(Unit) { com.mobilefork.hermesagent.voice.LocalSpeechModelStore.refresh(context) }
-    val phase = status.phase
-    ShellGroupCard(modifier = Modifier.testTag("HermesLocalSpeechCard")) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(words.localSpeechTitle, style = MaterialTheme.typography.titleMedium)
-            Text(words.localSpeechNote, style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
-            when (phase) {
-                com.mobilefork.hermesagent.voice.SpeechModelPhase.Ready -> {
-                    Text(words.localSpeechReady, style = MaterialTheme.typography.bodyMedium, color = glass.success)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(words.localSpeechUse, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Switch(
-                            checked = useLocal,
-                            onCheckedChange = {
-                                useLocal = it
-                                settings.useLocalRecognition = it
-                            },
-                            modifier = Modifier.testTag("HermesLocalSpeechSwitch"),
-                        )
-                    }
-                    TextButton(
-                        onClick = { com.mobilefork.hermesagent.voice.LocalSpeechModelStore.remove(context) },
-                        modifier = Modifier.testTag("HermesLocalSpeechRemove"),
-                    ) { Text(words.localSpeechRemove) }
-                }
-                com.mobilefork.hermesagent.voice.SpeechModelPhase.Downloading -> {
-                    LinearProgressIndicator(
-                        progress = { status.progress / 100f },
-                        modifier = Modifier.fillMaxWidth().testTag("HermesLocalSpeechProgress"),
-                    )
-                    Text("${status.progress}%", style = MaterialTheme.typography.bodySmall, color = glass.mutedText)
-                    TextButton(
-                        onClick = { com.mobilefork.hermesagent.voice.LocalSpeechModelStore.cancel() },
-                        modifier = Modifier.testTag("HermesLocalSpeechCancel"),
-                    ) { Text(words.localSpeechCancel) }
-                }
-                else -> {
-                    if (phase == com.mobilefork.hermesagent.voice.SpeechModelPhase.Error && status.message.isNotBlank()) {
-                        Text(status.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    Text(
-                        words.localSpeechSize.format(com.mobilefork.hermesagent.voice.LocalSpeechModelStore.sizeMegabytes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.mutedText,
-                    )
-                    Button(
-                        onClick = { com.mobilefork.hermesagent.voice.LocalSpeechModelStore.download(context) },
-                        modifier = Modifier.fillMaxWidth().testTag("HermesLocalSpeechDownload"),
-                    ) { Text(words.localSpeechDownload) }
-                }
-            }
-            Text(com.mobilefork.hermesagent.voice.LocalSpeechModelStore.CREDIT, style = MaterialTheme.typography.labelSmall, color = glass.mutedText)
-        }
     }
 }
 

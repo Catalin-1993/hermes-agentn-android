@@ -21,9 +21,10 @@ internal object NativeBrainTools {
     /** A request about the Library may list, read and then change: a few calls, not one. */
     const val CALLS_PER_REQUEST = 4
 
-    private val LIBRARY_KEYS = setOf("action", "id", "title", "content", "tags", "favorite", "query", "section", "limit", "max_chars")
+    private val LIBRARY_KEYS = setOf("action", "id", "title", "content", "tags", "favorite", "parent_id", "query", "kind", "tag", "section", "limit", "max_chars")
     private val CALENDAR_KEYS = setOf(
-        "action", "id", "title", "date", "from", "to", "start_time", "end_time", "location", "description", "category", "query", "limit",
+        "action", "id", "title", "date", "end_date", "from", "to", "start_time", "end_time", "all_day", "location", "description", "category",
+        "repeat", "repeat_every", "repeat_until", "reminders", "page_id", "on_date", "scope", "minutes", "query", "limit",
     )
 
     private val LIBRARY_WORDS = Regex(
@@ -61,19 +62,24 @@ internal object NativeBrainTools {
         .put(
             spec(
                 name = LIBRARY,
-                description = "Read and change the person's Library in this app: their notes and pages. " +
-                    "Actions: list (optional query, section, limit), read (id or exact title), " +
-                    "create (title, content in Markdown, optional tags and favorite), " +
-                    "update (id or title, then any of title, content, tags, favorite), delete (id or title). " +
+                description = "Read and change the person's Library in this app: their pages, notes and files. " +
+                    "Actions: list (optional query, kind, tag, limit), read (id or exact title), " +
+                    "create (title, content in Markdown, optional tags, favorite, parent_id), " +
+                    "append (id or title, content: adds at the end and keeps the rest), " +
+                    "update (id, then any of title, content, tags, favorite; content replaces the whole page), " +
+                    "move (id, parent_id), delete (id or title: to the trash), trash (what is there), restore (id). " +
                     "To create a page, call create with a title and Markdown content. List first to find an item's id before changing it.",
                 properties = JSONObject()
-                    .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "read", "create", "update", "delete", "status"))))
+                    .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "read", "create", "append", "update", "move", "delete", "trash", "restore", "status"))))
                     .put("id", string("The item's id, from a list."))
                     .put("title", string("A new page's title, or the exact title of an existing one."))
-                    .put("content", string("The page's text in Markdown."))
+                    .put("content", string("The page's text in Markdown; - [ ] is a thing to do."))
                     .put("tags", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
                     .put("favorite", JSONObject().put("type", "boolean"))
+                    .put("parent_id", string("The page it lies in; empty for none."))
                     .put("query", string("Text to look for in titles, tags and content."))
+                    .put("kind", JSONObject().put("type", "string").put("enum", JSONArray(listOf("notes", "documents", "images", "videos"))))
+                    .put("tag", string("Filter a list by tag."))
                     .put("section", string("Filter a list by section."))
                     .put("limit", JSONObject().put("type", "integer"))
                     .put("max_chars", JSONObject().put("type", "integer")),
@@ -84,13 +90,16 @@ internal object NativeBrainTools {
                 name = CALENDAR,
                 description = "Read and change the person's Calendar in this app. " +
                     "Actions: list (a date, or from and to, optional query and limit), " +
-                    "create (title and date YYYY-MM-DD; optional start_time and end_time as HH:MM, location, description, category), " +
-                    "update (id, then any field), delete (id). Without a start_time the event is all day.",
+                    "free (when there is room: a date, or from and to, optional minutes, start_time, end_time), " +
+                    "create (title and date YYYY-MM-DD; optional start_time and end_time as HH:MM, end_date, location, description, category, " +
+                    "repeat, reminders, page_id), update (id, then any field), delete (id). Without a start_time the event is all day. " +
+                    "For one day of a repeating event give on_date; scope says whether only that day (this), it and the later ones (following) or all.",
                 properties = JSONObject()
-                    .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "create", "update", "delete", "status"))))
+                    .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "free", "create", "update", "delete", "status"))))
                     .put("id", string("The event's id, from a list."))
                     .put("title", string("The event's title."))
                     .put("date", string("YYYY-MM-DD"))
+                    .put("end_date", string("Last day of an event over several days, YYYY-MM-DD"))
                     .put("from", string("First day of a list, YYYY-MM-DD"))
                     .put("to", string("Last day of a list, YYYY-MM-DD"))
                     .put("start_time", string("HH:MM, 24-hour"))
@@ -98,6 +107,15 @@ internal object NativeBrainTools {
                     .put("location", string("Where it happens."))
                     .put("description", string("Notes about the event."))
                     .put("category", string("The event's category."))
+                    .put("all_day", JSONObject().put("type", "boolean"))
+                    .put("repeat", JSONObject().put("type", "string").put("enum", JSONArray(listOf("none", "daily", "weekdays", "weekly", "monthly", "yearly"))))
+                    .put("repeat_every", JSONObject().put("type", "integer").put("description", "2 with weekly is every two weeks."))
+                    .put("repeat_until", string("Last day it repeats, YYYY-MM-DD"))
+                    .put("reminders", JSONObject().put("type", "array").put("items", JSONObject().put("type", "integer")).put("description", "Minutes before the event; empty for none."))
+                    .put("page_id", string("A Library page about the event."))
+                    .put("on_date", string("Which day of a repeating event, YYYY-MM-DD"))
+                    .put("scope", JSONObject().put("type", "string").put("enum", JSONArray(listOf("this", "following", "all"))))
+                    .put("minutes", JSONObject().put("type", "integer").put("description", "How long the free time has to be."))
                     .put("query", string("Text to look for."))
                     .put("limit", JSONObject().put("type", "integer")),
             ),
@@ -111,7 +129,7 @@ internal object NativeBrainTools {
             return JSONObject().put("error", "action is required").toString()
         }
         if (action == "status") return BrainAgentBridge.statusJson()
-        if (action in setOf("create", "update", "delete")) {
+        if (action in CHANGES) {
             val decision = runCatching { JSONObject(ChangeApprovalCenter.request(proposal(name, action, args).toString())) }
                 .getOrElse { JSONObject().put("decision", "reject").put("reason", it.message.orEmpty()) }
             if (decision.optString("decision") != "accept") {
@@ -130,6 +148,9 @@ internal object NativeBrainTools {
     private fun proposal(name: String, action: String, args: JSONObject): JSONObject {
         val library = name == LIBRARY
         val title = when (action) {
+            "append" -> "Add to a Library page"
+            "move" -> "Move a Library page"
+            "restore" -> "Bring back from the trash"
             "create" -> if (library) "Add to Library" else "Add a calendar event"
             "update" -> if (library) "Change a Library note" else "Change a calendar event"
             else -> if (library) "Delete from Library" else "Delete a calendar event"
@@ -143,21 +164,24 @@ internal object NativeBrainTools {
                 else -> value.toString()
             }
             if (text.isNotBlank()) fields.put(key, text.take(PREVIEW_CHARS))
+            // What the call takes away is said on the card as well, or the person would accept it unseen.
+            else if (key == "parent_id" || (action == "update" && key in CLEARED)) fields.put(key, "none")
         }
         val truncated = JSONArray()
         args.keys().forEach { key -> if (args.optString(key).length > PREVIEW_CHARS) truncated.put(key) }
         val editableNames = when {
-            action == "delete" -> emptyList()
+            action in setOf("delete", "move", "restore") -> emptyList()
+            action == "append" -> listOf("content")
             library -> listOf("title", "content", "tags")
             else -> listOf("title", "date", "start_time", "end_time", "location", "description")
         }
-        val editable = JSONArray(editableNames.filter { fields.has(it) && args.optString(it).length <= PREVIEW_CHARS })
+        val editable = JSONArray(editableNames.filter { fields.has(it) && args.optString(it).let { text -> text.isNotBlank() && text.length <= PREVIEW_CHARS } })
         return JSONObject()
             .put("tool", name)
             .put("kind", action)
             .put("title", title)
             .put("target", args.optString("title").ifBlank { args.optString("id") })
-            .put("note", if (library && action == "delete") "Pages inside this note are deleted with it." else "")
+            .put("note", if (library && action == "delete") "Pages inside this one go to the trash with it, for 30 days." else "")
             .put("fields", fields)
             .put("editable", editable)
             .put("truncated", truncated)
@@ -182,5 +206,8 @@ internal object NativeBrainTools {
 
     private fun string(description: String): JSONObject = JSONObject().put("type", "string").put("description", description)
 
+    /** What asks the person first. */
+    private val CHANGES = setOf("create", "update", "append", "move", "delete", "restore")
+    private val CLEARED = setOf("location", "description", "repeat", "repeat_until", "reminders", "page_id")
     private const val PREVIEW_CHARS = 4_000
 }

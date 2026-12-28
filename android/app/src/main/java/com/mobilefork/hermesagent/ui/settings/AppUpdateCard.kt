@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,20 +32,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mobilefork.hermesagent.BuildConfig
-import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AppSettingsStore
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellStrings
-import com.mobilefork.hermesagent.ui.shell.ShellChevron
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellListRow
-import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
-import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.theme.LinearProgressIndicator
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.OutlinedButton
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
 import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.update.AppInstaller
@@ -302,30 +294,18 @@ internal fun AppUpdateCard(modifier: Modifier = Modifier, viewModel: AppUpdateVi
     if (editingSource) {
         var draft by rememberSaveable { mutableStateOf(state.repo) }
         val valid = AppUpdateParser.isValidRepo(draft)
-        AlertDialog(
-            onDismissRequest = { editingSource = false },
-            title = { Text(shell.updateSource) },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text(shell.updateSourceHint) },
-                    isError = draft.isNotBlank() && !valid,
-                    supportingText = { if (draft.isNotBlank() && !valid) Text(shell.updateErrInvalidSource) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("HermesUpdateSourceField"),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (viewModel.setRepo(draft)) editingSource = false
-                    },
-                    enabled = valid,
-                    modifier = Modifier.testTag("HermesUpdateSourceSave"),
-                ) { Text(shell.save) }
-            },
-            dismissButton = { TextButton(onClick = { editingSource = false }) { Text(shell.cancel) } },
-        )
+        ShellEntrySheet(shell.updateSource, { editingSource = false }, "HermesUpdateSourceSheet", footer = {
+            ShellMainButton(shell.save, Modifier.testTag("HermesUpdateSourceSave"), enabled = valid) { if (viewModel.setRepo(draft)) editingSource = false }
+        }) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = { Text(shell.updateSourceHint) },
+                isError = draft.isNotBlank() && !valid,
+                supportingText = if (draft.isNotBlank() && !valid) ({ Text(shell.updateErrInvalidSource) }) else null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("HermesUpdateSourceField"),
+            )
+        }
     }
 }

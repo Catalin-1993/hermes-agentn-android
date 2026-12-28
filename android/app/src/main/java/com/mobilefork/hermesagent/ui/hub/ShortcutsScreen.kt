@@ -80,7 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
-import com.example.data.model.CalendarEventItem
+import com.mobilefork.hermesagent.calendar.CalendarEvent
+import com.mobilefork.hermesagent.calendar.occurrencesOf
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.agents.AgentAvatar
@@ -108,6 +109,8 @@ import com.mobilefork.hermesagent.ui.theme.hermesGlassSurface
 import com.mobilefork.hermesagent.ui.theme.hermesPressScale
 import java.text.Collator
 import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -219,7 +222,7 @@ internal fun ShortcutsScreen(
     templates: Map<LibraryTemplate, TemplateState>,
     agents: List<AgentProfile>,
     conversations: List<ChatConversationSummary>,
-    events: List<CalendarEventItem>,
+    events: List<CalendarEvent>,
     bottomClearance: Dp,
     onOpen: (Shortcut) -> Unit,
     onChange: (List<Shortcut>) -> Unit,
@@ -601,15 +604,17 @@ private fun PinnedCell(
 
 /** Today's plan as a home-screen widget: the date large on the left, the next events beside it. */
 @Composable
-private fun TodayWidget(events: List<CalendarEventItem>, onClick: () -> Unit) {
+private fun TodayWidget(events: List<CalendarEvent>, onClick: () -> Unit) {
     val words = LocalHubStrings.current
     val glass = LocalHermesGlassTokens.current
     val now = remember { Date() }
-    val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(now) }
+    val today = remember { LocalDate.now() }
     val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(now) }
     val day = remember { SimpleDateFormat("d", Locale.getDefault()).format(now) }
     val upcoming = remember(events, today) {
-        events.filter { it.dateString == today }.sortedBy { it.time.ifBlank { "00:00" } }.take(3)
+        // What is already over makes room for what comes.
+        val clock = LocalDateTime.now()
+        occurrencesOf(events, today, today).map { it.event }.filter { it.allDay || it.end > clock }.take(3)
     }
     val shape = RoundedCornerShape(26.dp)
     Row(
@@ -648,7 +653,7 @@ private fun TodayWidget(events: List<CalendarEventItem>, onClick: () -> Unit) {
                     Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
                     Column(Modifier.weight(1f)) {
                         Text(event.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(event.time.ifBlank { words.shortcutsAllDay }, style = MaterialTheme.typography.labelSmall, color = glass.mutedText, maxLines = 1)
+                        Text(event.clock(words.shortcutsAllDay), style = MaterialTheme.typography.labelSmall, color = glass.mutedText, maxLines = 1)
                     }
                 }
             }

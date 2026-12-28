@@ -9,6 +9,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button as MaterialButton
@@ -209,6 +211,11 @@ fun Modifier.hermesPressScale(
     }
 }
 
+/** The two buttons of a dialog fill their half of its row. */
+private fun Modifier.dialogButton(): Modifier = fillMaxWidth().heightIn(min = 50.dp)
+
+private val DialogButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 fun Button(
     onClick: () -> Unit,
@@ -222,6 +229,7 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val inDialog = LocalDialogButton.current != null
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val glass = LocalHermesGlassTokens.current
     val base = if (enabled) colors.containerColor else colors.disabledContainerColor
@@ -229,7 +237,7 @@ fun Button(
     val bottom = if (base.alpha >= 0.99f) base.copy(alpha = 0.84f) else base
     MaterialButton(
         onClick = onClick,
-        modifier = modifier
+        modifier = (if (inDialog) modifier.dialogButton() else modifier)
             .hermesPressScale(interaction)
             .hermesGlass(
                 shape = shape,
@@ -245,7 +253,7 @@ fun Button(
         colors = colors.copy(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
         elevation = elevation,
         border = border,
-        contentPadding = contentPadding,
+        contentPadding = if (inDialog) DialogButtonPadding else contentPadding,
         interactionSource = interaction,
         content = content,
     )
@@ -328,6 +336,11 @@ fun TextButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    when (LocalDialogButton.current) {
+        DialogButton.Leave -> return TonalButton(onClick, modifier.dialogButton(), enabled, contentPadding = DialogButtonPadding, content = content)
+        DialogButton.Do -> return Button(onClick, modifier, enabled, content = content)
+        null -> Unit
+    }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     MaterialTextButton(
         onClick = onClick,

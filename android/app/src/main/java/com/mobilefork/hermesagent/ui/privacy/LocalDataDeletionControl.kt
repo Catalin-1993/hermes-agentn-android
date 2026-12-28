@@ -10,8 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mobilefork.hermesagent.ui.i18n.*
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.TextButton
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
 
 @Composable
 fun LocalDataDeletionControl(strings: HermesStrings) {
@@ -45,25 +45,17 @@ fun LocalDataDeletionControl(strings: HermesStrings) {
         }
         if (denied) Text(LocalPrivacyText.deletionDenied(strings.language))
     }
-    if (confirm) AlertDialog(
-        modifier = Modifier.testTag("DeleteLocalDataConfirmation"),
-        onDismissRequest = { confirm = false },
-        title = { Text(LocalPrivacyText.delete(strings.language)) },
-        text = { Text(LocalPrivacyText.warning(strings.language)) },
-        confirmButton = {
-            TextButton(modifier = Modifier.testTag("ConfirmDeleteLocalAppData"), onClick = {
-                confirm = false
-                // No caller-controlled package or path: Android can clear only this application's own data.
-                val accepted = runCatching {
-                    context.getSystemService(ActivityManager::class.java).clearApplicationUserData()
-                }.getOrDefault(false)
-                denied = !accepted
-            }) { Text(LocalPrivacyText.delete(strings.language)) }
+    if (confirm) ShellConfirm(
+        LocalPrivacyText.delete(strings.language), LocalPrivacyText.delete(strings.language),
+        onConfirm = {
+            confirm = false
+            // No caller-controlled package or path: Android can clear only this application's own data.
+            val accepted = runCatching {
+                context.getSystemService(ActivityManager::class.java).clearApplicationUserData()
+            }.getOrDefault(false)
+            denied = !accepted
         },
-        dismissButton = {
-            TextButton(modifier = Modifier.testTag("CancelDeleteLocalAppData"), onClick = { confirm = false }) {
-                Text(strings.privacyText(PrivacyText.CANCEL))
-            }
-        },
+        onDismiss = { confirm = false }, modifier = Modifier.testTag("DeleteLocalDataConfirmation"), text = LocalPrivacyText.warning(strings.language),
+        dismiss = strings.privacyText(PrivacyText.CANCEL), destructive = true, confirmTag = "ConfirmDeleteLocalAppData", dismissTag = "CancelDeleteLocalAppData",
     )
 }

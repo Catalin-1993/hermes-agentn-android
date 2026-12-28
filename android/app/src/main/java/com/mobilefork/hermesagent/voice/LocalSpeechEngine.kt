@@ -74,7 +74,7 @@ object LocalSpeechEngine {
                 try {
                     stream.acceptWaveform(samples, SPEECH_SAMPLE_RATE)
                     engine.decode(stream)
-                    engine.getResult(stream).text.trim()
+                    inKnownLetters(engine.getResult(stream).text.trim()) { SpokenLanguages.of(context) }
                 } finally {
                     stream.release()
                 }
@@ -113,6 +113,9 @@ interface LocalVoiceListener {
      * again as it goes on; the [final] reading is the last one, and is blank when there was nothing in it.
      */
     fun onStretch(index: Int, text: String, final: Boolean) = Unit
+
+    /** The language that is being spoken, once it is clear. */
+    fun onLanguage(tag: String) = Unit
 
     fun onListening()
     fun onTranscribing()

@@ -24,8 +24,8 @@ def test_actions_the_agent_must_have_exist_for_both_tools():
     entry = lambda name: registry.get_entry(name) if hasattr(registry, "get_entry") else registry._tools[name]
     library = entry("brain_library").schema["parameters"]["properties"]["action"]["enum"]
     calendar = entry("brain_calendar").schema["parameters"]["properties"]["action"]["enum"]
-    assert {"list", "read", "create", "update", "delete"} <= set(library)
-    assert {"list", "create", "update", "delete"} <= set(calendar)
+    assert {"list", "read", "create", "append", "update", "move", "delete", "restore"} <= set(library)
+    assert {"list", "free", "create", "update", "delete"} <= set(calendar)
 
 
 def test_goals_and_browser_reach_their_own_doors_of_the_app():
@@ -134,3 +134,34 @@ def test_create_update_and_delete_reach_the_app_with_what_the_person_asked():
         tool.brain_library_tool({"action": "delete", "id": "l-1"})
     assert [(m, p["action"]) for m, p in seen] == [("libraryJson", "create"), ("libraryJson", "update"), ("libraryJson", "delete")]
     assert seen[0][1]["title"] == "Cătălin"
+
+
+def test_the_browser_tool_can_do_again_what_the_person_showed():
+    from tools.registry import registry
+
+    entry = registry.get_entry("brain_browser") if hasattr(registry, "get_entry") else registry._tools["brain_browser"]
+    fields = entry.schema["parameters"]["properties"]
+    assert {"shown", "play"} <= set(fields["action"]["enum"])
+    call = {"action": "play", "task": "shown-1", "from": 4, "values": {"2": "27.12.2026"}}
+    assert set(call) <= set(fields)
+    with patch.object(tool, "browser_action", return_value={"ok": True}) as called:
+        assert json.loads(entry.handler(call))["ok"] is True
+    called.assert_called_once_with(call)
+
+
+def test_a_shown_task_becomes_a_skill_that_can_be_found_by_name(tmp_path, monkeypatch):
+    from hermes_android import skills_bridge
+
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    goal = "Trimite în fiecare dimineață raportul cu comenzile noi către Ana și către contabilitate"
+    first = json.loads(skills_bridge.learn_shown_task("Raport către Ana", goal, "Call brain_browser with action play.", str(tmp_path)))
+    assert first["ok"] is True, first
+    assert first["name"] == "raport-catre-ana"
+    again = json.loads(skills_bridge.learn_shown_task("Raport către Ana", goal, "Other steps.", str(tmp_path)))
+    assert again["name"] == "raport-catre-ana-2", "an earlier one is never written over"
+    skills = {s["name"]: s for s in json.loads(skills_bridge.list_skills(str(tmp_path)))["skills"]}
+    assert skills["raport-catre-ana"]["description"].startswith("Trimite în fiecare dimineață")
+    written = next(tmp_path.rglob("raport-catre-ana/SKILL.md")).read_text(encoding="utf-8")
+    assert "Call brain_browser with action play." in written and "# Raport către Ana" in written
+    nameless = json.loads(skills_bridge.learn_shown_task("訂單", "", "x", str(tmp_path)))
+    assert nameless["ok"] is True and nameless["name"] == "shown-task"

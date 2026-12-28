@@ -5,6 +5,10 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import com.mobilefork.hermesagent.library.PageMarkdown
+import com.mobilefork.hermesagent.library.fileNameOf
+import com.mobilefork.hermesagent.library.isNote
+import com.mobilefork.hermesagent.library.pageBlocks
 import com.mobilefork.hermesagent.ui.i18n.ChatStrings
 import java.io.File
 
@@ -97,7 +101,8 @@ internal fun attachmentDataUrl(context: Context, attachment: ChatAttachment): St
 internal fun libraryPicksFor(context: Context): List<LibraryPick> = runCatching {
     com.mobilefork.hermesagent.ui.brain.BrainDataStore.library(context).mapNotNull { item ->
         val title = item.title.ifBlank { item.originalFileName }.ifBlank { return@mapNotNull null }
-        val file = item.filePath.takeIf { it.isNotBlank() }
+        // A page of the library has a text file too, but it is attached as the page it is.
+        val file = item.filePath.takeIf { it.isNotBlank() && !item.isNote }
         when {
             file != null && isImageAttachment(item.mimeType, file) -> LibraryPick(item.id, title, LibraryPickKind.Image)
             file != null -> LibraryPick(item.id, title, LibraryPickKind.Document)
@@ -110,15 +115,13 @@ internal fun libraryPicksFor(context: Context): List<LibraryPick> = runCatching 
 /** The address to attach for a library item: a note becomes a small text file, a file is used as it is. */
 internal fun attachLibraryPick(context: Context, pick: LibraryPick): String? = runCatching {
     val item = com.mobilefork.hermesagent.ui.brain.BrainDataStore.library(context).firstOrNull { it.id == pick.id } ?: return@runCatching null
-    val path = item.filePath.takeIf { it.isNotBlank() }
+    val path = item.filePath.takeIf { it.isNotBlank() && !item.isNote }
     if (path != null) {
         Uri.fromFile(File(path)).toString()
     } else {
         val directory = File(context.cacheDir, "hermes-library").apply { mkdirs() }
-        val name = item.title.replace(Regex("[^\\p{L}\\p{N} _.-]"), "_").trim().ifBlank { "note" }.take(60)
-        val file = File(directory, "$name.md")
-        val text = item.fullContent.ifBlank { item.blocks.joinToString("\n\n") { it.content } }
-        file.writeText("# ${item.title}\n\n$text")
+        val file = File(directory, fileNameOf(item.title) + ".md")
+        file.writeText("# ${item.title}\n\n${PageMarkdown.write(item.pageBlocks())}")
         Uri.fromFile(file).toString()
     }
 }.getOrNull()

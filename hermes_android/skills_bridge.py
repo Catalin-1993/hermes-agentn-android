@@ -292,3 +292,36 @@ def set_skill_enabled(
             str(exc) or exc.__class__.__name__,
             note="toggle requires config",
         )
+
+
+def learn_shown_task(name: str, description: str, instructions: str, hermes_home: str | None = None) -> str:
+    """Keep a task the person showed once in the app's browser as a skill of their own.
+
+    The person asked for it with a tap, so it is written straight away instead of asking the model to do it.
+    """
+    import unicodedata
+
+    try:
+        _hermes_home(hermes_home)
+        from agent.prompt_builder import clear_skills_system_prompt_cache
+        from agent.skill_utils import SKILL_PROMPT_DESC_LIMIT
+        from tools.skill_manager_tool import MAX_NAME_LENGTH, _create_skill
+
+        plain = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii").lower()
+        base = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[: MAX_NAME_LENGTH - 4].strip("-") or "shown-task"
+        about = " ".join(str(description or name or "").split())
+        if len(about) > SKILL_PROMPT_DESC_LIMIT:
+            about = about[: SKILL_PROMPT_DESC_LIMIT - 1].rsplit(" ", 1)[0].rstrip(".,;: ") + "…"
+        result: dict[str, Any] = {}
+        for number in range(1, 30):
+            skill = base if number == 1 else f"{base}-{number}"
+            head = f"---\nname: {skill}\ndescription: {json.dumps(about, ensure_ascii=False)}\n---\n\n"
+            result = _create_skill(skill, f"{head}# {name}\n\n{instructions}\n")
+            if result.get("success"):
+                clear_skills_system_prompt_cache(clear_snapshot=True)
+                return _ok(name=skill)
+            if "already exists" not in str(result.get("error", "")):
+                break
+        return _err(str(result.get("error") or "The skill could not be saved."))
+    except Exception as exc:  # noqa: BLE001 - the app shows the reason
+        return _err(str(exc))

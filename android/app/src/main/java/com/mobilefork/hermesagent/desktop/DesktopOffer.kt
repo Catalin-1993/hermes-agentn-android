@@ -1,8 +1,5 @@
 package com.mobilefork.hermesagent.desktop
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -17,13 +14,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.HermesNetworkPolicy
 import com.mobilefork.hermesagent.ui.i18n.LocalChatStrings
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
-import com.mobilefork.hermesagent.ui.theme.Button
+import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.i18n.ModelWords
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
+import com.mobilefork.hermesagent.ui.shell.ShellListRow
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
+import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
+import com.mobilefork.hermesagent.ui.shell.ShellRowIcon
+import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,37 +81,31 @@ fun DesktopOfferHost() {
     }
 
     val link = offerFor ?: return
-    AlertDialog(
-        onDismissRequest = { offerFor = null },
-        title = { Text(words.desktopOfferTitle) },
-        text = { Text(words.desktopOfferBody.format(link.name.ifBlank { link.url })) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    DesktopConnection.setConnected(true)
-                    offerFor = null
-                },
-                modifier = Modifier.testTag("HermesDesktopConnect"),
-            ) { Text(words.desktopOfferConnect) }
+    ShellConfirm(
+        words.desktopOfferTitle, words.desktopOfferConnect,
+        onConfirm = {
+            DesktopConnection.setConnected(true)
+            offerFor = null
         },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    store.setAnswer(DesktopOfferAnswer.StayLocal)
-                    DesktopConnection.setConnected(false)
-                    offerFor = null
-                },
-                modifier = Modifier.testTag("HermesDesktopStayLocal"),
-            ) { Text(words.desktopOfferStayLocal) }
+        onDismiss = { offerFor = null },
+        text = words.desktopOfferBody.format(link.name.ifBlank { link.url }),
+        dismiss = words.desktopOfferStayLocal, confirmTag = "HermesDesktopConnect", dismissTag = "HermesDesktopStayLocal",
+        onRefuse = {
+            store.setAnswer(DesktopOfferAnswer.StayLocal)
+            DesktopConnection.setConnected(false)
+            offerFor = null
         },
     )
 }
 
-/** Settings card: link a desktop with an address or a pairing code, check it, or unlink it. */
+/** Links a computer with an address or a pairing code, says how the link is doing, or takes it away. */
 @Composable
-fun DesktopLinkCard(modifier: Modifier = Modifier) {
+internal fun DesktopLinkSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val words = LocalChatStrings.current
+    val language = LocalShellStrings.current.extra.mkLanguage
+    val model = remember(language) { ModelWords(language) }
+    val muted = LocalHermesGlassTokens.current.mutedText
     val store = remember { DesktopLinkStore(context) }
     val scope = rememberCoroutineScope()
     var linked by remember { mutableStateOf(store.link()) }
@@ -116,35 +119,51 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
         DesktopProbeResult.NeedsKey -> words.desktopLinkNeedsKey
         is DesktopProbeResult.Unreachable -> "${words.desktopLinkUnreachable}. ${result.reason}"
     }
+    suspend fun check(url: String, secret: String) {
+        busy = true
+        status = words.desktopLinkChecking
+        status = describe(
+            withContext(Dispatchers.IO) {
+                DesktopProbe(networkGuard = { HermesNetworkPolicy.requireExternalNetworkAllowed(context, it, "desktop check") }).probe(url, secret)
+            },
+        )
+        busy = false
+    }
 
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(words.desktopLinkTitle, style = MaterialTheme.typography.titleMedium)
-        Text(words.desktopLinkNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val current = linked
+    val current = linked
+    ShellEntrySheet(model.computer, onDismiss, "HermesDesktopSheet", note = if (current == null) model.computerNote else "", footer = {
         if (current != null) {
-            Text(current.name.ifBlank { current.url }, style = MaterialTheme.typography.bodyMedium)
-            LaunchedEffect(current.url) {
-                busy = true
-                status = words.desktopLinkChecking
-                val result = withContext(Dispatchers.IO) {
-                    DesktopProbe(networkGuard = { HermesNetworkPolicy.requireExternalNetworkAllowed(context, it, "desktop check") })
-                        .probe(current.url, store.key())
+            ShellQuietButton(words.desktopLinkForget, Modifier.testTag("HermesDesktopForget"), destructive = true) {
+                store.forget()
+                DesktopConnection.setConnected(false)
+                linked = null
+                status = ""
+            }
+        } else {
+            ShellMainButton(words.desktopLinkCheck, Modifier.testTag("HermesDesktopLink"), enabled = busy || address.isNotBlank(), busy = busy) {
+                val pairing = DesktopPairingCode.parse(address)
+                val withKey = pairing?.let { if (key.isNotBlank()) it.copy(key = key.trim()) else it }
+                if (withKey == null) {
+                    status = words.desktopLinkInvalid
+                } else scope.launch {
+                    check(withKey.url, withKey.key)
+                    // A desktop that is off right now is still worth keeping: the link is the person's choice.
+                    store.save(withKey)
+                    linked = store.link()
+                    address = ""
+                    key = ""
                 }
-                status = describe(result)
-                busy = false
             }
-            if (status.isNotBlank()) {
-                Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("HermesDesktopStatus"))
+        }
+    }) {
+        if (current != null) {
+            LaunchedEffect(current.url) { check(current.url, store.key()) }
+            ShellGroup {
+                ShellListRow(
+                    title = current.name.ifBlank { current.url }, subtitle = status, subtitleLines = 4,
+                    modifier = Modifier.testTag("HermesDesktopStatus"), leading = { ShellRowIcon(R.drawable.ic_page_link) },
+                )
             }
-            TextButton(
-                onClick = {
-                    store.forget()
-                    DesktopConnection.setConnected(false)
-                    linked = null
-                    status = ""
-                },
-                modifier = Modifier.testTag("HermesDesktopForget"),
-            ) { Text(words.desktopLinkForget) }
         } else {
             OutlinedTextField(
                 value = address,
@@ -158,37 +177,11 @@ fun DesktopLinkCard(modifier: Modifier = Modifier) {
                 onValueChange = { key = it },
                 label = { Text(words.desktopLinkKey) },
                 singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().testTag("HermesDesktopKey"),
             )
-            Row {
-                Button(
-                    enabled = !busy && address.isNotBlank(),
-                    onClick = {
-                        val pairing = DesktopPairingCode.parse(address)
-                        val withKey = pairing?.let { if (key.isNotBlank()) it.copy(key = key.trim()) else it }
-                        if (withKey == null) {
-                            status = words.desktopLinkInvalid
-                        } else scope.launch {
-                            busy = true
-                            status = words.desktopLinkChecking
-                            val result = withContext(Dispatchers.IO) {
-                                DesktopProbe(networkGuard = { HermesNetworkPolicy.requireExternalNetworkAllowed(context, it, "desktop check") })
-                                    .probe(withKey.url, withKey.key)
-                            }
-                            status = describe(result)
-                            busy = false
-                            // A desktop that is off right now is still worth keeping: the link is the person's choice.
-                            store.save(withKey)
-                            linked = store.link()
-                            address = ""
-                            key = ""
-                        }
-                    },
-                    modifier = Modifier.testTag("HermesDesktopLink"),
-                ) { Text(words.desktopLinkCheck) }
-            }
             if (status.isNotBlank()) {
-                Text(status, style = MaterialTheme.typography.bodySmall)
+                Text(status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
     }

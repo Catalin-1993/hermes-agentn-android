@@ -87,6 +87,7 @@ import com.mobilefork.hermesagent.ui.i18n.LocalHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
 import com.mobilefork.hermesagent.ui.i18n.ShellStrings
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import com.mobilefork.hermesagent.ui.theme.LocalOnSheet
 import com.mobilefork.hermesagent.ui.theme.Switch
 import com.mobilefork.hermesagent.ui.theme.chosenInk
 import com.mobilefork.hermesagent.ui.theme.hermesFadingSides
@@ -351,11 +352,13 @@ internal fun Modifier.bleed(margin: Dp): Modifier = layout { measurable, constra
     layout((placed.width - 2 * past).coerceIn(constraints.minWidth, constraints.maxWidth), placed.height) { placed.place(-past, 0) }
 }
 
+/** Rows that belong together, on a card of their own. A sheet is a card already: there they stand straight on it. */
 @Composable
 internal fun ShellGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    if (LocalOnSheet.current) return ShellGroup(modifier) { content() }
     val shape = RoundedCornerShape(ShellCardRadius)
     Column(
         modifier = modifier
@@ -376,6 +379,8 @@ internal fun ShellCardRow(index: Int, count: Int, modifier: Modifier = Modifier,
 
 @Composable
 internal fun ShellRowDivider(startInset: Dp = 0.dp) {
+    // Lines set the rows of a card apart; on a sheet the space between them does.
+    if (LocalOnSheet.current) return
     HorizontalDivider(
         modifier = Modifier.padding(start = startInset),
         thickness = 0.6.dp,

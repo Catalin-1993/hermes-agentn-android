@@ -3,6 +3,7 @@ package com.mobilefork.hermesagent.ui.theme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -32,8 +33,9 @@ import androidx.compose.ui.unit.dp
 private val FieldInset = 4.dp
 
 /**
- * The app's text field: its name, its words and one thin line under them, which takes the accent while it is
- * written in and the error colour when something is wrong. No box, since the page or the sheet is one already.
+ * The app's text field: its name and its words. On a page it stands on one thin line, which takes the accent
+ * while it is written in and the error colour when something is wrong, since the card around it is a box
+ * already. On a sheet or in a dialog it is a soft field instead, so where to write is plain at a glance.
  */
 @Composable
 fun OutlinedTextField(
@@ -63,6 +65,17 @@ fun OutlinedTextField(
     val focused by interaction.collectIsFocusedAsState()
     val scheme = MaterialTheme.colorScheme
     val glass = LocalHermesGlassTokens.current
+    val soft = LocalOnSheet.current
+    val inset = if (soft) 16.dp else FieldInset
+    val ground by animateColorAsState(
+        targetValue = when {
+            isError -> scheme.error.copy(alpha = 0.08f)
+            focused -> scheme.primary.copy(alpha = if (glass.lightCanvas) 0.07f else 0.16f)
+            else -> sheetFieldGround()
+        },
+        animationSpec = tween(160),
+        label = "fieldGround",
+    )
     val line by animateColorAsState(
         targetValue = when {
             isError -> scheme.error
@@ -74,7 +87,7 @@ fun OutlinedTextField(
     )
     val weight by animateDpAsState(if (focused || isError) 2.dp else 1.dp, tween(160), label = "fieldLineWeight")
     // The stock field sets this line further in than its own words.
-    val under: @Composable (() -> Unit)? = supportingText?.let { { Box(Modifier.offset(x = FieldInset - 16.dp)) { it() } } }
+    val under: @Composable (() -> Unit)? = supportingText?.let { { Box(Modifier.offset(x = inset - 16.dp)) { it() } } }
     val colors = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
@@ -120,12 +133,13 @@ fun OutlinedTextField(
                 supportingText = under,
                 colors = colors,
                 contentPadding = if (label != null) {
-                    TextFieldDefaults.contentPaddingWithLabel(start = FieldInset, end = FieldInset)
+                    TextFieldDefaults.contentPaddingWithLabel(start = inset, end = inset)
                 } else {
-                    TextFieldDefaults.contentPaddingWithoutLabel(start = FieldInset, end = FieldInset)
+                    TextFieldDefaults.contentPaddingWithoutLabel(start = inset, end = inset)
                 },
                 container = {
-                    Box(
+                    if (soft) Box(Modifier.background(ground, SheetFieldShape))
+                    else Box(
                         Modifier.drawBehind {
                             val stroke = weight.toPx()
                             val y = size.height - stroke / 2

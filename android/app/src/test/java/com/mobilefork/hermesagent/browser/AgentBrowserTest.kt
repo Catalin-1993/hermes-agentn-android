@@ -96,5 +96,6 @@ class AgentBrowserTest {
             assertTrue(raw, browserAddressToUrl(raw)!!.startsWith("https://duckduckgo.com/?q="))
         }
         assertNull(browserAddressToUrl("  "))
+        assertEquals("https://www.google.com/search?q=meteo+cluj", browserAddressToUrl("meteo cluj", GOOGLE_SEARCH))
     }
 }

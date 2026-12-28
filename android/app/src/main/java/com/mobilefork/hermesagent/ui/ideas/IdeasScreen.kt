@@ -1,44 +1,35 @@
 package com.mobilefork.hermesagent.ui.ideas
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.mobilefork.hermesagent.ui.theme.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import com.mobilefork.hermesagent.R
-import com.mobilefork.hermesagent.data.CustomIdea
-import com.mobilefork.hermesagent.data.CustomIdeaStore
-import com.mobilefork.hermesagent.ui.shell.ShellEntryField
-import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
-import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
-import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
-import com.mobilefork.hermesagent.ui.theme.Button
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,14 +37,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mobilefork.hermesagent.BuildConfig
+import com.mobilefork.hermesagent.R
+import com.mobilefork.hermesagent.data.CustomIdea
+import com.mobilefork.hermesagent.data.CustomIdeaStore
 import com.mobilefork.hermesagent.ui.chat.SIGNAL_INTELLIGENCE_QUICK_ACTIONS
 import com.mobilefork.hermesagent.ui.i18n.IdeaItem
 import com.mobilefork.hermesagent.ui.i18n.IdeaSection
 import com.mobilefork.hermesagent.ui.i18n.LocalHermesStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellEntryArea
+import com.mobilefork.hermesagent.ui.shell.ShellEntryField
+import com.mobilefork.hermesagent.ui.shell.ShellEntrySheet
+import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellPageTitle
+import com.mobilefork.hermesagent.ui.shell.ShellRoundButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
+import com.mobilefork.hermesagent.ui.theme.DropdownMenu
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 @Composable
@@ -194,8 +194,14 @@ internal fun IdeasScreen(
             title = if (editingId != null) shell.extra.ideaEdit else shell.extra.ideaNew,
             onDismiss = { entryOpen = false },
             testTag = "HermesIdeaSheet",
+            footer = {
+                ShellMainButton(shell.extra.ideaSave, Modifier.testTag("HermesIdeaSave"), enabled = draftTitle.isNotBlank()) {
+                    ownIdeas = ideaStore.save(editingId, draftTitle, draftPrompt)
+                    entryOpen = false
+                }
+            },
         ) {
-            ShellGroupCard {
+            ShellEntryArea {
                 ShellEntryField(
                     value = draftTitle,
                     onValueChange = { draftTitle = it },
@@ -204,25 +210,13 @@ internal fun IdeasScreen(
                     primary = true,
                     autoFocus = true,
                 )
-                ShellRowDivider(startInset = 16.dp)
                 ShellEntryField(
                     value = draftPrompt,
                     onValueChange = { draftPrompt = it },
                     placeholder = shell.extra.ideaPromptPrompt,
                     testTag = "HermesIdeaPromptInput",
+                    minLines = 3,
                 )
-            }
-            Button(
-                onClick = {
-                    ownIdeas = ideaStore.save(editingId, draftTitle, draftPrompt)
-                    entryOpen = false
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("HermesIdeaSave"),
-                enabled = draftTitle.isNotBlank(),
-            ) {
-                Text(shell.extra.ideaSave)
             }
         }
     }

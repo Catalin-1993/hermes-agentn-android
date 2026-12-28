@@ -14,8 +14,6 @@ import androidx.compose.ui.Modifier
 import com.example.data.model.ChatSession
 import com.example.data.model.WorkspaceProfile
 import com.example.data.model.WorkspaceTaskStatus
-import com.example.ui.screens.CalendarScreen
-import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.WorkspaceHubScreen
 import com.example.ui.screens.WorkspaceViewMode
 import com.example.ui.theme.LocalHermesTheme
@@ -26,13 +24,18 @@ import com.example.utils.getAppStrings
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AgentStore
 import com.mobilefork.hermesagent.data.AppSettings
+import com.mobilefork.hermesagent.calendar.EventReminders
+import com.mobilefork.hermesagent.calendar.occurrences
+import com.mobilefork.hermesagent.ui.calendar.CalendarPage
 import com.mobilefork.hermesagent.ui.chat.ChatConversationSummary
 import com.mobilefork.hermesagent.ui.chat.ChatViewModel
 import com.mobilefork.hermesagent.ui.hub.LibraryTemplate
 import com.mobilefork.hermesagent.ui.hub.LibraryTemplatesSection
 import com.mobilefork.hermesagent.ui.hub.TemplateState
+import com.mobilefork.hermesagent.ui.library.LibraryPage
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.backdropColorAt
+import java.time.LocalDate
 
 /** The pages the side menu opens, from the Brain project. */
 enum class BrainPage { Projects, Calendar, Library }
@@ -168,6 +171,11 @@ internal fun BrainPageHost(
     onOpenDrawer: () -> Unit,
     onClose: () -> Unit,
     onOpenChat: () -> Unit,
+    /** Another of these pages, with what to open on it, and what to open on this one when that is closed. */
+    onOpenPage: (BrainPage, String?, String?) -> Unit,
+    /** This page was opened from another one, which closing it goes back to. */
+    returns: Boolean,
+    door: AgentDoor,
     onOpenSettingsTools: () -> Unit,
     templates: Map<LibraryTemplate, TemplateState>,
     onOpenTemplate: (LibraryTemplate) -> Unit,
@@ -186,57 +194,42 @@ internal fun BrainPageHost(
             when (page) {
                 BrainPage.Calendar -> {
                     val events by brainViewModel.calendarEvents.collectAsState()
-                    com.example.ui.theme.HermesTextScale {
-                    CalendarScreen(
-                        eventsList = events,
-                        onAddEvent = brainViewModel::addCalendarEvent,
-                        onUpdateEvent = brainViewModel::updateCalendarEvent,
-                        onDeleteEvent = brainViewModel::deleteCalendarEvent,
-                        onOpenDrawer = onOpenDrawer,
-                        onBack = onClose,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    val items by brainViewModel.libraryItems.collectAsState()
+                    WithAppLook {
+                        CalendarPage(
+                            events = events,
+                            onChange = brainViewModel::changeCalendar,
+                            pageTitle = { id -> items.firstOrNull { it.id == id }?.title },
+                            onOpenPage = { id, day -> onOpenPage(BrainPage.Library, id, day.toString()) },
+                            onAddPage = brainViewModel::addPageFor,
+                            door = door,
+                            onBack = onClose,
+                            startDay = projectId?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                        )
                     }
                 }
 
                 BrainPage.Library -> {
-                    val items by brainViewModel.libraryItems.collectAsState()
-                    // Text written with only a size takes the rest from here: the app's tracking, not the looser one
-                    // of these pages, so a row of the library and a line of chat look the same.
-                    val text = androidx.compose.material3.LocalTextStyle.current
-                    val tracking = LocalAppLook.current?.typography?.bodyLarge?.letterSpacing ?: text.letterSpacing
-                    CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides text.copy(letterSpacing = tracking)) {
-                    com.example.ui.theme.HermesTextScale {
-                    LibraryScreen(
-                        libraryItems = items,
-                        onAddLibraryItem = brainViewModel::addLibraryItem,
-                        onUpdateLibraryItem = brainViewModel::updateLibraryItem,
-                        onDeleteLibraryItem = brainViewModel::deleteLibraryItem,
-                        // Asking the agent about a note continues in the app's own chat.
-                        onUsePromptInChat = { prompt ->
-                            chatViewModel.updateInput(prompt)
-                            onOpenChat()
-                        },
-                        onNavigateToChat = onOpenChat,
-                        onOpenDrawer = onOpenDrawer,
-                        onSendMessage = { prompt ->
-                            onOpenChat()
-                            chatViewModel.sendQuickPrompt(prompt)
-                        },
-                        templatesSection = {
-                            WithAppLook {
-                                LibraryTemplatesSection(
-                                    templates = templates,
-                                    onOpen = onOpenTemplate,
-                                    onSetActive = onSetTemplateActive,
-                                    onSetAdded = onSetTemplateAdded,
-                                )
-                            }
-                        },
-                        initialItemId = projectId,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    }
+                    val events by brainViewModel.calendarEvents.collectAsState()
+                    WithAppLook {
+                        LibraryPage(
+                            desk = brainViewModel.library,
+                            events = events,
+                            onCalendar = brainViewModel::changeCalendar,
+                            onOpenEvent = { event, pageId ->
+                                val today = LocalDate.now()
+                                val day = event.occurrences(today, today.plusYears(1)).firstOrNull()?.day ?: event.firstDay
+                                onOpenPage(BrainPage.Calendar, day.toString(), pageId)
+                                EventReminders.openRequests.value = day to event.id
+                            },
+                            door = door,
+                            templates = {
+                                LibraryTemplatesSection(templates = templates, onOpen = onOpenTemplate, onSetActive = onSetTemplateActive, onSetAdded = onSetTemplateAdded)
+                            },
+                            onBack = onClose,
+                            startItemId = projectId,
+                            returnsFromStart = returns,
+                        )
                     }
                 }
 

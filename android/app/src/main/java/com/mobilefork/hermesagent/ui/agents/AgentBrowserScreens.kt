@@ -147,6 +147,33 @@ internal fun AgentBrowserTab(agent: AgentProfile, onTakeControl: () -> Unit) {
     }
 }
 
+/** A look at the agent's page while it works in it, for a page about that work: a touch takes control of it. */
+@Composable
+internal fun AgentBrowserPeek(label: String, modifier: Modifier = Modifier) {
+    val browser by AgentBrowser.state.collectAsState()
+    if (browser.url.isBlank() || browser.control != BrowserControl.Agent) return
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = label + " · " + shortAddress(browser.url),
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalHermesGlassTokens.current.mutedText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.fillMaxWidth().height(360.dp).clip(BrowserPageShape).background(Color.White)) {
+            BrowserPageView(browser, Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = LocalAgentHubStrings.current.browserTakeControl,
+                    onClick = AgentBrowser::takeControl,
+                ),
+            )
+        }
+    }
+}
+
 /**
  * The browser in the person's hands, over the whole app. [onHandBack] returns to where it was opened from
  * and lets the agent go on; [onClose] does the same and leaves the agent's page as well.

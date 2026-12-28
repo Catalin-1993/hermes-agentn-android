@@ -394,7 +394,7 @@ private fun ChangeField(key: String, change: PendingChange, draft: ChangeDraft, 
             )
             LaunchedEffect(draft.tapped) { if (draft.tapped == key) runCatching { focus.requestFocus() } }
         } else {
-            Text(draft.values[key].orEmpty().ifBlank { "–" }, style = style)
+            Text(draft.values[key].orEmpty().let { if (mayEdit) it else approval.value(key, it) }.ifBlank { "–" }, style = style)
         }
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -52,16 +51,15 @@ import com.mobilefork.hermesagent.ui.i18n.AutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalAgentHubStrings
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellPageMargin
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellTextTabs
-import com.mobilefork.hermesagent.ui.shell.ShellBottomClearance
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import kotlinx.coroutines.delay
 
 /** Everything the agent wants to change and is waiting about, then what was already answered. */
@@ -213,20 +211,13 @@ internal fun AgentSetupTab(agent: AgentProfile, viewModel: AgentsViewModel, onOp
         },
     )
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(shell.deleteAgent) },
-            text = { Text(shell.deleteAgentConfirm(agent.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        viewModel.delete(agent.id).onFailure { errorText = shell.agentSaveFailed }
-                    },
-                    modifier = Modifier.testTag("AgentDeleteConfirm"),
-                ) { Text(shell.delete, color = MaterialTheme.colorScheme.error) }
+        ShellConfirm(
+            shell.deleteAgent, shell.delete,
+            onConfirm = {
+                confirmDelete = false
+                viewModel.delete(agent.id).onFailure { errorText = shell.agentSaveFailed }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(shell.cancel) } },
+            onDismiss = { confirmDelete = false }, text = shell.deleteAgentConfirm(agent.name), destructive = true, confirmTag = "AgentDeleteConfirm",
         )
     }
 }

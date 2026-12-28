@@ -1,6 +1,7 @@
 package com.mobilefork.hermesagent.approval
 
 import android.content.Context
+import com.mobilefork.hermesagent.ui.brain.BrainDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -137,7 +138,7 @@ object ChangeApprovalCenter {
 
     /** Blocks the calling (agent) thread until the person answers; returns the decision as JSON. */
     fun request(proposalJson: String, timeoutMs: Long = TIMEOUT_MS): String {
-        val change = parse(proposalJson)?.copy(conversationId = turnConversation) ?: return rejection("The change could not be read.").toString()
+        val change = parse(proposalJson)?.copy(conversationId = turnConversation)?.withNames() ?: return rejection("The change could not be read.").toString()
         val entry = Waiting(change)
         synchronized(lock) {
             waiting += entry
@@ -204,6 +205,20 @@ object ChangeApprovalCenter {
 
     private fun publish() {
         _pending.value = waiting.map { it.change }
+    }
+
+    /** The agent points at pages and events by their ids; the person reads their names. */
+    private fun PendingChange.withNames(): PendingChange {
+        val context = app ?: return this
+        if (tool != "brain_library" && tool != "brain_calendar") return this
+        val pages = BrainDataStore.library(context)
+        fun page(id: String) = (pages.firstOrNull { it.id == id } ?: BrainDataStore.trash(context).firstOrNull { it.item.id == id }?.item)?.title?.takeIf { it.isNotBlank() }
+        val name = when {
+            target.isBlank() || target != field("id") -> null
+            tool == "brain_library" -> page(target)
+            else -> BrainDataStore.calendar(context).firstOrNull { it.id == target }?.title
+        }
+        return copy(target = name ?: target, fields = fields.map { (key, value) -> key to if (key == "parent_id" || key == "page_id") page(value) ?: value else value })
     }
 
     private fun rejection(reason: String): JSONObject = JSONObject().put("decision", "reject").put("reason", reason)

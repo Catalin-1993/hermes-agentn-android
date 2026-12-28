@@ -9,4 +9,13 @@
     <cache-path
         name="camera"
         path="hermes-camera/" />
+    <cache-path
+        name="shared"
+        path="shared/" />
+    <files-path
+        name="library_notes"
+        path="notes/" />
+    <files-path
+        name="library_imports"
+        path="library_imports/" />
 </paths>

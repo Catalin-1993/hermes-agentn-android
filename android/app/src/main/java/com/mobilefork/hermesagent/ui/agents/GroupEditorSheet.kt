@@ -26,21 +26,22 @@ import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.chat.GROUP_CHAT_MAX_MEMBERS
 import com.mobilefork.hermesagent.ui.chat.GROUP_CHAT_MIN_MEMBERS
 import com.mobilefork.hermesagent.ui.i18n.LocalShellStrings
+import com.mobilefork.hermesagent.ui.shell.ShellActionRow
+import com.mobilefork.hermesagent.ui.shell.ShellConfirm
+import com.mobilefork.hermesagent.ui.shell.ShellGroup
 import com.mobilefork.hermesagent.ui.shell.ShellGroupCard
 import com.mobilefork.hermesagent.ui.shell.ShellListRow
 import com.mobilefork.hermesagent.ui.shell.ShellMainButton
 import com.mobilefork.hermesagent.ui.shell.ShellNotice
-import com.mobilefork.hermesagent.ui.shell.ShellQuietButton
 import com.mobilefork.hermesagent.ui.shell.ShellRowDivider
 import com.mobilefork.hermesagent.ui.shell.ShellSectionLabel
 import com.mobilefork.hermesagent.ui.shell.ShellSheetBody
+import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.shell.ShellTile
-import com.mobilefork.hermesagent.ui.theme.AlertDialog
 import com.mobilefork.hermesagent.ui.theme.Checkbox
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 import com.mobilefork.hermesagent.ui.theme.ModalBottomSheet
 import com.mobilefork.hermesagent.ui.theme.OutlinedTextField
-import com.mobilefork.hermesagent.ui.theme.TextButton
 import com.mobilefork.hermesagent.ui.theme.TonalButton
 import java.util.UUID
 
@@ -117,21 +118,14 @@ internal fun GroupEditorSheet(
         )
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(shell.deleteGroup) },
-            text = { Text(shell.deleteGroupConfirm(name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        discardUnsavedPicture(avatarPath)
-                        onDelete()
-                    },
-                    modifier = Modifier.testTag("GroupDeleteConfirm"),
-                ) { Text(shell.delete) }
+        ShellConfirm(
+            shell.deleteGroup, shell.delete,
+            onConfirm = {
+                confirmDelete = false
+                discardUnsavedPicture(avatarPath)
+                onDelete()
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(shell.cancel) } },
+            onDismiss = { confirmDelete = false }, text = shell.deleteGroupConfirm(name), destructive = true, confirmTag = "GroupDeleteConfirm",
         )
     }
 }
@@ -155,7 +149,15 @@ internal fun GroupEditorForm(
     val shell = LocalShellStrings.current
     val selected = agents.filter { it.id in memberIds }
     val countValid = selected.size in GROUP_CHAT_MIN_MEMBERS..GROUP_CHAT_MAX_MEMBERS
-    ShellSheetBody("GroupEditor") {
+    ShellSheetBody("GroupEditor", footer = {
+        ShellMainButton(
+            if (isNew) shell.groupCreate else shell.save,
+            Modifier.testTag("GroupSave"),
+            enabled = saveEnabled && name.isNotBlank() && countValid,
+            onClick = onSave,
+        )
+    }) {
+        ShellSheetHeader(if (isNew) shell.newGroup else shell.editGroup)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -180,8 +182,8 @@ internal fun GroupEditorForm(
             ShellSectionLabel(shell.groupMembersField)
             Text(
                 shell.groupMembersHint(GROUP_CHAT_MIN_MEMBERS, GROUP_CHAT_MAX_MEMBERS),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = LocalHermesGlassTokens.current.mutedText,
             )
         }
@@ -210,12 +212,6 @@ internal fun GroupEditorForm(
             }
         }
         if (errorText.isNotBlank()) ShellNotice(errorText, tone = MaterialTheme.colorScheme.error)
-        ShellMainButton(
-            if (isNew) shell.groupCreate else shell.save,
-            Modifier.testTag("GroupSave"),
-            enabled = saveEnabled && name.isNotBlank() && countValid,
-            onClick = onSave,
-        )
-        if (!isNew) ShellQuietButton(shell.deleteGroup, Modifier.testTag("GroupDelete"), destructive = true, onClick = onDelete)
+        if (!isNew) ShellGroup { ShellActionRow(shell.deleteGroup, R.drawable.ic_action_trash, Modifier.testTag("GroupDelete"), destructive = true, onClick = onDelete) }
     }
 }

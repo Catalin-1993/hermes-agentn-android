@@ -315,9 +315,9 @@ def test_settings_can_import_saved_python_provider_credentials_without_blank_ove
     auth_bridge = (REPO_ROOT / "hermes_android/auth_bridge.py").read_text(encoding="utf-8")
     strings = (REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/ui/i18n/HermesStrings.kt").read_text(encoding="utf-8")
 
-    assert "onImportProviderCredential = viewModel::importSavedProviderCredential" in settings_screen
+    assert "importCredential = viewModel::importSavedProviderCredential" in settings_screen
     assert "status = uiState.status" in settings_screen
-    assert "if (status.isNotBlank())" in settings_screen
+    assert "if (status.isNotBlank() &&" in settings_screen
     assert "fun importSavedProviderCredential()" in settings_view_model
     assert "read_provider_auth_bundle_json" in settings_view_model
     assert "HermesRuntimeManager.ensurePythonStarted(app)" in settings_view_model

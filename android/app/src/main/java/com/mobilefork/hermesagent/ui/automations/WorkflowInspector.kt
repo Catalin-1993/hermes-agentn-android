@@ -1,6 +1,5 @@
 package com.mobilefork.hermesagent.ui.automations
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +22,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +45,10 @@ import com.mobilefork.hermesagent.automations.FlowRules
 import com.mobilefork.hermesagent.automations.NodeKind
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.ui.i18n.LocalAutomationWords
+import com.mobilefork.hermesagent.ui.shell.ShellClockSheet
 import com.mobilefork.hermesagent.ui.theme.IconButton
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
+import java.time.LocalTime
 
 /** The selected step's settings. [onPatch] changes its config; [record] false keeps typing one undo. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -189,9 +193,9 @@ private fun TriggerFields(workflowId: String, node: FlowNode, onPatch: (Map<Stri
             if (mode in setOf("daily", "weekdays", "weekly")) {
                 val time = s["time"] as? String ?: "09:00"
                 FormField(words.time) {
-                    PillButton(time, {
-                        TimePickerDialog(context, { _, h, m -> set("time" to "%02d:%02d".format(h, m)) }, time.take(2).toInt(), time.takeLast(2).toInt(), true).show()
-                    }, "HermesTriggerTime")
+                    var picking by remember { mutableStateOf(false) }
+                    PillButton(time, { picking = true }, "HermesTriggerTime")
+                    if (picking) ShellClockSheet(words.time, LocalTime.of(time.take(2).toInt(), time.takeLast(2).toInt()), true, { set("time" to "%02d:%02d".format(it.hour, it.minute)) }) { picking = false }
                 }
             }
             if (mode == "hourly") FormField(words.minute) { FormInput(((s["minute"] as? Number)?.toInt() ?: 0).toString(), { onPatch(mapOf("schedule" to s + ("minute" to (it.toIntOrNull() ?: 0))), false) }, "HermesTriggerMinute", number = true) }

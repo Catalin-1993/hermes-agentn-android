@@ -109,8 +109,6 @@ def test_localization_layer_covers_visible_chat_auth_portal_device_and_settings_
     assert 'strings.chatCommandHelp()' in (
         REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/ui/chat/ChatCommandRouter.kt"
     ).read_text(encoding="utf-8")
-    assert 'strings.localDownloadsExampleGuidance()' in downloads_section
-    assert 'modelSettingsText(strings.language, "download_help")' in downloads_section
     assert 'modelSettingsText(strings.language, "import")' in downloads_section
     assert 'strings.recommendedLocalModelDescription(preset.id, preset.description)' in downloads_section
     assert 'strings.localModelUiText(uiState.workerCatalogStatus)' in downloads_section
@@ -168,7 +166,6 @@ def test_screenshot_reported_custom_endpoint_i18n_and_ime_layout_regressions_are
     assert 'val selectedProviderLabel = strings.providerDisplayLabel(' in settings
     assert 'uiState.provider,' in settings
     assert 'strings.appearancePresetLabel(preset.id, preset.label)' in settings
-    assert 'strings.customEndpointConnectionHint()' in settings
     assert 'if (provider.isBlank())' in settings_view_model
     assert 'provider == "custom"' not in settings_view_model.split("private fun loadApiKeyForProvider", 1)[1].split("fun updateOnDeviceBackend", 1)[0]
     assert 'strings.settingsSavedBackendRestarted()' in settings_view_model
@@ -1887,9 +1884,7 @@ def test_chat_endpoint_url_normalization_and_floating_icon_are_guarded():
     provider_presets_test = (
         REPO_ROOT / "android/app/src/test/java/com/mobilefork/hermesagent/ui/settings/ProviderPresetsTest.kt"
     ).read_text(encoding="utf-8")
-    settings = (
-        REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/ui/settings/SettingsScreen.kt"
-    ).read_text(encoding="utf-8")
+    settings = _package_text("android/app/src/main/java/com/mobilefork/hermesagent/ui/settings")
     strings = (
         REPO_ROOT / "android/app/src/main/java/com/mobilefork/hermesagent/ui/i18n/HermesStrings.kt"
     ).read_text(encoding="utf-8")

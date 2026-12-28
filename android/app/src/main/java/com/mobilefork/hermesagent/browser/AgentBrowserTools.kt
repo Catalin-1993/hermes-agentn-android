@@ -5,13 +5,24 @@ import android.net.Uri
 import com.mobilefork.hermesagent.HermesApplication
 import com.mobilefork.hermesagent.approval.ChangeApprovalCenter
 import com.mobilefork.hermesagent.approval.PAYMENT_KIND
+import com.mobilefork.hermesagent.approval.AnsweredChange
 import com.mobilefork.hermesagent.data.HermesNetworkPolicy
+import com.mobilefork.hermesagent.teach.Played
+import com.mobilefork.hermesagent.teach.ShownPage
+import com.mobilefork.hermesagent.teach.TaughtPlayer
+import com.mobilefork.hermesagent.teach.TaughtTask
+import com.mobilefork.hermesagent.teach.TaughtTasks
+import com.mobilefork.hermesagent.teach.TeachAct
+import com.mobilefork.hermesagent.teach.TeachStep
+import com.mobilefork.hermesagent.teach.describe
+import com.mobilefork.hermesagent.teach.siteOf
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * What the agent can do in [AgentBrowser]: open a page, read it, click, type, scroll, go back, and ask the
- * person to take over. Every call answers with a JSON object: the page as it is now, or `{"error": …}`.
+ * What the agent can do in [AgentBrowser]: open a page, read it, click, type, scroll, go back, do again a task
+ * the person showed once, and ask the person to take over. Every call answers with a JSON object: the page as
+ * it is now, or `{"error": …}`.
  *
  * Reading and moving around are free. A press that sends, buys, deletes or submits something asks the
  * person first, like any other change of the agent; a payment is asked about in every permission mode.
@@ -38,6 +49,8 @@ internal class AgentBrowserTools(private val context: Context) {
     private fun act(action: String, args: JSONObject): JSONObject {
         if (action == "open") return open(args.optString("url"))
         if (action == "ask_person") return askPerson(args.optString("reason").trim())
+        if (action == "shown") return shown()
+        if (action == "play") return playShown(args)
         if (!AgentBrowser.hasPage()) return failure("No page is open. Call open with a url first.")
         return when (action) {
             "read" -> page()
@@ -45,7 +58,7 @@ internal class AgentBrowserTools(private val context: Context) {
             "type" -> type(args)
             "scroll" -> {
                 val up = args.optString("direction").equals("up", ignoreCase = true)
-                AgentBrowser.evaluate("(function(){window.scrollBy(0,${if (up) "-" else ""}window.innerHeight*0.85);return 'ok'})()")
+                AgentBrowser.evaluate(scrollScript(up))
                 settle()
             }
             "back" -> { AgentBrowser.onMain { AgentBrowser.back() }; settle() }
@@ -69,7 +82,14 @@ internal class AgentBrowserTools(private val context: Context) {
         }
         AgentBrowser.load(context, url)
         AgentBrowser.awaitLoad(PAGE_LOAD_MS)
-        return page()
+        var opened = page()
+        // A search page writes its results a moment after it has loaded.
+        repeat(8) {
+            if (opened.optJSONArray("results")?.length() != 0) return opened
+            Thread.sleep(QUICK_MS * 2)
+            opened = page()
+        }
+        return opened
     }
 
     private fun askPerson(reason: String): JSONObject {
@@ -83,31 +103,30 @@ internal class AgentBrowserTools(private val context: Context) {
     }
 
     private fun click(args: JSONObject): JSONObject {
-        val target = describe(args) ?: return failure(STALE)
+        val target = describe(args) ?: return missing(args)
+        return press(target) ?: settle()
+    }
+
+    /** Null when it was pressed. */
+    private fun press(target: BrowserTarget): JSONObject? {
         askBeforePress(target, submits = target.submits)?.let { return it }
         // The card may have been open for minutes: the same element must still be there.
-        val pressed = AgentBrowser.evaluate(
-            "(function(){var e=(window.__hermesRefs||[])[${target.ref}];if(!e||!e.isConnected)return 'gone';" +
-                "e.scrollIntoView({block:'center'});e.click();return 'ok'})()",
-        )
-        return if (pressed == "ok") settle() else failure(STALE)
+        return if (AgentBrowser.evaluate(pressScript(target.ref)) == "ok") null else failure(STALE)
     }
 
     private fun type(args: JSONObject): JSONObject {
-        val target = describe(args) ?: return failure(STALE)
+        val target = describe(args) ?: return missing(args)
+        return write(target, args.optString("text"), args.optBoolean("submit", false)) ?: settle()
+    }
+
+    private fun write(target: BrowserTarget, text: String, submit: Boolean): JSONObject? {
         if (target.secret) {
             return failure("This field holds a password, a card or an identity number. Never fill it in: call ask_person so the person does it.")
         }
-        val submit = args.optBoolean("submit", false)
         // Enter in a search box only looks; anywhere else it can send a message or a form.
         if (submit) askBeforePress(target, submits = !target.search)?.let { return it }
-        val text = JSONObject.quote(args.optString("text"))
-        val typed = AgentBrowser.evaluate(
-            "(function(){var e=(window.__hermesRefs||[])[${target.ref}];if(!e||!e.isConnected)return 'gone';var v=$text;" + TYPE_JS +
-                (if (submit) SUBMIT_JS else "") + "return 'ok'})()",
-        )
-        return when (typed) {
-            "ok" -> settle()
+        return when (AgentBrowser.evaluate(typeScript(target.ref, JSONObject.quote(text), submit))) {
+            "ok" -> null
             "no-option" -> failure("The list has no such option. Read the page for its options.")
             else -> failure(STALE)
         }
@@ -117,7 +136,12 @@ internal class AgentBrowserTools(private val context: Context) {
     private fun askBeforePress(target: BrowserTarget, submits: Boolean): JSONObject? {
         val kind = browserPressKind(target.label, submits) ?: return null
         val now = AgentBrowser.state.value
-        val label = target.label.ifBlank { "Submit" }
+        if (kind == "run" && TaughtTasks.mayPress(siteOf(now.url), target.label)) {
+            // Allowed when it was taught; the approvals page keeps it with the rest.
+            ChangeApprovalCenter.record(AnsweredChange(java.util.UUID.randomUUID().toString(), "Press “${target.label.ifBlank { TaughtTask.SUBMIT }}”", hostOf(now.url), true, System.currentTimeMillis(), tool = TOOL, kind = kind))
+            return null
+        }
+        val label = target.label.ifBlank { TaughtTask.SUBMIT }
         val fields = JSONObject()
         if (kind == PAYMENT_KIND) {
             val text = runCatching { AgentBrowser.evaluate(PAGE_TEXT_JS) }.getOrDefault("")
@@ -136,12 +160,119 @@ internal class AgentBrowserTools(private val context: Context) {
         return failure("The person did not allow this press, so nothing was sent. Do not retry it unless they ask.").put("rejected", true)
     }
 
+    /** The element by its ref from the last reading, or by the name it has on the page. */
     private fun describe(args: JSONObject): BrowserTarget? {
         val ref = args.optInt("ref", -1)
-        if (ref < 0) return null
-        val json = AgentBrowser.evaluate("(function(){var e=(window.__hermesRefs||[])[$ref];$DESCRIBE_JS})()")
-        return runCatching { JSONObject(json) }.getOrNull()?.let {
+        if (ref >= 0) return describe(ref)
+        val name = args.optString("name").trim().ifBlank { return null }
+        return locate(JSONObject().put("label", name))
+    }
+
+    private fun describe(ref: Int): BrowserTarget? =
+        runCatching { JSONObject(AgentBrowser.evaluate(describeScript(ref))) }.getOrNull()?.let {
             BrowserTarget(ref, it.optString("label"), it.optBoolean("submits"), it.optBoolean("search"), it.optBoolean("secret"))
+        }
+
+    private fun locate(wanted: JSONObject): BrowserTarget? =
+        AgentBrowser.evaluate(findScript(wanted.toString())).toIntOrNull()?.takeIf { it >= 0 }?.let(::describe)
+
+    private fun missing(args: JSONObject): JSONObject =
+        failure(if (args.optInt("ref", -1) >= 0) STALE else "Say which element: its ref from the latest result, or its name as the page shows it. Call read to see them.")
+
+    // ------------------------------------------------------------------ what the person showed once
+
+    private fun shown(): JSONObject = JSONObject().put("ok", true).put(
+        "tasks",
+        JSONArray().also { all ->
+            TaughtTasks.all(context).forEach { all.put(JSONObject().put("task", it.id).put("name", it.name).put("goal", it.goal).put("steps", it.steps.size)) }
+        },
+    )
+
+    private fun playShown(args: JSONObject): JSONObject {
+        val task = TaughtTasks.get(context, args.optString("task").trim())
+            ?: return failure("There is no such task any more. Call shown to see the tasks the person showed.")
+        val values = args.optJSONObject("values")?.let { all -> all.keys().asSequence().mapNotNull { key -> key.toIntOrNull()?.let { it to all.optString(key) } }.toMap() }.orEmpty()
+        return play(task, args.optInt("from", 1), values)
+    }
+
+    /** Does the steps of [task] again on the live page; the answer is the page it ended on and how far it got. */
+    fun play(task: TaughtTask, from: Int = 1, values: Map<Int, String> = emptyMap()): JSONObject {
+        AgentBrowser.setAgentBusy(true)
+        try {
+            val played = TaughtPlayer(task, LivePage()).play(from, values)
+            return (if (AgentBrowser.hasPage()) page() else JSONObject()).put("play", report(task, played))
+        } finally {
+            AgentBrowser.setAgentBusy(false)
+        }
+    }
+
+    private fun report(task: TaughtTask, played: Played): JSONObject = JSONObject().put("steps", task.steps.size).apply {
+        if (played.skipped.isNotEmpty()) put("not_needed_this_time", JSONArray(played.skipped))
+        if (played.done) {
+            put("done", true)
+        } else {
+            put("done", false).put("stopped_at", played.stoppedAt).put("step", task.steps[played.stoppedAt - 1].describe()).put("why", played.why)
+            put("next", "Do this step on the page yourself, then call play with task \"${task.id}\" and from ${played.stoppedAt + 1}. Or finish the task by hand.")
+        }
+    }
+
+    private inner class LivePage : ShownPage {
+        private var found: BrowserTarget? = null
+
+        override fun address(): String = AgentBrowser.state.value.url
+        override fun myTurn(): Boolean = AgentBrowser.awaitAgentControl() != null
+        override fun pause(ms: Long) = Thread.sleep(ms)
+
+        override fun has(step: TeachStep): Boolean {
+            if (!AgentBrowser.hasPage()) return false
+            val wanted = JSONObject().put("label", step.label).put("selector", step.selector).put("sure", step.sure).put("kind", step.kind)
+                .put("field", step.act != TeachAct.Click)
+            found = try {
+                locate(wanted)
+            } catch (stopped: InterruptedException) {
+                throw stopped
+            } catch (_: Exception) {
+                null // The page is changing under the question; it is asked again.
+            }
+            return found != null
+        }
+
+        override fun open(url: String): String? {
+            if (HermesNetworkPolicy.isExternalNetworkBlocked(context, url)) return HermesNetworkPolicy.offlineBlockedMessage("web page")
+            AgentBrowser.load(context, url)
+            rest(QUICK_MS)
+            return null
+        }
+
+        override fun act(step: TeachStep, value: String): String? {
+            val target = found ?: return STALE
+            val failed = when (step.act) {
+                TeachAct.Type, TeachAct.Choose -> write(target, value, submit = false)
+                TeachAct.Press -> askBeforePress(target, submits = !target.search)
+                    ?: failure(STALE).takeIf { AgentBrowser.evaluate(enterScript(target.ref)) != "ok" }
+                TeachAct.Check -> failure(STALE).takeIf { AgentBrowser.evaluate(tickScript(target.ref, on = value != "off")) != "ok" }
+                else -> press(target)
+            }
+            rest(if (step.act == TeachAct.Type) QUICK_MS else SETTLE_MS)
+            return failed?.optString("error")
+        }
+
+        override fun scroll(up: Boolean) {
+            AgentBrowser.evaluate(scrollScript(up))
+            rest(QUICK_MS)
+        }
+
+        override fun back() {
+            AgentBrowser.onMain { AgentBrowser.back() }
+            rest(SETTLE_MS)
+        }
+
+        override fun askPerson(step: TeachStep): String? =
+            this@AgentBrowserTools.askPerson("Sign in or fill in “${step.label.ifBlank { "the code" }}” on ${hostOf(address())}, then hand the browser back.").optString("error").ifBlank { null }
+
+        private fun rest(ms: Long) {
+            Thread.sleep(ms)
+            AgentBrowser.awaitLoad(PAGE_LOAD_MS)
         }
     }
 
@@ -165,9 +296,10 @@ internal class AgentBrowserTools(private val context: Context) {
 
     companion object {
         const val TOOL = "brain_browser"
-        private val ACTIONS = listOf("open", "read", "click", "type", "scroll", "back", "forward", "ask_person")
+        private val ACTIONS = listOf("open", "read", "click", "type", "scroll", "back", "forward", "ask_person", "shown", "play")
         private const val PAGE_LOAD_MS = 25_000L
         private const val SETTLE_MS = 900L
+        private const val QUICK_MS = 250L
         private const val STALE = "That element is not on the page any more. Call read and use a ref from the new list."
     }
 }
@@ -231,68 +363,3 @@ internal fun paymentAmount(button: String, page: String): String =
 /** The card the page says it will charge, by its last four digits. */
 internal fun paymentCard(page: String): String =
     CARD.find(page)?.let { "${it.groupValues[1]} •••• ${it.groupValues[2]}".trim() }.orEmpty()
-
-private const val PAGE_TEXT_JS = "(function(){return document.body?String(document.body.innerText||'').slice(0,40000):''})()"
-
-private const val LABEL_JS = """
-function lab(e){var t=(e.tagName||'').toLowerCase();var s='';
-if(t==='input'&&(e.type==='submit'||e.type==='button'))s=e.value||'';
-if(!s)s=e.getAttribute('aria-label')||'';
-if(!s&&e.labels&&e.labels.length)s=e.labels[0].innerText||'';
-if(!s&&(t==='input'||t==='textarea'))s=e.placeholder||e.name||'';
-if(!s&&t==='select')s=e.name||'';
-if(!s)s=e.innerText||e.title||'';
-if(!s){var i=e.querySelector&&e.querySelector('img[alt]');if(i)s=i.alt;}
-return String(s).replace(/\s+/g,' ').trim().slice(0,100);}
-function sec(e){var t=(e.type||'').toLowerCase();if(t==='password')return true;
-var a=((e.autocomplete||'')+' '+(e.name||'')+' '+(e.id||'')).toLowerCase();
-return /(^|\s)cc-|one-time-code|card.?num|cardnumber|cvv|cvc|csc|iban|passw|\bpin\b|\bcnp\b|\bssn\b|passport/.test(a);}
-"""
-
-private const val DESCRIBE_JS = "if(!e||!e.isConnected)return '';" + LABEL_JS + """
-var t=(e.tagName||'').toLowerCase(),ty=(e.type||'').toLowerCase(),f=e.form||(e.closest&&e.closest('form'));
-var posts=!!f&&String(f.getAttribute('method')||'get').toLowerCase()==='post';
-var button=(t==='button'&&(ty==='submit'||ty===''))||(t==='input'&&(ty==='submit'||ty==='image'));
-var about=(ty+' '+(e.getAttribute('role')||'')+' '+(e.name||'')+' '+(e.id||'')+' '+lab(e)+' '+(f?(f.getAttribute('role')||'')+' '+(f.getAttribute('action')||''):'')).toLowerCase();
-var search=t!=='textarea'&&!e.isContentEditable&&!posts&&(/search|caut|such|query/.test(about)||e.name==='q');
-return JSON.stringify({label:lab(e),submits:button&&posts,search:search,secret:sec(e)});
-"""
-
-/** Sets the value the way a keyboard would, so pages that keep their own copy of it notice. */
-private const val TYPE_JS = """
-e.scrollIntoView({block:'center'});e.focus();var t=(e.tagName||'').toLowerCase();
-if(t==='select'){var ok=false;for(var i=0;i<e.options.length;i++){var o=e.options[i];if(o.value===v||o.text.trim().toLowerCase()===v.trim().toLowerCase()){e.selectedIndex=i;ok=true;break;}}if(!ok)return 'no-option';}
-else if(e.isContentEditable){e.innerText=v;}
-else{var p=t==='textarea'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;var d=Object.getOwnPropertyDescriptor(p,'value');if(d&&d.set)d.set.call(e,v);else e.value=v;}
-e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));
-"""
-
-private const val SUBMIT_JS = """
-var k={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true};
-var go=e.dispatchEvent(new KeyboardEvent('keydown',k));e.dispatchEvent(new KeyboardEvent('keyup',k));
-if(go&&e.form){if(e.form.requestSubmit)e.form.requestSubmit();else e.form.submit();}
-"""
-
-/** The page for the agent: its text from where it is scrolled to, and what can be pressed or filled in. */
-private val SNAPSHOT_JS = """
-(function(){$LABEL_JS
-var MAX=90,refs=[],out=[],more=0;
-var all=document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=option],[contenteditable=true]');
-var vh=window.innerHeight||800;
-for(var i=0;i<all.length;i++){var e=all[i],r=e.getBoundingClientRect();
-if(r.width<2||r.height<2)continue;var s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none')continue;
-if(r.bottom<-vh*0.2)continue;if(out.length>=MAX){more++;continue;}
-var t=e.tagName.toLowerCase(),l=lab(e);if(!l&&t==='a')continue;
-var o={ref:refs.length,kind:e.getAttribute('role')||(t==='input'?(e.type||'text'):t),label:l};
-if((t==='input'||t==='textarea')&&!sec(e)&&e.value&&e.type!=='submit'&&e.type!=='button')o.value=String(e.value).slice(0,80);
-if(e.type==='checkbox'||e.type==='radio')o.checked=!!e.checked;
-if(t==='select'){o.value=e.options[e.selectedIndex]?e.options[e.selectedIndex].text:'';o.options=Array.prototype.slice.call(e.options,0,20).map(function(x){return x.text.trim().slice(0,40)});}
-if(sec(e))o.person_only=true;if(e.disabled)o.disabled=true;
-refs.push(e);out.push(o);}
-window.__hermesRefs=refs;
-var text=(document.body?document.body.innerText:'').replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
-var h=document.documentElement.scrollHeight||1,y=window.scrollY||0;
-var from=Math.min(Math.floor(text.length*(y/h)),Math.max(0,text.length-500));
-return JSON.stringify({url:location.href,title:document.title,text:text.slice(from,from+6000),more_text_below:text.length>from+6000,elements:out,more_elements_below:more});
-})()
-"""

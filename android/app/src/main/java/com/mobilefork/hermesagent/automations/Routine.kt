@@ -26,6 +26,8 @@ data class Routine(
     val paused: Boolean = false,
     val runCount: Int = 0,
     val template: String = "",
+    /** The task shown once in the browser that it does again; blank for one made of words only. */
+    val shownTask: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     /** Where an interval counts from: when the routine was made or its schedule last changed. */
@@ -45,7 +47,7 @@ data class Routine(
         put("id", id); put("name", name); put("agentId", agentId); put("task", task); put("schedule", schedule)
         put("notify", notify); put("conversation", conversation); put("model", model); put("catchUp", catchUp)
         put("runLimit", runLimit); put("rememberLast", rememberLast); put("paused", paused); put("runCount", runCount)
-        put("template", template); put("createdAt", createdAt); put("updatedAt", updatedAt); put("anchorAt", anchorAt)
+        put("template", template); put("shownTask", shownTask); put("createdAt", createdAt); put("updatedAt", updatedAt); put("anchorAt", anchorAt)
         put("nextRunAt", nextRunAt); put("lastRunAt", lastRunAt); put("lastStatus", lastStatus); put("lastOutput", lastOutput)
     }.toString()
 
@@ -61,7 +63,7 @@ data class Routine(
                 conversation = o.optString("conversation", "new"), model = o.optString("model"),
                 catchUp = o.optBoolean("catchUp", true), runLimit = o.optInt("runLimit"),
                 rememberLast = o.optBoolean("rememberLast"), paused = o.optBoolean("paused"),
-                runCount = o.optInt("runCount"), template = o.optString("template"),
+                runCount = o.optInt("runCount"), template = o.optString("template"), shownTask = o.optString("shownTask"),
                 createdAt = o.optLong("createdAt"), updatedAt = o.optLong("updatedAt"), anchorAt = o.optLong("anchorAt"),
                 nextRunAt = o.optLong("nextRunAt"), lastRunAt = o.optLong("lastRunAt"),
                 lastStatus = o.optString("lastStatus"), lastOutput = o.optString("lastOutput"),
