@@ -78,4 +78,16 @@ cp -R "$WORK/simulator-packages/." "$WORK/app/iOSTestbed/app_packages/"
 echo "Device build of the native libraries:"
 find "$WORK/device-packages" -name '*.so' -exec ls -l {} \; -exec file {} \;
 
-"$PYTHON" "$WORK/app" run -- check_core
+# The testbed's own runner clones a simulator per run, which Xcode 26 loses track of. Boot one and use it.
+DEVICE="$(xcrun simctl list devices available -j | "$PYTHON" -c '
+import json, sys
+runtimes = json.load(sys.stdin)["devices"]
+newest = max((r for r in runtimes if ".iOS-" in r and runtimes[r]), key=lambda r: [int(n) for n in r.split("iOS-")[1].split("-")])
+print(next(d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")))')"
+xcrun simctl bootstatus "$DEVICE" -b
+plutil -replace TestArgs -json '["check_core"]' "$WORK/app/iOSTestbed/iOSTestbed-Info.plist"
+RESULT=0
+xcodebuild test -quiet -project "$WORK/app/iOSTestbed.xcodeproj" -scheme iOSTestbed \
+  -destination "id=$DEVICE" -parallel-testing-enabled NO -derivedDataPath "$WORK/derived" || RESULT=$?
+cat "$(xcrun simctl get_app_container "$DEVICE" org.python.iOSTestbed data)/Documents/core-check.txt"
+exit "$RESULT"

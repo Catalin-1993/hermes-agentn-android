@@ -20,12 +20,21 @@ from pathlib import Path
 HOME = Path(tempfile.mkdtemp(prefix="hermes-core-"))
 os.environ["HERMES_HOME"] = str(HOME)
 TOOLSETS = ["memory", "todo", "skills", "session_search"]
+# iOS sends stdout to the system log, so the report also goes to a file that the Mac can read afterwards.
+REPORT = Path(os.environ["HOME"]) / "Documents" / "core-check.txt" if sys.platform == "ios" else HOME / "report.txt"
 FAILED: list[str] = []
+
+
+def write(line: str) -> None:
+    print(line, flush=True)
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    with REPORT.open("a", encoding="utf-8") as out:
+        out.write(line + "\n")
 
 
 def report(name: str, passed: bool, detail: object = "", required: bool = True) -> None:
     state = "ok" if passed else ("FAIL" if required else "unavailable")
-    print(f"CORE-CHECK {state} | {name} | {detail}", flush=True)
+    write(f"CORE-CHECK {state} | {name} | {detail}")
     if required and not passed:
         FAILED.append(name)
 
@@ -174,11 +183,11 @@ def main() -> int:
         try:
             check()
         except Exception:
-            traceback.print_exc()
+            write(traceback.format_exc())
             report(check.__name__, False, "raised")
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 if sys.platform.startswith("linux") else 1024 * 1024)
     report("peak memory", True, f"{peak:.0f} MB")
-    print(f"CORE-CHECK {'FAILED: ' + ', '.join(FAILED) if FAILED else 'PASSED'}", flush=True)
+    write(f"CORE-CHECK {'FAILED: ' + ', '.join(FAILED) if FAILED else 'PASSED'}")
     return 1 if FAILED else 0
 
 
