@@ -63,13 +63,15 @@ core() { # output directory
   mkdir -p "$1"
   cp "$REPO"/*.py "$1/"
   (cd "$REPO" && tar cf - --exclude __pycache__ --exclude node_modules --exclude tests \
-    agent cron gateway hermes_android hermes_cli plugins providers tools) | tar xf - -C "$1"
+    acp_adapter agent cron gateway hermes_android hermes_cli plugins providers tools) | tar xf - -C "$1"
 }
 
 rustup target add aarch64-apple-ios "$SIMULATOR_TARGET"
 packages iphonesimulator "$SIMULATOR_TARGET" ios-arm64_x86_64-simulator "$WORK/simulator-packages" "$SIMULATOR_ARCH"
 packages iphoneos aarch64-apple-ios ios-arm64 "$WORK/device-packages" arm64
 core "$WORK/core"
+# Compiled ahead of time: an installed app is read-only, so Python could never cache this itself.
+"$PYTHON" -m compileall -q --invalidation-mode unchecked-hash "$WORK/core" "$WORK/simulator-packages"
 
 "$PYTHON" "$WORK/runtime/testbed" clone "$WORK/app"
 cp -R "$WORK/core/." "$CHECK/check_core.py" "$WORK/app/iOSTestbed/app/"

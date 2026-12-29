@@ -4,6 +4,7 @@ Started by the iOS testbed as ``python -m check_core``. The model is a scripted 
 process, so no account or key is needed. Exit code 0 means every required check passed.
 """
 
+import asyncio
 import http.server
 import json
 import os
@@ -162,6 +163,40 @@ def check_core() -> None:
     report("file tools", (HOME / "note.txt").exists(), outcome.get("error", ""), required=False)
 
 
+def check_server() -> None:
+    """The chat API the app will talk to: the same one the desktop gateway serves, on this device only."""
+    started = time.monotonic()
+    import httpx
+    from gateway.config import PlatformConfig
+    from gateway.platforms.api_server import APIServerAdapter
+
+    model = ScriptedModel()
+    model.steps = [{"tool": "todo_list", "args": {"todos": [{"id": "1", "content": "Say hello", "status": "pending"}]}},
+                   {"text": "Hello from the phone."}]
+    (HOME / "config.yaml").write_text(json.dumps({
+        "model": {"default": "scripted", "provider": "custom", "base_url": model.url, "api_key": "unused",
+                  "context_length": 200_000},
+        "platform_toolsets": {"api_server": TOOLSETS}}), encoding="utf-8")
+    key = "core-check-key-0123456789"
+    server = APIServerAdapter(PlatformConfig(enabled=True, extra={"host": "127.0.0.1", "port": 18642, "key": key}))
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    connected = asyncio.run_coroutine_threadsafe(server.connect(), loop).result(120)
+    report("the chat server starts", connected is True, f"{time.monotonic() - started:.2f} s")
+
+    address = "http://127.0.0.1:18642"
+    report("the server refuses a missing key", httpx.get(f"{address}/api/sessions").status_code == 401)
+    with httpx.Client(base_url=address, headers={"Authorization": f"Bearer {key}"}, timeout=120) as client:
+        session = client.post("/api/sessions", json={"title": "Phone"}).json()["session"]["id"]
+        events: list[str] = []
+        with client.stream("POST", f"/api/sessions/{session}/chat/stream", json={"message": "Hello"}) as stream:
+            for line in stream.iter_lines():
+                if line.startswith("event: "):
+                    events.append(line.removeprefix("event: "))
+        wanted = {"run.started", "tool.started", "tool.completed", "assistant.delta", "assistant.completed", "run.completed"}
+        report("a chat streams its steps and reply", wanted <= set(events), " ".join(dict.fromkeys(events)))
+
+
 def check_platform() -> None:
     report("platform", sys.platform == "ios", f"{sys.platform}, Python {platform.python_version()}")
     try:
@@ -179,7 +214,7 @@ def check_platform() -> None:
 
 
 def main() -> int:
-    for check in (check_platform, check_core):
+    for check in (check_platform, check_core, check_server):
         try:
             check()
         except Exception:
