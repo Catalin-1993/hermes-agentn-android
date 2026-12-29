@@ -55,29 +55,40 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Reuse the libraries of an earlier run
+        id: libraries
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ios/build/Python.xcframework
+            ios/build/packages.*
+          key: ios-${{ runner.arch }}-${{ hashFiles('ios/scripts/build-core.sh', 'ios/python/requirements.txt') }}
+
       - name: Build what the app embeds
-        run: ios/scripts/build-core.sh
+        run: ios/scripts/build-core.sh ${{ steps.libraries.outputs.cache-hit == 'true' && 'core' || '' }}
 
       - name: Test the app in the simulator
-        run: ios/scripts/test-app.sh
+        run: |
+          mkdir -p "$SCREENS"
+          ios/scripts/test-app.sh
+        env:
+          SCREENS: ${{ runner.temp }}/screens
 
-      - name: Take pictures of the status screen
+      - name: Take a picture of an agent that cannot start
         run: |
           app=com.mobilefork.hermesagent
-          mkdir -p "$RUNNER_TEMP/screens"
-          open_app() { xcrun simctl launch --terminate-running-process booted "$app" -AppleLanguages "($1)"; }
-          picture() { xcrun simctl io booted screenshot "$RUNNER_TEMP/screens/$1.png"; }
           xcrun simctl install booted ios/build/derived/Build/Products/Debug-iphonesimulator/Brain.app
-          open_app ro; sleep 3; picture starting
-          sleep 60; picture ready
-          # A folder that cannot exist, so the agent cannot start.
-          SIMCTL_CHILD_AGENT_FOLDER=../../../../../../../../../../../../../dev/null/Agent open_app ro
-          sleep 30; picture failed
+          # A folder that cannot exist.
+          SIMCTL_CHILD_AGENT_FOLDER=../../../../../../../../../../../../../dev/null/Agent \
+            xcrun simctl launch --terminate-running-process booted "$app" -AppleLanguages "(ro)"
+          sleep 30
+          xcrun simctl io booted screenshot "$RUNNER_TEMP/screens/failed.png"
 
       - name: Keep the pictures
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: status-screen-${{ matrix.runner }}
+          name: screens-${{ matrix.runner }}
           path: ${{ runner.temp }}/screens
 
       - name: Compile for a real iPhone

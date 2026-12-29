@@ -14,7 +14,7 @@ extension ChatEvent {
             guard let text = body.text, !text.isBlank else { return nil }
             self = .commentary(text)
         case "tool.started":
-            self = .toolStarted(name: body.toolName ?? "", preview: body.preview ?? "")
+            self = .toolStarted(name: body.toolName ?? "", preview: body.preview ?? "", input: body.args)
         case "tool.completed", "tool.failed":
             self = .toolFinished(name: body.toolName ?? "", failed: frame.name == "tool.failed")
         case "approval.request":
@@ -24,9 +24,13 @@ extension ChatEvent {
                 choices: choices.isEmpty ? ["once", "deny"] : choices))
         case "assistant.completed":
             self = .replyCompleted(body.content ?? "")
-        case "run.completed", "run.failed", "run.cancelled":
-            guard let outcome = Outcome(rawValue: String(frame.name.dropFirst("run.".count))) else { return nil }
-            self = .runEnded(outcome)
+        case "run.completed":
+            // A turn that added nothing to the conversation failed: its reply is the provider's error.
+            self = .runEnded(body.messageCount == 0 ? .failed : .completed)
+        case "run.failed":
+            self = .runEnded(.failed)
+        case "run.cancelled":
+            self = .runEnded(.cancelled)
         case "error":
             self = .failed(message: body.message ?? "")
         case "done":
@@ -42,10 +46,12 @@ extension ChatEvent {
 private struct FrameBody: Decodable {
     var runID, delta, text, toolName, preview, command, description, content, message: String?
     var choices: [String]?
+    var args: JSONValue?
+    var messageCount: Int?
 
     private enum CodingKeys: String, CodingKey {
         case runID = "run_id", toolName = "tool_name"
-        case delta, text, preview, command, description, content, message, choices
+        case delta, text, preview, command, description, content, message, choices, args, messages
     }
 
     init(from decoder: any Decoder) throws {
@@ -61,9 +67,12 @@ private struct FrameBody: Decodable {
         content = string(.content)
         message = string(.message)
         choices = try? values.decode([String].self, forKey: .choices)
+        args = try? values.decode(JSONValue.self, forKey: .args)
+        messageCount = (try? values.decode([JSONValue].self, forKey: .messages))?.count
     }
 }
 
 extension String {
     var isBlank: Bool { allSatisfy(\.isWhitespace) }
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

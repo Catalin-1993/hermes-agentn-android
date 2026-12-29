@@ -14,7 +14,7 @@ OUT="$(cd "$1" && pwd)"
 cp "$REPO"/*.py "$OUT/"
 (cd "$REPO" && tar cf - --exclude __pycache__ --exclude node_modules --exclude tests \
   acp_adapter agent cron gateway hermes_android hermes_cli plugins providers tools) | tar xf - -C "$OUT"
-cp -R "$IOS/python/brain_ios" "$OUT/"
+cp -R "$IOS"/python/brain_ios* "$OUT/"
 
 while IFS= read -r path; do
   case "$path" in '' | '#'*) continue ;; esac

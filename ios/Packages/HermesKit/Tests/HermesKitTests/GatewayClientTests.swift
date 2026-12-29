@@ -51,7 +51,9 @@ private actor RecordedTransport: GatewayTransport {
 
         #expect(events == [
             .runStarted(runID: "run_65efb3d8cde746c39979f05c56c8954e"),
-            .toolStarted(name: "memory", preview: "+user: \"Lives in Lisbon\""),
+            .toolStarted(name: "memory", preview: "+user: \"Lives in Lisbon\"", input: .object([
+                "action": .string("add"), "target": .string("user"), "content": .string("Lives in Lisbon"),
+            ])),
             .toolFinished(name: "memory", failed: false),
             .replyDelta("\n\nSaved "),
             .replyDelta("it. "),
@@ -72,17 +74,32 @@ private actor RecordedTransport: GatewayTransport {
         #expect(sessions.first?.messageCount == 4)
         #expect(sessions.first?.lastActive != nil)
 
-        // Four rows are stored; the tool call and its result are not something a person reads.
-        let messages = try await client(RecordedTransport(fixture: "messages.json")).messages(in: "one")
-        #expect(messages == [
-            ChatMessage(role: .user, text: "I live in Lisbon"), ChatMessage(role: .assistant, text: "Saved it."),
-        ])
+        #expect(sessions.first?.pinned == false)
+
+        let turns = try await client(RecordedTransport(fixture: "messages.json")).turns(in: "one")
+        #expect(turns.map(\.question) == ["I live in Lisbon"])
+        #expect(turns.map(\.reply) == ["Saved it."])
+        #expect(turns.first?.steps.map(\.kind) == [.memory])
+        #expect(turns.first?.steps.first?.result.contains("Entry added.") == true)
     }
 
     @Test func messagesMadeOfPartsKeepTheirText() async throws {
         let body = #"{"data": [{"role": "user", "content": [{"type": "text", "text": "Look"}, {"type": "image_url"}]}]}"#
-        let messages = try await client(RecordedTransport(body: Data(body.utf8))).messages(in: "one")
-        #expect(messages == [ChatMessage(role: .user, text: "Look")])
+        let turns = try await client(RecordedTransport(body: Data(body.utf8))).turns(in: "one")
+        #expect(turns.map(\.question) == ["Look"])
+    }
+
+    @Test func aConversationIsRenamedPinnedAndDeletedByItsID() async throws {
+        let transport = RecordedTransport()
+        let client = client(transport)
+        try await client.rename("a b", to: "Bread")
+        try await client.setPinned(true, for: "a b")
+        try await client.delete("a b")
+        let requests = await transport.requests
+        #expect(requests.map(\.httpMethod) == ["PATCH", "PATCH", "DELETE"])
+        #expect(requests.allSatisfy { $0.url?.absoluteString.hasSuffix("/api/sessions/a%20b") == true })
+        #expect(requests.map { $0.httpBody.map { String(decoding: $0, as: UTF8.self) } }
+            == [#"{"title":"Bread"}"#, #"{"pinned":true}"#, nil])
     }
 
     @Test func aRefusedKeyIsToldApartBeforeAndDuringAChat() async throws {
@@ -107,6 +124,11 @@ private actor RecordedTransport: GatewayTransport {
         await #expect(throws: GatewayError.invalidAddress("mac")) {
             _ = try await client(RecordedTransport(), address: "mac").sessions()
         }
+    }
+
+    @Test func aRunThatStoredNothingFailed() {
+        let frame = EventStreamFrame(name: "run.completed", data: #"{"completed": true, "messages": []}"#)
+        #expect(ChatEvent(frame: frame) == .runEnded(.failed))
     }
 
     @Test func approvalsAlwaysOfferAWayOut() {

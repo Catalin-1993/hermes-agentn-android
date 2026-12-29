@@ -1,0 +1,22 @@
+[
+  {"id": "openrouter", "name": "OpenRouter", "address": "https://openrouter.ai/api/v1", "suggestedModel": "anthropic/claude-sonnet-5", "keyPage": "https://openrouter.ai/settings/keys", "popular": true},
+  {"id": "anthropic", "name": "Claude / Anthropic", "address": "https://api.anthropic.com", "suggestedModel": "claude-sonnet-5", "keyPage": "https://console.anthropic.com/settings/keys", "popular": true},
+  {"id": "openai", "name": "OpenAI", "address": "https://api.openai.com/v1", "suggestedModel": "gpt-5.4", "keyPage": "https://platform.openai.com/settings/organization/api-keys", "popular": true},
+  {"id": "deepseek", "name": "DeepSeek", "address": "https://api.deepseek.com/v1", "suggestedModel": "deepseek-v4-pro", "keyPage": "https://platform.deepseek.com/api_keys", "popular": true},
+  {"id": "moonshot", "name": "Kimi / Moonshot", "address": "https://api.moonshot.ai/v1", "suggestedModel": "kimi-k3", "keyPage": "https://platform.moonshot.ai/console/api-keys", "popular": true},
+  {"id": "alibaba", "name": "Qwen Cloud", "address": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "suggestedModel": "qwen3.7-plus", "keyPage": "https://home.qwencloud.com/api-keys", "popular": true},
+  {"id": "gemini", "name": "Gemini / Google AI Studio", "address": "https://generativelanguage.googleapis.com/v1beta/openai", "suggestedModel": "gemini-3.1-pro-preview", "keyPage": "https://aistudio.google.com/apikey", "popular": false},
+  {"id": "xai", "name": "xAI / Grok", "address": "https://api.x.ai/v1", "suggestedModel": "grok-4.5", "keyPage": "https://console.x.ai/", "popular": false},
+  {"id": "mistral", "name": "Mistral AI", "address": "https://api.mistral.ai/v1", "suggestedModel": "mistral-large-latest", "keyPage": "https://console.mistral.ai/", "popular": false},
+  {"id": "groq", "name": "Groq", "address": "https://api.groq.com/openai/v1", "suggestedModel": "openai/gpt-oss-20b", "keyPage": "https://console.groq.com/keys", "popular": false},
+  {"id": "zai", "name": "Z.AI / GLM", "address": "https://api.z.ai/api/paas/v4", "suggestedModel": "glm-5.3", "keyPage": "https://z.ai/manage-apikey/apikey-list", "popular": false},
+  {"id": "zai-coding-plan", "name": "Z.AI Coding Plan", "address": "https://api.z.ai/api/coding/paas/v4", "suggestedModel": "glm-5.1", "keyPage": "https://z.ai/manage-apikey/apikey-list", "popular": false},
+  {"id": "alibaba-coding-plan", "name": "Qwen Coding Plan", "address": "https://coding-intl.dashscope.aliyuncs.com/v1", "suggestedModel": "qwen3.7-plus", "keyPage": "https://home.qwencloud.com/api-keys", "popular": false},
+  {"id": "bigmodel", "name": "BigModel / 智谱", "address": "https://open.bigmodel.cn/api/paas/v4", "suggestedModel": "glm-5", "keyPage": "https://open.bigmodel.cn/usercenter/apikeys", "popular": false},
+  {"id": "perplexity", "name": "Perplexity", "address": "https://api.perplexity.ai/v1", "suggestedModel": "openai/gpt-5-mini", "keyPage": "https://docs.perplexity.ai/getting-started/quickstart", "popular": false},
+  {"id": "cerebras", "name": "Cerebras", "address": "https://api.cerebras.ai/v1", "suggestedModel": "", "keyPage": "https://cloud.cerebras.ai/", "popular": false},
+  {"id": "together", "name": "Together AI", "address": "https://api.together.xyz/v1", "suggestedModel": "", "keyPage": "https://api.together.ai/settings/api-keys", "popular": false},
+  {"id": "fireworks", "name": "Fireworks AI", "address": "https://api.fireworks.ai/inference/v1", "suggestedModel": "accounts/fireworks/models/llama-v3p1-8b-instruct", "keyPage": "https://fireworks.ai/account/api-keys", "popular": false},
+  {"id": "deepinfra", "name": "DeepInfra", "address": "https://api.deepinfra.com/v1/openai", "suggestedModel": "", "keyPage": "https://deepinfra.com/dash/api_keys", "popular": false},
+  {"id": "nous", "name": "Nous", "address": "https://inference-api.nousresearch.com/v1", "suggestedModel": "anthropic/claude-sonnet-5", "keyPage": "https://portal.nousresearch.com/", "popular": false}
+]

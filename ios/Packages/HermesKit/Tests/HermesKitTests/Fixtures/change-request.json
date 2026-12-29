@@ -1,0 +1,31 @@
+{
+ "conversation": "api_1",
+ "change": {
+  "tool": "skill_manage",
+  "fields": [
+   [
+    "action",
+    "patch"
+   ],
+   [
+    "name",
+    "bread"
+   ],
+   [
+    "old_string",
+    "Bake 30 min"
+   ],
+   [
+    "new_string",
+    "Bake 40 min\nLet it rest"
+   ]
+  ],
+  "truncated": [],
+  "kind": "update",
+  "title": "Skill: patch",
+  "target": "bread",
+  "editable": [
+   "new_string"
+  ]
+ }
+}

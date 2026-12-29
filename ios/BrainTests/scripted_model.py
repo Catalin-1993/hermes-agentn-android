@@ -21,11 +21,12 @@ def play(steps: str) -> str:
 
 
 def last_request(_: str = "") -> str:
-    """What the agent asked last: ``{"key": ..., "system": <its instructions>, "tool_results": [...]}``."""
+    """What the agent asked last: ``{"key": ..., "model": ..., "system": <instructions>, "tool_results": [...]}``."""
     assert _server is not None
     request, key = _server.requests[-1]
     return json.dumps({
         "key": key,
+        "model": request["model"],
         "system": str(request["messages"][0]["content"]),
         "tool_results": [message["content"] for message in request["messages"] if message["role"] == "tool"],
     })

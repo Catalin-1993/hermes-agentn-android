@@ -6,8 +6,13 @@ NS_ASSUME_NONNULL_BEGIN
 @interface PythonRuntime : NSObject
 
 /// Starts Python. `home` holds `lib/python3.13`; modules are looked up in `searchPaths` first, in order.
+/// Python reaches the app with `_brain_app.ask(request, payload)`, which returns what `answer` does. It runs on the
+/// asking thread and may take its time: the rest of Python goes on meanwhile.
 /// Does nothing when Python already runs. Never call two at once.
-+ (BOOL)startWithHome:(NSString *)home searchPaths:(NSArray<NSString *> *)searchPaths error:(NSError **)error;
++ (BOOL)startWithHome:(NSString *)home
+          searchPaths:(NSArray<NSString *> *)searchPaths
+               answer:(NSString * (^)(NSString *request, NSString *payload))answer
+                error:(NSError **)error;
 
 /// Calls `module.function(argument)`. The answer is empty when the function returns None.
 + (nullable NSString *)call:(NSString *)function

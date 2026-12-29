@@ -17,41 +17,30 @@ public struct ChatSession: Equatable, Identifiable, Sendable {
     /// Seconds since 1970; nil when the agent did not say.
     public var lastActive: Double?
     public var messageCount: Int
+    /// Kept at the top of the list.
+    public var pinned: Bool
 
-    public init(id: String, title: String = "", preview: String = "", lastActive: Double? = nil, messageCount: Int = 0) {
+    public init(id: String, title: String = "", preview: String = "", lastActive: Double? = nil, messageCount: Int = 0,
+                pinned: Bool = false) {
         self.id = id
         self.title = title
         self.preview = preview
         self.lastActive = lastActive
         self.messageCount = messageCount
-    }
-}
-
-/// One message of a conversation, reduced to what a person reads.
-public struct ChatMessage: Equatable, Sendable {
-    public enum Role: String, Sendable {
-        case user, assistant
-    }
-
-    public var role: Role
-    public var text: String
-
-    public init(role: Role, text: String) {
-        self.role = role
-        self.text = text
+        self.pinned = pinned
     }
 }
 
 /// What the agent reports while it answers, in the order it happens.
 public enum ChatEvent: Equatable, Sendable {
-    public enum Outcome: String, Sendable {
+    public enum Outcome: Sendable {
         case completed, failed, cancelled
     }
 
     case runStarted(runID: String)
     case replyDelta(String)
     case commentary(String)
-    case toolStarted(name: String, preview: String)
+    case toolStarted(name: String, preview: String, input: JSONValue?)
     case toolFinished(name: String, failed: Bool)
     case approvalRequested(ApprovalRequest)
     case replyCompleted(String)

@@ -20,13 +20,27 @@ public struct GatewayClient: Sendable {
 
     /// Starts a conversation and returns its id.
     public func createSession(title: String = "") async throws -> String {
-        let answer: CreatedSession = try await post("/api/sessions", title.isBlank ? [:] : ["title": title])
+        let answer: CreatedSession = try await decode(
+            send(request("/api/sessions", body: title.isBlank ? [:] : ["title": title])))
         return answer.session.id
     }
 
-    public func messages(in sessionID: String) async throws -> [ChatMessage] {
-        let page: Page<MessageRow> = try await get("/api/sessions/\(Self.encode(sessionID))/messages")
-        return page.data.compactMap(\.message)
+    public func rename(_ sessionID: String, to title: String) async throws {
+        try await send(request("/api/sessions/\(Self.encode(sessionID))", method: "PATCH", body: ["title": title]))
+    }
+
+    public func setPinned(_ pinned: Bool, for sessionID: String) async throws {
+        try await send(request("/api/sessions/\(Self.encode(sessionID))", method: "PATCH", body: ["pinned": pinned]))
+    }
+
+    public func delete(_ sessionID: String) async throws {
+        try await send(request("/api/sessions/\(Self.encode(sessionID))", method: "DELETE"))
+    }
+
+    /// The latest part of a stored conversation.
+    public func turns(in sessionID: String) async throws -> [ChatTurn] {
+        let page: Page<StoredMessage> = try await get("/api/sessions/\(Self.encode(sessionID))/messages")
+        return ChatTurn.turns(from: page.data)
     }
 
     /// Sends one message and reports what the agent does until it is done. Ending the loop drops the stream,
@@ -63,7 +77,7 @@ public struct GatewayClient: Sendable {
     }
 
     public func stop(runID: String) async throws {
-        try await send(request("/v1/runs/\(Self.encode(runID))/stop", body: [:]))
+        try await send(request("/v1/runs/\(Self.encode(runID))/stop", body: [String: String]()))
     }
 
     // MARK: - Requests
@@ -72,22 +86,21 @@ public struct GatewayClient: Sendable {
         try await decode(send(request(path)))
     }
 
-    private func post<Answer: Decodable>(_ path: String, _ body: [String: String]) async throws -> Answer {
-        try await decode(send(request(path, body: body)))
-    }
-
-    private func request(_ path: String, body: [String: String]? = nil) throws -> URLRequest {
+    private func request(_ path: String, method: String = "GET") throws -> URLRequest {
         let address = endpoint.address.hasSuffix("/") ? String(endpoint.address.dropLast()) : endpoint.address
         guard let url = URL(string: address + path), url.host() != nil else {
             throw GatewayError.invalidAddress(endpoint.address)
         }
         var request = URLRequest(url: url)
+        request.httpMethod = method
         request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
-        if let body {
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
-        }
+        return request
+    }
+
+    private func request(_ path: String, method: String = "POST", body: some Encodable) throws -> URLRequest {
+        var request = try request(path, method: method)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
         return request
     }
 
@@ -151,7 +164,7 @@ private struct SessionRow: Decodable {
     var session: ChatSession
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, preview, lastActive = "last_active", messageCount = "message_count"
+        case id, title, preview, lastActive = "last_active", messageCount = "message_count", pinned
     }
 
     init(from decoder: any Decoder) throws {
@@ -161,31 +174,7 @@ private struct SessionRow: Decodable {
             title: try values.decodeIfPresent(String.self, forKey: .title) ?? "",
             preview: try values.decodeIfPresent(String.self, forKey: .preview) ?? "",
             lastActive: try values.decodeIfPresent(Double.self, forKey: .lastActive),
-            messageCount: try values.decodeIfPresent(Int.self, forKey: .messageCount) ?? 0)
-    }
-}
-
-private struct MessageRow: Decodable {
-    /// nil for tool results, system notes and empty messages.
-    var message: ChatMessage?
-
-    private struct Part: Decodable {
-        var text: String?
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case role, content
-    }
-
-    init(from decoder: any Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        guard let role = ChatMessage.Role(rawValue: try values.decode(String.self, forKey: .role)) else { return }
-        let text: String
-        if let parts = try? values.decode([Part].self, forKey: .content) {
-            text = parts.compactMap(\.text).joined()
-        } else {
-            text = try values.decodeIfPresent(String.self, forKey: .content) ?? ""
-        }
-        if !text.isBlank { message = ChatMessage(role: role, text: text) }
+            messageCount: try values.decodeIfPresent(Int.self, forKey: .messageCount) ?? 0,
+            pinned: try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false)
     }
 }

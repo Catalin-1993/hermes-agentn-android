@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "HermesKit", targets: ["HermesKit"])],
     targets: [
-        .target(name: "HermesKit"),
+        .target(name: "HermesKit", resources: [.process("Models/providers.json")]),
         .testTarget(name: "HermesKitTests", dependencies: ["HermesKit"], resources: [.copy("Fixtures")]),
     ]
 )

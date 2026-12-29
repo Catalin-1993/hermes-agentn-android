@@ -1,0 +1,2 @@
+[hermes_agent.plugins]
+brain_ios = brain_ios.plugin

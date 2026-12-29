@@ -42,12 +42,42 @@ static NSError *TakePythonError(void) {
     return ErrorWithMessage(message);
 }
 
+// MARK: - The module Python asks the app through
+
+static NSString * (^AnswerPython)(NSString *request, NSString *payload);
+
+static PyObject *Ask(PyObject *module, PyObject *arguments) {
+    const char *request, *payload;
+    if (!PyArg_ParseTuple(arguments, "ss", &request, &payload)) {
+        return NULL;
+    }
+    NSString *answer;
+    PyThreadState *state = PyEval_SaveThread();
+    @autoreleasepool {
+        answer = AnswerPython(@(request), @(payload));
+    }
+    PyEval_RestoreThread(state);
+    return PyUnicode_FromString(answer.UTF8String);
+}
+
+static PyMethodDef AppFunctions[] = {{"ask", Ask, METH_VARARGS, NULL}, {NULL, NULL, 0, NULL}};
+static PyModuleDef AppModule = {PyModuleDef_HEAD_INIT, "_brain_app", NULL, 0, AppFunctions};
+
+static PyObject *MakeAppModule(void) {
+    return PyModuleDef_Init(&AppModule);
+}
+
 @implementation PythonRuntime
 
-+ (BOOL)startWithHome:(NSString *)home searchPaths:(NSArray<NSString *> *)searchPaths error:(NSError **)error {
++ (BOOL)startWithHome:(NSString *)home
+          searchPaths:(NSArray<NSString *> *)searchPaths
+               answer:(NSString * (^)(NSString *request, NSString *payload))answer
+                error:(NSError **)error {
     if (Py_IsInitialized()) {
         return YES;
     }
+    AnswerPython = answer;
+    PyImport_AppendInittab("_brain_app", MakeAppModule); // has to come before Python starts
     // Isolated: nothing from the environment or the user's folders changes how Python starts.
     PyPreConfig preconfig;
     PyPreConfig_InitIsolatedConfig(&preconfig);
