@@ -9,6 +9,11 @@ mkdir -p "$1"
 WORK="$(cd "$1" && pwd)"
 PYTHON="${PYTHON:-python3.13}"
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
+# The simulator runs the Mac's own architecture; a real iPhone is always arm64.
+case "$(uname -m)" in
+  arm64) SIMULATOR_ARCH=arm64 SIMULATOR_TARGET=aarch64-apple-ios-sim ;;
+  x86_64) SIMULATOR_ARCH=x86_64 SIMULATOR_TARGET=x86_64-apple-ios ;;
+esac
 
 fetch() { # url sha256 directory
   curl -fsSL --retry 4 -o "$WORK/download.tgz" "$1"
@@ -42,9 +47,9 @@ rust_extension() { # crate directory, library name, target, framework slice, out
   cp "$WORK/target/$3/release/lib$2.dylib" "$5"
 }
 
-packages() { # sdk name, rust target, framework slice, output directory
+packages() { # sdk name, rust target, framework slice, output directory, architecture
   "$PYTHON" -m pip install --quiet --target "$4" --no-deps --only-binary=:all: --python-version 3.13 \
-    --implementation cp --abi cp313 --abi none --platform "ios_13_0_arm64_$1" --platform any \
+    --implementation cp --abi cp313 --abi none --platform "ios_13_0_$5_$1" --platform any \
     -r "$CHECK/requirements.txt"
   cp -R "$WORK/pydantic-core/python/pydantic_core" "$4/"
   cp -R "$WORK/pyyaml/lib/yaml" "$4/"
@@ -61,9 +66,9 @@ core() { # output directory
     agent cron gateway hermes_android hermes_cli plugins providers tools) | tar xf - -C "$1"
 }
 
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-packages iphonesimulator aarch64-apple-ios-sim ios-arm64_x86_64-simulator "$WORK/simulator-packages"
-packages iphoneos aarch64-apple-ios ios-arm64 "$WORK/device-packages"
+rustup target add aarch64-apple-ios "$SIMULATOR_TARGET"
+packages iphonesimulator "$SIMULATOR_TARGET" ios-arm64_x86_64-simulator "$WORK/simulator-packages" "$SIMULATOR_ARCH"
+packages iphoneos aarch64-apple-ios ios-arm64 "$WORK/device-packages" arm64
 core "$WORK/core"
 
 "$PYTHON" "$WORK/runtime/testbed" clone "$WORK/app"
