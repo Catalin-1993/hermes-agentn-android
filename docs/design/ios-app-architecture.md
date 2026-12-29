@@ -1,7 +1,7 @@
 # Arhitectura aplicației iOS (Brain pentru iPhone)
 
-Stare la 29 dec 2026. Agentul Hermes a fost verificat în simulatorul de iPhone (secțiunea 3); aplicația
-propriu-zisă nu există încă. Analiza pornește de la `codex/termux-five-goals` (commit `c2810049`), de la planul
+Stare la 29 dec 2026: **faza 0 e gata**. Aplicația există în `ios/`, pornește agentul din ea și primește
+răspunsuri simulate, în simulator (secțiunea 3). Încă nu are chat. Analiza a pornit de la `codex/termux-five-goals` (commit `c2810049`), de la planul
 `mobile-desktop-pairing-plan.md` și de la API-ul din `gateway/platforms/api_server.py`.
 
 ## 1. Pe scurt
@@ -30,41 +30,40 @@ propriu-zisă nu există încă. Analiza pornește de la `codex/termux-five-goal
 
 ## 3. Ce am verificat
 
-`ios/core-check/` construiește o aplicație de test cu nucleul **nemodificat** și o pornește în simulator, prin
-workflow-ul `iOS core check`. Modelul e simulat, deci nu e nevoie de cont sau de cheie.
+Testele din `ios/BrainTests/` rulează în aplicația reală, în simulator, prin workflow-ul `iOS`. Folosesc
+nucleul **nemodificat** și același client ca viitorul ecran de chat. Modelul e simulat, deci nu e nevoie de cont
+sau de cheie.
 
 Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
 
 | Verificare | Rezultat |
 |---|---|
-| Nucleul pornește | da |
-| O tură cu patru unelte, cu răspuns în flux | da |
+| Aplicația pornește agentul inclus în ea | da |
+| O tură cu mai multe unelte, cu răspuns în flux | da |
 | Memoria trece într-o conversație nouă | da |
-| Skill creat, citit și văzut în conversația nouă | da |
+| Skill creat și văzut în conversația nouă | da |
 | Lista de pași; căutarea în conversații vechi | da |
+| Serverul de chat refuză o cheie greșită | da |
+| Compilare pentru iPhone real (arm64), fără semnare | da |
 | HTTPS spre un provider real (OpenRouter, lista de modele) | da |
-| `pydantic-core` și `jiter` compilate pentru iPhone (arm64) | da, ~5 MB împreună |
 | Procese separate (terminal) | nu: `ios does not support processes` |
 | Unelte de fișiere | nu încă: au nevoie de modulul din secțiunea 5 |
-| Memorie folosită, la vârf | 259 MB |
+| Memorie folosită, la vârf | 266 MB |
 
-Pornirea a durat 20 s, iar tura 19 s, dar pe un Mac Intel foarte lent și fără fișiere precompilate. Pe Linux,
-aceiași pași durează 1–2 s fiecare. Timpul real se află abia pe un iPhone.
+Încărcarea nucleului durează 6,8 s pe un Mac Intel foarte lent (20 s înainte de precompilare). Timpul real se
+află abia pe un iPhone.
 
-Serverul de chat (secțiunea 5) a trecut verificarea pe Linux, cu restricțiile iOS simulate: sesiune, flux cu
-pași, refuz fără cheie. Verificarea lui în simulator e în `check_core.py`.
+**Cât ocupă** aplicația compilată pentru iPhone, fără semnare:
 
-**Ce adaugă la dimensiune** (măsurat pe build-ul pentru iPhone; descărcarea e estimată prin comprimare):
+| Parte | Instalat |
+|---|---|
+| Python 3.13 și modulele native | 38 MB |
+| Biblioteci Python | 26 MB |
+| Nucleul Hermes, fără ce nu e pentru telefon | 41 MB |
+| **Total** | **105 MB**, adică ~40 MB comprimat |
 
-| Parte | Instalat | Descărcare |
-|---|---|---|
-| Python 3.13, fără teste și unelte de dezvoltare | 28 MB | ~8 MB |
-| Biblioteci, inclusiv cele două compilate din Rust | 26 MB | ~8 MB |
-| Nucleul Hermes, fără ce nu e pentru telefon | 26 MB | ~8 MB |
-| **Total** | **~80 MB** | **~24 MB** |
-
-Nucleul întreg are 34 MB. Varianta redusă (fără Telegram și alte platforme, dashboard web, mostre audio) a trecut
-aceleași verificări pe Linux, cu restricțiile iOS simulate, dar nu și în simulator.
+E peste estimarea inițială (~80 MB instalat, ~24 MB descărcare), pentru că nucleul include acum și fișierele precompilate, care
+scurtează pornirea. Dacă mai trebuie redusă, `ios/python/core-excludes.txt` e locul.
 
 **Ce nu e verificat încă:** rularea pe un iPhone fizic, consumul de baterie, un model real cu cheie, acceptarea
 în App Store.
@@ -171,34 +170,27 @@ cu aplicația.
 
 ## 7. Structura codului
 
+Există acum (faza 0):
+
 ```
 ios/
-  core-check/                  verificarea nucleului în simulator (există)
-  project.yml                  XcodeGen: generează proiectul Xcode (.xcodeproj nu se comite)
-  build-core.sh                Python pentru iOS + biblioteci + nucleul redus, cu versiuni și sume fixate
-  python/brain_ios/            pornirea agentului, uneltele de fișiere, puntea spre Swift
+  Brain.xcodeproj              proiectul Xcode; fișierele noi intră singure
   Brain/                       aplicația (SwiftUI, subțire)
-    App/                       intrarea, navigarea, tema
-    Agent/                     pornește Python, supraveghează serverul, fundal și revenire
-    Tools/                     Calendar, Mementouri, Library (EventKit etc.)
-    Features/Sessions/         listă, căutare, sesiune nouă
-    Features/Chat/             flux, linia de lucru + foaia cu pași, aprobări, stop
-    Features/Models/           provideri, chei, modele
-    Features/Settings/
-    Features/Connect/          faza 3: asocierea cu Mac-ul
-    Rich/                      desenarea blocurilor (ui, chart, imagini, tabele, widget)
-    Resources/                 iconițe, Localizable.xcstrings (en, de, ro)
+    Agent/                     pornește Python și agentul
+    Status/                    ecranul de stare: pornește, pregătit, eroare cu „Încearcă din nou"
+    Localizable.xcstrings      textele: en, de, ro
+  BrainTests/                  teste în aplicație, cu agentul real și un model simulat
   Packages/HermesKit/          pachet Swift fără interfață: se testează și pe Linux
-    Sources/HermesKit/
-      Gateway/                 sesiuni, mesaje, flux, aprobări, stop
-      SSE/                     parserul de cadre, funcție pură
-      Rich/                    port din parseRichSegments, UiSpec, ChartSpec
-      Pairing/                 faza 3: port 1:1 din DesktopPairingCode
-    Tests/HermesKitTests/
-.github/workflows/
-  ios-core-check.yml           nucleul în simulator (există)
-  ios.yml                      teste HermesKit (Linux) + build pentru simulator (macOS)
+    Gateway/                   sesiuni, mesaje, flux, aprobări, stop
+    SSE/                       parserul de cadre
+  python/brain_ios/            pornirea agentului și alegerea modelului
+  python/core-excludes.txt     ce nu intră în telefon din nucleu
+  scripts/                     construirea nucleului, împachetarea în aplicație, testul în simulator
+.github/workflows/ios.yml      teste HermesKit (Linux) + aplicația în simulator și build de iPhone (macOS)
 ```
+
+Se adaugă pe parcurs: `Brain/Tools/` (Calendar, Mementouri, Library), câte un folder pentru fiecare ecran (Sesiuni,
+Chat, Modele, Setări, Conectare), `Brain/Rich/` și `HermesKit/Rich/` (blocurile vizuale), `HermesKit/Pairing/`.
 
 Principii:
 - **Nucleul rămâne unul singur.** iOS folosește aceleași fișiere Python ca Android. Diferențele stau în
@@ -208,7 +200,8 @@ Principii:
   de rețea pentru fluxuri, deci tocmai separarea asta face testele posibile acolo.
 - **Port fidel, nu reinventare.** Codul Kotlin e referința. Fiecare parser portat trece aceleași cazuri ca
   testele Android (`RichVisualsTest`, `RichBlocksTest`).
-- **Un singur fișier de proiect, text.** XcodeGen evită conflictele din `.pbxproj` și se poate edita din cloud.
+- **Proiectul Xcode se deschide direct,** fără unelte în plus. Folderele sunt sincronizate cu discul, deci
+  `project.pbxproj` rămâne mic și se schimbă rar.
 
 ## 8. Tehnologii
 
@@ -262,7 +255,7 @@ control, conform regulii repo-ului.
 ## 10. Siguranță
 
 - Cheile (provideri, Mac) stau în Keychain, legate de dispozitiv. Agentul le primește la pornire, în memorie.
-- Serverul agentului ascultă doar pe `127.0.0.1` și refuză orice cerere fără cheia sesiunii (verificat pe Linux, cu restricțiile iOS simulate).
+- Serverul agentului ascultă doar pe `127.0.0.1` și refuză orice cerere fără cheia sesiunii (verificat în simulator).
 - Skills instalate sunt instrucțiuni text. Pe iPhone, aplicația nu descarcă și nu rulează cod nou.
 - Cheia de gateway poate fi revocată de pe Mac.
 - Nicio expunere a Mac-ului direct pe internet; recomandarea scrisă în aplicație e Tailscale.
@@ -272,7 +265,7 @@ control, conform regulii repo-ului.
   - puntea spre chat merge doar după o atingere, cu limită de viteză și de lungime (500 de caractere).
 - Imaginile se încarcă doar prin HTTPS și niciodată în modul offline.
 - Fără telemetrie.
-- Manifestul de confidențialitate (`PrivacyInfo.xcprivacy`) e cerut de App Store; se adaugă de la început.
+- Manifestul de confidențialitate (`PrivacyInfo.xcprivacy`), cerut de App Store, există și se completează cu fiecare funcție.
 
 ## 11. Build, teste, distribuire
 
@@ -293,7 +286,7 @@ rulează și pe Mac-uri Intel, iar testele de logică rămân pe Linux.
 
 | Faza | Conținut | Gata când | Nevoie de Mac? |
 |---|---|---|---|
-| **0 — fundația** | nucleul verificat în simulator (făcut); `build-core.sh` cu nucleul redus; proiectul Xcode; HermesKit cu client API, parser SSE, modele; teste; CI | aplicația goală pornește agentul în simulator și primește un răspuns simulat | nu |
+| **0 — fundația (gata)** | nucleul redus și scriptul care îl construiește; proiectul Xcode; HermesKit cu client API, parser SSE, modele; teste; CI | aplicația goală pornește agentul în simulator și primește un răspuns simulat | nu |
 | **1 — agentul în telefon** | Chat, Sesiuni, Modele, Setări; memorie, skills, pași, aprobări, Stop; fișiere, web, Calendar, Mementouri, Library; fundal și revenire; en/de/ro | porți o conversație reală pe iPhone, cu Mac-ul închis, iar agentul ține minte data viitoare | da, pentru instalare |
 | **2 — afișare vizuală** | text formatat, imagini, tabele, ```ui, ```chart, widget/mermaid/svg; cazuri de test comune cu Android | același răspuns arată la fel pe ambele telefoane | pentru reglaje |
 | **3 — conectat la Mac** | asociere QR, sesiuni de pe Mac, schimbările A și B în backend; App Intents, partajare | continui pe iPhone o conversație începută pe Mac | da, pentru rulare |
@@ -306,8 +299,8 @@ scurt de verificare pe telefon.
 
 - **App Store:** Python inclus în aplicație e permis cât timp codul vine odată cu ea. Riscul scade, pentru că
   aplicația e utilă și fără Mac, dar acceptarea nu se poate garanta dinainte.
-- **Biblioteci compilate de noi:** `pydantic-core` și `jiter` trebuie recompilate la fiecare actualizare. Scriptul
-  și verificarea din CI există deja.
+- **Biblioteci compilate de noi:** `pydantic-core` și `jiter` trebuie recompilate la fiecare actualizare. O fac
+  `build-core.sh` și CI-ul.
 - **Memorie și pornire:** Python adaugă memorie și un timp de pornire (cifrele, în secțiunea 3). Se măsoară pe un
   iPhone real la începutul fazei 1, înainte de restul ecranelor.
 - **Fără Mac acum:** interfața nu se poate vedea până nu rulează pe Mac. De aceea faza 0 se oprește la logică
@@ -318,17 +311,23 @@ scurt de verificare pe telefon.
   același nucleu ca Android, iar conectat la Mac urmează API-ul de acolo. Schimbările de API se acoperă cu teste de contract.
 - **Două implementări ale acelorași blocuri** (Kotlin și Swift) pot diverge. Remediu: cazuri de test comune
   (JSON intrare → rezultat așteptat) pe care le trec ambele.
-- **Domeniul repo-ului:** `AGENTS.md` descrie acum doar aplicația Android. Când intră primul cod iOS,
-  domeniul se extinde explicit (secțiune nouă + `ios/AGENTS.md`), cu acordul tău.
+- **Domeniul repo-ului:** regulile pentru iPhone stau în `ios/AGENTS.md`. `AGENTS.md` din rădăcină descrie
+  în continuare doar aplicația Android; se extinde cu acordul tău.
+- **Revenirea din fundal:** iOS poate închide portul serverului cât timp aplicația e suspendată. Simulatorul nu
+  arată asta; se verifică pe un iPhone la începutul fazei 1, iar serverul se repornește dacă e nevoie.
 
-## 14. Hotărâri de luat
+## 14. Hotărâri
 
-1. **Agentul în telefon din faza 1, Mac-ul în faza 3:** aprobi această ordine?
-2. **Versiunea minimă iOS:** 18 (recomandat) sau mai nouă.
-3. **Numele și identificatorul:** „Brain" și `com.mobilefork.hermesagent`, ca pe Android? Identificatorul
+Aprobat: agentul în telefon din faza 1, Mac-ul în faza 3.
+
+Ales implicit în faza 0, ușor de schimbat acum:
+1. **Versiunea minimă iOS:** 18.
+2. **Numele și identificatorul:** „Brain" și `com.mobilefork.hermesagent`, ca pe Android. Identificatorul
    se poate schimba ușor doar până la primul TestFlight.
-4. **Cele două schimbări în backend-ul de pe Mac** (secțiunea 6: suprafața pe sesiune și rularea care
-   supraviețuiește deconectării): de acord să le facem în `Catalin-1993/hermes-agent`?
-5. **Contul Apple Developer:** când (necesar abia în faza 4).
 
-Faza 0 nu depinde de hotărârile 2, 4 și 5.
+De luat:
+1. **Cele două schimbări în backend-ul de pe Mac** (secțiunea 6: suprafața pe sesiune și rularea care
+   supraviețuiește deconectării): de acord să le facem în `Catalin-1993/hermes-agent`?
+2. **Contul Apple Developer:** când (necesar abia în faza 4).
+
+Faza 1 nu depinde de ele.
