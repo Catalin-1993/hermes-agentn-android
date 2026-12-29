@@ -1,0 +1,14 @@
+# Parts of the Hermes core that never run on an iPhone, relative to the repository root.
+# Other chat platforms, the desktop dashboard and its boards
+gateway/assets
+hermes_cli/local_runtime
+hermes_cli/web_routers
+hermes_cli/web_server*.py
+plugins/hermes-achievements
+plugins/kanban
+plugins/platforms
+# Needs a microphone service, a GPU or another process
+plugins/image_gen
+plugins/observability
+tools/neutts_samples
+tools/wakewords

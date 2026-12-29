@@ -1,0 +1,30 @@
+event: run.started
+data: {"user_message": {"role": "user", "content": "I live in Lisbon"}, "runtime": {"provider": "", "model": "", "route_source": "global", "requested": {"provider": "", "model": ""}}, "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 1, "ts": 1798579863.133965}
+
+event: message.started
+data: {"message": {"id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "role": "assistant"}, "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 2, "ts": 1798579863.1339793}
+
+event: tool.started
+data: {"message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "tool_name": "memory", "preview": "+user: \"Lives in Lisbon\"", "args": {"action": "add", "target": "user", "content": "Lives in Lisbon"}, "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 3, "ts": 1798579864.4320877}
+
+event: tool.completed
+data: {"message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "tool_name": "memory", "preview": null, "args": null, "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 4, "ts": 1798579864.4365082}
+
+event: assistant.delta
+data: {"message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "delta": "\n\nSaved ", "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 5, "ts": 1798579864.4425838}
+
+event: assistant.delta
+data: {"message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "delta": "it. ", "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 6, "ts": 1798579864.442876}
+
+event: tool.progress
+data: {"message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "tool_name": "_thinking", "delta": "Saved it.", "session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 7, "ts": 1798579864.4451954}
+
+event: assistant.completed
+data: {"session_id": "api_1798579863_84cb763e", "message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "content": "Saved it.", "completed": true, "partial": false, "interrupted": false, "runtime": {"provider": "custom", "model": "mock", "route_source": "global", "requested": {"provider": "", "model": ""}}, "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 8, "ts": 1798579864.4510555}
+
+event: run.completed
+data: {"session_id": "api_1798579863_84cb763e", "message_id": "msg_119a8f6b597543bd9600be8dcb6d34e3", "completed": true, "messages": [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_2", "call_id": "call_2", "response_item_id": "fc_2", "type": "function", "function": {"name": "memory", "arguments": "{\"action\": \"add\", \"target\": \"user\", \"content\": \"Lives in Lisbon\"}"}}], "timestamp": 1798579864.4047043, "finish_reason": "tool_calls", "reasoning": null}, {"role": "tool", "content": "{\"success\": true, \"done\": true, \"target\": \"user\", \"usage\": \"1% — 15/1,375 chars\", \"entry_count\": 1, \"message\": \"Entry added.\", \"note\": \"Write saved. This update is complete — do not repeat it.\"}", "tool_call_id": "call_2", "tool_name": "memory", "timestamp": 1798579864.435864}, {"role": "assistant", "content": "Saved it.", "timestamp": 1798579864.445408, "finish_reason": "stop", "reasoning": null}], "usage": {"input_tokens": 20, "output_tokens": 10, "total_tokens": 30, "runtime": {"provider": "custom", "model": "mock", "route_source": "global", "requested": {"provider": "", "model": ""}}}, "runtime": {"provider": "custom", "model": "mock", "route_source": "global", "requested": {"provider": "", "model": ""}}, "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 9, "ts": 1798579864.4510617}
+
+event: done
+data: {"session_id": "api_1798579863_84cb763e", "run_id": "run_65efb3d8cde746c39979f05c56c8954e", "seq": 10, "ts": 1798579864.4510784}
+

@@ -1,0 +1,36 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "id": "api_1798579863_84cb763e",
+   "source": "api_server",
+   "user_id": null,
+   "model": "mock",
+   "title": "Phone",
+   "started_at": 1798579863.0503383,
+   "ended_at": null,
+   "end_reason": null,
+   "message_count": 4,
+   "tool_call_count": 1,
+   "input_tokens": 20,
+   "output_tokens": 10,
+   "cache_read_tokens": 0,
+   "cache_write_tokens": 0,
+   "reasoning_tokens": 0,
+   "estimated_cost_usd": 0.0,
+   "actual_cost_usd": null,
+   "api_call_count": 2,
+   "parent_session_id": null,
+   "last_active": 1798579864.445408,
+   "preview": "I live in Lisbon",
+   "pinned": false,
+   "archived": false,
+   "hidden": false,
+   "has_system_prompt": true,
+   "has_model_config": false
+  }
+ ],
+ "limit": 50,
+ "offset": 0,
+ "has_more": false
+}

@@ -1,0 +1,83 @@
+{
+ "object": "list",
+ "session_id": "api_1798579863_84cb763e",
+ "data": [
+  {
+   "id": 1,
+   "session_id": "api_1798579863_84cb763e",
+   "role": "user",
+   "content": "I live in Lisbon",
+   "tool_call_id": null,
+   "tool_calls": null,
+   "tool_name": null,
+   "timestamp": 1798579864.1066384,
+   "token_count": null,
+   "finish_reason": null,
+   "reasoning": null,
+   "reasoning_content": null,
+   "display_kind": null
+  },
+  {
+   "id": 2,
+   "session_id": "api_1798579863_84cb763e",
+   "role": "assistant",
+   "content": "",
+   "tool_call_id": null,
+   "tool_calls": [
+    {
+     "id": "call_2",
+     "call_id": "call_2",
+     "response_item_id": "fc_2",
+     "type": "function",
+     "function": {
+      "name": "memory",
+      "arguments": "{\"action\": \"add\", \"target\": \"user\", \"content\": \"Lives in Lisbon\"}"
+     }
+    }
+   ],
+   "tool_name": null,
+   "timestamp": 1798579864.4047043,
+   "token_count": null,
+   "finish_reason": "tool_calls",
+   "reasoning": null,
+   "reasoning_content": null,
+   "display_kind": null
+  },
+  {
+   "id": 3,
+   "session_id": "api_1798579863_84cb763e",
+   "role": "tool",
+   "content": "{\"success\": true, \"done\": true, \"target\": \"user\", \"usage\": \"1% \u2014 15/1,375 chars\", \"entry_count\": 1, \"message\": \"Entry added.\", \"note\": \"Write saved. This update is complete \u2014 do not repeat it.\"}",
+   "tool_call_id": "call_2",
+   "tool_calls": null,
+   "tool_name": "memory",
+   "timestamp": 1798579864.435864,
+   "token_count": null,
+   "finish_reason": null,
+   "reasoning": null,
+   "reasoning_content": null,
+   "display_kind": null
+  },
+  {
+   "id": 4,
+   "session_id": "api_1798579863_84cb763e",
+   "role": "assistant",
+   "content": "Saved it.",
+   "tool_call_id": null,
+   "tool_calls": null,
+   "tool_name": null,
+   "timestamp": 1798579864.445408,
+   "token_count": null,
+   "finish_reason": "stop",
+   "reasoning": null,
+   "reasoning_content": null,
+   "display_kind": null
+  }
+ ],
+ "pagination": {
+  "limit": 500,
+  "offset": 0,
+  "order": "latest",
+  "returned": 4
+ }
+}

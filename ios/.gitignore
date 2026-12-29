@@ -1,0 +1,5 @@
+# Made by scripts/build-core.sh and by Xcode
+/build/
+.build/
+DerivedData/
+xcuserdata/

@@ -1,0 +1,95 @@
+name: iOS
+
+# Builds the iPhone app, runs its tests in the simulator and compiles it for a real iPhone. Nothing is signed
+# or published.
+on:
+  push:
+    branches:
+      - claude/ios-app
+    paths:
+      - ios/**
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: HermesKit
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble@sha256:0c3cb5ee1d26d362bed002529027e9eda5389bd67319a2bb0734ede78be6e122
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: swift test --package-path ios/Packages/HermesKit
+
+  app:
+    name: App (${{ matrix.runner }})
+    # Either kind of Mac proves the same thing; the Intel queue is often shorter.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Build what the app embeds
+        run: ios/scripts/build-core.sh
+
+      - name: Test the app in the simulator
+        run: ios/scripts/test-app.sh
+
+      - name: Take pictures of the status screen
+        run: |
+          app=com.mobilefork.hermesagent
+          mkdir -p "$RUNNER_TEMP/screens"
+          open_app() { xcrun simctl launch --terminate-running-process booted "$app" -AppleLanguages "($1)"; }
+          picture() { xcrun simctl io booted screenshot "$RUNNER_TEMP/screens/$1.png"; }
+          xcrun simctl install booted ios/build/derived/Build/Products/Debug-iphonesimulator/Brain.app
+          open_app ro; sleep 3; picture starting
+          sleep 60; picture ready
+          # A folder that cannot exist, so the agent cannot start.
+          SIMCTL_CHILD_AGENT_FOLDER=../../../../../../../../../../../../../dev/null/Agent open_app ro
+          sleep 30; picture failed
+
+      - name: Keep the pictures
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: status-screen-${{ matrix.runner }}
+          path: ${{ runner.temp }}/screens
+
+      - name: Compile for a real iPhone
+        run: |
+          xcodebuild build -quiet -project ios/Brain.xcodeproj -scheme Brain -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath ios/build/derived CODE_SIGNING_ALLOWED=NO
+          app=ios/build/derived/Build/Products/Release-iphoneos/Brain.app
+          (cd "$(dirname "$app")" && zip -qr "$RUNNER_TEMP/Brain.zip" Brain.app)
+          {
+            echo "| Part of the iPhone app | Size |"
+            echo "|---|---|"
+            for part in "$app" "$app"/{python,packages,core,Frameworks} "$RUNNER_TEMP/Brain.zip"; do
+              echo "| $(basename "$part") | $(du -sh "$part" | cut -f1) |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
