@@ -50,6 +50,9 @@ Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
 | Unelte de fișiere | nu încă: au nevoie de modulul din secțiunea 5 |
 | Memorie folosită, la vârf | 266 MB |
 
+Ultimele patru rânduri și timpul de mai jos vin dintr-o rulare din aceeași zi a nucleului într-o aplicație de test, înainte
+ca aplicația Brain să existe.
+
 Încărcarea nucleului durează 6,8 s pe un Mac Intel foarte lent (20 s înainte de precompilare). Timpul real se
 află abia pe un iPhone.
 
