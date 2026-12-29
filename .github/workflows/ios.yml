@@ -91,6 +91,14 @@ jobs:
           name: screens-${{ matrix.runner }}
           path: ${{ runner.temp }}/screens
 
+      - name: Print the pictures (temporary)
+        if: always() && matrix.runner == 'macos-15-intel'
+        run: |
+          for picture in "$RUNNER_TEMP"/screens/*.png; do
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$picture" --out "$RUNNER_TEMP/small.jpg" > /dev/null
+            echo "PICTURE $(basename "$picture" .png) $(base64 -i "$RUNNER_TEMP/small.jpg" | tr -d '\n')"
+          done
+
       - name: Compile for a real iPhone
         run: |
           xcodebuild build -quiet -project ios/Brain.xcodeproj -scheme Brain -configuration Release \
