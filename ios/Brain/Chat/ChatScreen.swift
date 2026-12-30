@@ -69,8 +69,9 @@ struct ChatScreen: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            let _ = print("GEO", geometry)
-            return geometry.bounds.maxY - geometry.contentInsets.bottom >= geometry.contentSize.height - 60
+            // The container is what the bars leave free, so its end is where the last visible line is.
+            geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
+                >= geometry.contentSize.height - 60
         } action: { _, isAtEnd in
             self.isAtEnd = isAtEnd
         }

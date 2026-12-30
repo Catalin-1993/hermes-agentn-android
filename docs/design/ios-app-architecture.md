@@ -293,6 +293,15 @@ Repo-ul e public, deci minutele macOS în GitHub Actions sunt gratuite. Coada po
 29 decembrie, joburile Apple Silicon au fost anulate de mai multe ori din lipsă de mașini. De aceea verificarea
 rulează și pe Mac-uri Intel, iar testele de logică rămân pe Linux.
 
+### Prima verificare pe iPhone
+
+1. Pe Mac: pașii din `ios/README.md`, apoi Run cu telefonul conectat.
+2. **Modele** › un furnizor › lipește cheia › „Salvează și folosește". Trimite un mesaj.
+3. Spune-i ceva despre tine și acceptă cardul. Închide Mac-ul, începe un chat nou și întreabă-l ce știe.
+4. Cere-i o pagină în Librărie, un eveniment și un memento. Verifică-le în Fișiere, Calendar și Mementouri.
+5. Pune o întrebare lungă și blochează ecranul un minut. La revenire, răspunsul e gata sau apare „Încearcă din nou".
+6. Notează cât durează pornirea și cât scade bateria într-o oră de folosire.
+
 ## 12. Faze
 
 | Faza | Conținut | Gata când | Nevoie de Mac? |
