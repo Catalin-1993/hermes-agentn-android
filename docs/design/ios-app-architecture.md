@@ -34,7 +34,7 @@ Testele din `ios/BrainTests/` rulează în aplicația reală, în simulator, pri
 nucleul **nemodificat** și același client ca ecranul de chat. Modelul e simulat, deci nu e nevoie de cont
 sau de cheie.
 
-Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
+Rezultat din 30 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
 
 | Verificare | Rezultat |
 |---|---|
@@ -47,10 +47,13 @@ Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
 | Compilare pentru iPhone real (arm64), fără semnare | da |
 | HTTPS spre un provider real (OpenRouter, lista de modele) | da |
 | Procese separate (terminal) | nu: `ios does not support processes` |
-| Unelte de fișiere, Calendar și Mementouri, cu aprobare | da |
+| Fișiere, Calendar și Mementouri, cu aprobare | da |
+| O zi dintr-un eveniment care se repetă se schimbă singură | da |
+| Stop în timpul unei aprobări, apoi conversația continuă | da |
+| Căutare și citire web reale, fără cheie | da |
 | Memorie folosită, la vârf | 266 MB |
 
-Ultimele patru rânduri și timpul de mai jos vin dintr-o rulare din aceeași zi a nucleului într-o aplicație de test, înainte
+Ultimele trei rânduri și timpul de mai jos vin dintr-o rulare din 29 decembrie a nucleului într-o aplicație de test, înainte
 ca aplicația Brain să existe.
 
 Încărcarea nucleului durează 6,8 s pe un Mac Intel foarte lent (20 s înainte de precompilare). Timpul real se
@@ -61,12 +64,12 @@ află abia pe un iPhone.
 | Parte | Instalat |
 |---|---|
 | Python 3.13 și modulele native | 38 MB |
-| Biblioteci Python | 26 MB |
+| Biblioteci Python | 43 MB |
 | Nucleul Hermes, fără ce nu e pentru telefon | 41 MB |
-| **Total** | **105 MB**, adică ~40 MB comprimat |
+| **Total** | **124 MB**, adică ~44 MB comprimat |
 
-E peste estimarea inițială (~80 MB instalat, ~24 MB descărcare), pentru că nucleul include acum și fișierele precompilate, care
-scurtează pornirea. Dacă mai trebuie redusă, `ios/python/core-excludes.txt` e locul.
+E peste estimarea inițială (~80 MB instalat, ~24 MB descărcare), pentru că include fișierele precompilate, care
+scurtează pornirea, și biblioteca Anthropic, necesară pentru modelele Claude cu cheie proprie. Dacă mai trebuie redusă, `ios/python/core-excludes.txt` e locul.
 
 **Ce nu e verificat încă:** rularea pe un iPhone fizic, consumul de baterie, un model real cu cheie, acceptarea
 în App Store.

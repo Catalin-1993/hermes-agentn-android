@@ -137,16 +137,6 @@ import Testing
         #expect(try await starts() == [])
     }
 
-    // TEMPORARY: a real search, to see it once.
-    @Test(.timeLimit(.minutes(3))) func webOnce() async throws {
-        try await play([["tool": "web_search", "args": ["query": "Lindau Bodensee"]],
-                        ["tool": "web_extract", "args": ["urls": ["https://example.com"]]], ["text": "ok"]])
-        store.startNew()
-        store.current.send("search")
-        try await until { !store.current.isWorking }
-        for result in try await lastRequest().toolResults { print("WEB", result.prefix(900)) }
-    }
-
     @Test(.timeLimit(.minutes(5))) func onlyThisAppCanTalkToTheAgent() async throws {
         _ = try await AgentRuntime.shared.client()
         try await until { AgentRuntime.shared.state != .starting }
