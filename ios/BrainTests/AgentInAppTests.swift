@@ -34,7 +34,7 @@ import Testing
         #expect(turn.state == .finished)
         #expect(turn.reply == "Everything is saved.")
         #expect(turn.steps.map(\.tool) == ["memory", "todo_list", "skill_manage"])
-        #expect(!turn.steps.contains(where: \.failed))
+        #expect(turn.steps.map(\.failed) == [false, false, false])
         try await until { first.turns.last?.steps.contains { $0.result.isEmpty } == false }
         try await picture("steps", of: StepsScreen(turn: try #require(first.turns.last)))
 
