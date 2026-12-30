@@ -75,6 +75,78 @@ import Testing
         #expect(try await !lastRequest().system.contains("Never saved"))
     }
 
+    @Test(.timeLimit(.minutes(5))) func theAgentWritesToTheLibraryAndThePhone() async throws {
+        let name = "Bread \(UUID().uuidString.prefix(8))"
+        try await play([
+            ["tool": "write_file", "args": ["path": "Recipes/\(name).md", "content": "# Bread\n\nRest it **12 hours**.\n"]],
+            ["tool": "brain_calendar", "args": [
+                "action": "create", "title": name, "date": "2031-03-03", "start_time": "18:00", "reminders": [10, 60],
+            ]],
+            ["tool": "brain_reminders", "args": ["action": "create", "title": name, "date": "2031-03-04", "time": "08:00"]],
+            ["tool": "brain_calendar", "args": ["action": "list", "date": "2031-03-03"]],
+            ["text": "All set."],
+        ])
+        store.startNew()
+        store.current.send("Plan my bread")
+        approvals.accept(try await change(by: "write_file").id)
+        let event = try await change(by: "brain_calendar")
+        try await picture("approval-calendar")
+        approvals.accept(event.id, edits: ["start_time": "19:00"])
+        approvals.accept(try await change(by: "brain_reminders").id)
+        try await until { !store.current.isWorking }
+
+        let folder = LibraryFolder.root.appending(path: "Recipes")
+        let page = try #require(try LibraryFolder.items(in: folder).first { $0.name == "\(name).md" })
+        #expect(try LibraryFolder.text(of: page) == "# Bread\n\nRest it **12 hours**.\n")
+        try await picture("library", of: LibraryScreen())
+        try await picture("page", of: NavigationStack { PageScreen(item: page) })
+
+        let listed = try #require(try await lastRequest().toolResults.last)
+        #expect(listed.contains(name) && listed.contains("19:00") && listed.contains("20:00"))
+        let reminders = try await reminders(#"{"action": "list"}"#).reminders ?? []
+        let reminder = try #require(reminders.first { $0.title == name })
+        #expect([reminder.date, reminder.time] == ["2031-03-04", "08:00"])
+        _ = try await self.reminders(#"{"action": "update", "id": "\#(reminder.id)", "done": true}"#)
+        #expect(try await self.reminders(#"{"action": "list", "done": true}"#).reminders?.contains { $0.title == name } == true)
+        _ = try await self.reminders(#"{"action": "delete", "id": "\#(reminder.id)"}"#)
+        await #expect(throws: PhoneProblem.self) {
+            _ = try await self.reminders(#"{"action": "describe", "id": "\#(reminder.id)"}"#)
+        }
+    }
+
+    @Test func oneDayOfARepeatingEventChangesAlone() async throws {
+        let week = #""from": "2031-05-05", "to": "2031-05-09""#
+        let created = try await calendar(
+            #"{"action": "create", "title": "Shift", "date": "2031-05-05", "start_time": "09:00", "end_time": "11:30", "#
+                + #""repeat": "weekdays", "repeat_until": "2031-05-09"}"#)
+        let id = try #require(created.event).id
+        func starts() async throws -> [String] {
+            try await calendar("{\"action\": \"list\", \(week)}").events?.filter { $0.title == "Shift" }
+                .map { "\($0.date.suffix(2)) \($0.startTime ?? "")-\($0.endTime ?? "")" } ?? []
+        }
+        #expect(try await starts() == (5...9).map { "0\($0) 09:00-11:30" })
+
+        await #expect(throws: PhoneProblem.self) { _ = try await calendar(#"{"action": "delete", "id": "\#(id)"}"#) }
+        _ = try await calendar(
+            #"{"action": "update", "id": "\#(id)", "on_date": "2031-05-06", "scope": "this", "start_time": "10:00"}"#)
+        #expect(try await starts() == ["05 09:00-11:30", "06 10:00-12:30"] + (7...9).map { "0\($0) 09:00-11:30" })
+
+        _ = try await calendar(#"{"action": "delete", "id": "\#(id)", "on_date": "2031-05-08", "scope": "following"}"#)
+        #expect(try await starts() == ["05 09:00-11:30", "06 10:00-12:30", "07 09:00-11:30"])
+        _ = try await calendar(#"{"action": "delete", "id": "\#(id)", "scope": "all"}"#)
+        #expect(try await starts() == [])
+    }
+
+    // TEMPORARY: a real search, to see it once.
+    @Test(.timeLimit(.minutes(3))) func webOnce() async throws {
+        try await play([["tool": "web_search", "args": ["query": "Lindau Bodensee"]],
+                        ["tool": "web_extract", "args": ["urls": ["https://example.com"]]], ["text": "ok"]])
+        store.startNew()
+        store.current.send("search")
+        try await until { !store.current.isWorking }
+        for result in try await lastRequest().toolResults { print("WEB", result.prefix(900)) }
+    }
+
     @Test(.timeLimit(.minutes(5))) func onlyThisAppCanTalkToTheAgent() async throws {
         _ = try await AgentRuntime.shared.client()
         try await until { AgentRuntime.shared.state != .starting }
@@ -129,6 +201,21 @@ import Testing
 
     // MARK: - The app and the scripted model
 
+    private func calendar(_ request: String) async throws -> PhoneCalendar.Answer {
+        try await PhoneCalendar.shared.answer(Self.decoder.decode(PhoneCalendar.Request.self, from: Data(request.utf8)))
+    }
+
+    private func reminders(_ request: String) async throws -> PhoneReminders.Answer {
+        try await PhoneReminders.shared.answer(Self.decoder.decode(PhoneReminders.Request.self, from: Data(request.utf8)))
+    }
+
+    /// Reads names as Python writes them.
+    private static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }
+
     private func change(by tool: String) async throws -> ChangeRequest {
         try await until { approvals.pending.first?.change.tool == tool }
         return try #require(approvals.pending.first).change
@@ -153,9 +240,7 @@ import Testing
 
     private func lastRequest() async throws -> ModelRequest {
         let answer = try await PythonThread.run { try PythonRuntime.call("last_request", in: "scripted_model", argument: "") }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(ModelRequest.self, from: Data(answer.utf8))
+        return try Self.decoder.decode(ModelRequest.self, from: Data(answer.utf8))
     }
 
     // MARK: - Pictures

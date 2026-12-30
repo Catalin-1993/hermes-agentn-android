@@ -22,9 +22,12 @@ class App:
         self.answer = {"decision": "accept"}
 
     def ask(self, request: str, payload: str) -> str:
-        assert request == "approve"
-        self.asked.append(json.loads(payload))
-        return json.dumps(self.answer)
+        self.asked.append({"request": request, **json.loads(payload)})
+        return json.dumps(self.answer if request == "approve" else self.phone(json.loads(payload)["action"]))
+
+    def phone(self, action: str) -> dict:
+        event = {"title": "Dentist", "date": "2026-11-20", "start_time": "10:00"}
+        return {"event": event} if action == "describe" else {"events": [event]}
 
 
 # One agent for the whole file, as there is one in the app: it starts once and lives as long as the process.
@@ -54,7 +57,7 @@ def agent(app, home, monkeypatch):
 
 
 def start(agent, home) -> httpx.Client:
-    endpoint = json.loads(agent.start(json.dumps({"home": str(home)})))
+    endpoint = json.loads(agent.start(json.dumps({"home": str(home), "library": str(home.parent / "Library")})))
     return httpx.Client(
         base_url=endpoint["address"], headers={"Authorization": f"Bearer {endpoint['key']}"}, timeout=60)
 
@@ -122,6 +125,63 @@ def test_an_old_conversation_goes_on_with_the_model_picked_since(agent, home):
         play(agent, {"text": "Hello again."}, model="second-model")
         assert chat(client, "Still there?", session)[-1]["content"] == "Hello again."
     assert json.loads(scripted_model.last_request())["model"] == "second-model"
+
+
+def test_the_agent_keeps_files_in_the_library_and_nowhere_else(agent, app, home):
+    page = home.parent / "Library/Recipes/bread.md"
+    write = {"tool": "write_file", "args": {"path": "Recipes/bread.md", "content": "# Bread\n\nRest it 8 hours.\n"}}
+    with start(agent, home) as client:
+        app.answer = {"decision": "accept"}
+        play(agent, write,
+             {"tool": "patch", "args": {"path": "Recipes/bread.md", "old_string": "8 hours", "new_string": "12 hours"}},
+             {"tool": "search_files", "args": {"pattern": "REST"}},
+             {"tool": "read_file", "args": {"path": "Recipes/bread.md"}},
+             {"tool": "read_file", "args": {"path": "../Agent/config.yaml"}},
+             {"tool": "write_file", "args": {"path": "/etc/brain", "content": "x"}},
+             {"text": "Done."})
+        results = [json.loads(row["content"]) for row in chat(client, "Save my bread") if row["role"] == "tool"]
+        assert page.read_text(encoding="utf-8") == "# Bread\n\nRest it 12 hours.\n"
+        assert results[2]["matches"] == [{"path": "Recipes/bread.md", "line": 3, "text": "Rest it 12 hours."}]
+        assert "12 hours" in results[3]["content"]
+        assert all("Library" in result["error"] for result in results[4:6])
+
+        app.answer = {"decision": "reject"}
+        play(agent, {**write, "args": {**write["args"], "content": "Empty"}}, {"text": "Kept."})
+        chat(client, "Throw it away")
+        assert "replaces" in app.asked[-1]["change"]["note"]
+        assert "12 hours" in page.read_text(encoding="utf-8")
+
+
+def test_the_phone_answers_for_its_calendar_and_only_changes_wait_for_the_person(agent, app, home):
+    with start(agent, home) as client:
+        app.answer = {"decision": "accept", "arguments": {"title": "Call Ana"}}
+        app.asked.clear()
+        play(agent, {"tool": "brain_calendar", "args": {"action": "list", "from": "2026-11-20"}},
+             {"tool": "brain_reminders", "args": {"action": "create", "title": "Call", "date": "2026-11-20"}},
+             {"text": "Done."})
+        rows = chat(client, "What is on, and remind me to call")
+    assert [ask["request"] for ask in app.asked] == ["calendar", "approve", "reminders"]
+    assert app.asked[-1]["title"] == "Call Ana"
+    assert any("Dentist" in row["content"] for row in rows if row["role"] == "tool")
+
+
+def test_a_card_names_the_event_it_deletes_and_a_missing_one_asks_nobody(agent, app, home):
+    delete = {"tool": "brain_calendar", "args": {"action": "delete", "id": "e1", "scope": ""}}
+    with start(agent, home) as client:
+        app.answer = {"decision": "accept"}
+        app.asked.clear()
+        play(agent, delete, {"text": "Gone."})
+        chat(client, "Cancel the dentist")
+        assert [ask["request"] for ask in app.asked] == ["calendar", "approve", "calendar"]
+        assert ["now", "Dentist · 2026-11-20 · 10:00"] in app.asked[1]["change"]["fields"]
+        assert "scope" not in app.asked[2]
+
+        app.asked.clear()
+        app.phone = lambda action: {"error": "There is no such event."}
+        play(agent, delete, {"text": "It is not there."})
+        chat(client, "Cancel it again")
+        assert [ask["request"] for ask in app.asked] == ["calendar"]
+        del app.phone
 
 
 @pytest.mark.parametrize("provider", PROVIDERS, ids=lambda provider: provider["id"])

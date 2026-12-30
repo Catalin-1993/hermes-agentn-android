@@ -16,11 +16,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from brain_ios import calendar_tools, library
+
 LOOPBACK = "127.0.0.1"
 START_TIMEOUT_SECONDS = 120
 STOP_TIMEOUT_SECONDS = 10
-# What works without a shell, which iOS does not allow.
-TOOLSETS = ["memory", "todo", "skills", "session_search"]
+# What works without a shell, which iOS does not allow. "file" is the Library; "web" needs no key of its own.
+TOOLSETS = ["memory", "todo", "skills", "session_search", "web", "file", calendar_tools.TOOLSET]
+# What the core cannot know: which app shows its replies, and what the phone allows.
+APP_HINT = """\
+You run inside Brain, an iPhone app that carries the agent itself: your memory, skills and files are on this phone.
+Replies appear in a chat that draws Markdown: headings, lists, bold, links, quotes and code blocks, but not \
+tables: use a list. The screen is narrow, so keep paragraphs short.
+read_file, write_file, patch and search_files work in the Library, a folder the person opens in this app and in the \
+Files app. When asked for a document, page or note, save it there as Markdown with a clear name, such as \
+Recipes/bread.md, and say where it is instead of pasting all of it. Name files by their path in the Library, never by \
+an absolute path.
+brain_calendar and brain_reminders are the phone's own Calendar and Reminders.
+The app asks the person on a card before every change, so make the call right away and do not ask in the chat as well.
+There is no terminal and no code to run: never say you ran something. iOS pauses the app soon after it leaves the \
+screen, so you cannot do anything later by yourself; offer a reminder or an event instead."""
 # config.yaml refers to the key of a provider the core does not know by this name. No key is ever in a file: they
 # stay in the Keychain and in this process.
 MODEL_KEY_VARIABLE = "BRAIN_MODEL_KEY"
@@ -48,17 +63,20 @@ _key_variable = MODEL_KEY_VARIABLE
 def start(options: str) -> str:
     """Start the chat server. A later call returns the running one, or a new one if that no longer answers.
 
-    ``options``: ``{"home": <folder for the agent's memory, skills and conversations>}``
+    ``options``: ``{"home": <folder for the agent's memory, skills and conversations>, "library": <folder it shares
+    with the person>}``
     Returns ``{"address": ..., "key": ...}``. The server answers on this iPhone only, and only with the key.
     """
     global _server
     with _lock:
         if _server is None:
-            home = Path(json.loads(options)["home"])
+            folders = json.loads(options)
+            home = Path(folders["home"])
             home.mkdir(parents=True, exist_ok=True)
+            library.use_folder(folders["library"])
             # Hermes reads its home while it is imported, so this comes before the imports below.
             os.environ["HERMES_HOME"] = str(home)
-            os.chdir(home)
+            os.chdir(folders["library"])
             _configure()
             _server = _serve()
         elif not _server.answers():
@@ -109,8 +127,15 @@ def _configure() -> None:
     config.setdefault("platform_toolsets", {})["api_server"] = TOOLSETS
     config["memory"]["provider"] = ""  # the core's own memory; the others need a server or a compiler
     config["security"]["allow_lazy_installs"] = False
-    # A change waits for the person as long as the app shows it, so the core sets no limit of its own.
-    config["plugins"] = {**config.get("plugins", {}), "enabled": ["brain_ios"], "hook_callback_timeout": 0}
+    config["tools"]["tool_search"]["enabled"] = "off"  # so few tools need no search among them
+    config["platform_hints"] = {"api_server": {"replace": APP_HINT}}
+    config["plugins"] = {
+        **config.get("plugins", {}),
+        "enabled": ["brain_ios"],
+        "entries": {"brain_ios": {"allow_tool_override": True}},  # the Library and Calendar replace the core's own
+        # A change waits for the person as long as the app shows it, so the core sets no limit of its own.
+        "hook_callback_timeout": 0,
+    }
     save_config(config)
     if not has_hook("pre_tool_call"):
         raise RuntimeError("The agent did not start: its changes could not be shown to you first.")

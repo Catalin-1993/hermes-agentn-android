@@ -57,7 +57,9 @@ final class AgentRuntime {
         let bundle = Bundle.main.bundlePath
         try PythonRuntime.start(
             withHome: "\(bundle)/python", searchPaths: ["\(bundle)/core", "\(bundle)/packages"], answer: AppDoor.answer)
-        let answer = try call("start", with: ["home": home.path(percentEncoded: false)])
+        let answer = try call("start", with: [
+            "home": home.path(percentEncoded: false), "library": LibraryFolder.root.path(percentEncoded: false)
+        ])
         if let model { try use(model) }
         return try JSONDecoder().decode(AgentEndpoint.self, from: Data(answer.utf8))
     }

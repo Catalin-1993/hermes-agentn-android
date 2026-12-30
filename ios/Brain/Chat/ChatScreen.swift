@@ -4,7 +4,7 @@ import SwiftUI
 /// The conversation on the screen. Everything else opens over it.
 struct ChatScreen: View {
     enum Page: Identifiable {
-        case conversations, models, settings
+        case conversations, library, models, settings
 
         var id: Self { self }
     }
@@ -30,6 +30,7 @@ struct ChatScreen: View {
         .sheet(item: $page) { page in
             switch page {
             case .conversations: ConversationsScreen()
+            case .library: LibraryScreen()
             case .models:
                 NavigationStack {
                     ModelsScreen()
@@ -120,6 +121,7 @@ struct ChatScreen: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button("New chat", systemImage: "square.and.pencil", action: store.startNew)
             Menu("More", systemImage: "ellipsis") {
+                Button("Library", systemImage: "books.vertical") { page = .library }
                 Button("Models", systemImage: "cpu") { page = .models }
                 Button("Settings", systemImage: "gearshape") { page = .settings }
             }

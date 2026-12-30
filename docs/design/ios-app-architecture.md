@@ -1,7 +1,7 @@
 # Arhitectura aplicației iOS (Brain pentru iPhone)
 
-Stare la 29 dec 2026: **faza 0 e gata**. Aplicația există în `ios/`, pornește agentul din ea și primește
-răspunsuri simulate, în simulator (secțiunea 3). Încă nu are chat. Analiza a pornit de la `codex/termux-five-goals` (commit `c2810049`), de la planul
+Stare la 30 dec 2026: **faza 1 e scrisă**, de verificat pe un iPhone real cu un model real. Aplicația din `ios/` are
+conversații, modele, aprobări, Librărie, Calendar, Mementouri și căutare web (secțiunea 5). Analiza a pornit de la `codex/termux-five-goals` (commit `c2810049`), de la planul
 `mobile-desktop-pairing-plan.md` și de la API-ul din `gateway/platforms/api_server.py`.
 
 ## 1. Pe scurt
@@ -31,7 +31,7 @@ răspunsuri simulate, în simulator (secțiunea 3). Încă nu are chat. Analiza 
 ## 3. Ce am verificat
 
 Testele din `ios/BrainTests/` rulează în aplicația reală, în simulator, prin workflow-ul `iOS`. Folosesc
-nucleul **nemodificat** și același client ca viitorul ecran de chat. Modelul e simulat, deci nu e nevoie de cont
+nucleul **nemodificat** și același client ca ecranul de chat. Modelul e simulat, deci nu e nevoie de cont
 sau de cheie.
 
 Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
@@ -47,7 +47,7 @@ Rezultat din 29 decembrie, simulator iPhone 17 Pro, Python 3.13.4:
 | Compilare pentru iPhone real (arm64), fără semnare | da |
 | HTTPS spre un provider real (OpenRouter, lista de modele) | da |
 | Procese separate (terminal) | nu: `ios does not support processes` |
-| Unelte de fișiere | nu încă: au nevoie de modulul din secțiunea 5 |
+| Unelte de fișiere, Calendar și Mementouri, cu aprobare | da |
 | Memorie folosită, la vârf | 266 MB |
 
 Ultimele patru rânduri și timpul de mai jos vin dintr-o rulare din aceeași zi a nucleului într-o aplicație de test, înainte
@@ -103,18 +103,22 @@ Regulile din `mobile-desktop-pairing-plan.md` rămân valabile:
 - dacă Mac-ul dispare, aplicația o spune clar și nu schimbă modul pe tăcute;
 - nu există sincronizare bidirecțională de baze de date.
 
-## 5. Agentul din telefon (faza 1)
+## 5. Agentul din telefon
 
 - **Pornire:** Python pornește o singură dată, pe un fir separat, după ce apare interfața. Fișierele sunt
   precompilate, pentru că o aplicație instalată nu își poate scrie singură cache-ul.
 - **Legătura:** serverul de chat ascultă doar pe `127.0.0.1`, cu o cheie aleatoare la fiecare pornire.
-- **Uneltele iOS** (Calendar, Mementouri, Library) se scriu în Swift și ajung la agent printr-o punte, ca
-  `brain_bridge.py` pe Android. Fiecare modificare cere aprobarea ta.
-- **Fișiere:** o implementare în Python pur a interfeței `FileOperations` existente. Restul uneltei rămâne la fel.
-- **Suprafața:** agentul trebuie să știe că scrie pentru iPhone (blocuri ```ui, grafice). Vezi schimbarea A.
+- **Calendar și Mementouri** sunt cele ale telefonului, prin EventKit. Agentul ajunge la ele printr-o punte din Python în
+  Swift (`AppDoor`). Fiecare modificare cere aprobarea ta, iar cardul spune despre ce eveniment e vorba.
+- **Librăria e un dosar de fișiere**, nu o bază de date ca pe Android: paginile sunt Markdown, se văd în aplicație și în
+  „Fișiere" › Brain. Uneltele de fișiere (`library.py`, Python pur) nu pot ieși din el.
+- **Web:** căutarea și citirea merg fără cheie, prin serviciile gratuite din nucleu (Exa, Parallel, Firecrawl, Keenable).
+  Ce caută agentul ajunge deci la ele.
+- **Suprafața:** agentul află din configurare că scrie pentru iPhone și ce poate desena aplicația. Fără schimbarea A,
+  necesară doar când e conectat la Mac.
 - **Fundal:** după câteva secunde cu ecranul blocat, iOS suspendă aplicația.
   - Aplicația cere timp suplimentar (`beginBackgroundTask`, de obicei ~30 s), destul pentru răspunsuri scurte.
-  - Dacă tot se întrerupe, conversația e deja salvată, iar la revenire apare „Continuă".
+  - Dacă tot se întrerupe, conversația e deja salvată, iar la revenire apare „Încearcă din nou".
   - Pe iOS 26 sau mai nou se evaluează `BGContinuedProcessingTask`, pentru ture lungi pornite de tine.
 
 ## 6. Conectarea la Mac (faza 3, opțional)
@@ -173,27 +177,28 @@ cu aplicația.
 
 ## 7. Structura codului
 
-Există acum (faza 0):
+Există acum:
 
 ```
 ios/
   Brain.xcodeproj              proiectul Xcode; fișierele noi intră singure
   Brain/                       aplicația (SwiftUI, subțire)
-    Agent/                     pornește Python și agentul
-    Status/                    ecranul de stare: pornește, pregătit, eroare cu „Încearcă din nou"
+    Agent/                     pornește Python și agentul; răspunde când Python cere ceva aplicației
+    Phone/                     Calendar și Mementouri (EventKit)
+    Chat/, Conversations/, Models/, Library/, Settings/, Approvals/, Status/   câte un folder pentru fiecare ecran
     Localizable.xcstrings      textele: en, de, ro
   BrainTests/                  teste în aplicație, cu agentul real și un model simulat
   Packages/HermesKit/          pachet Swift fără interfață: se testează și pe Linux
     Gateway/                   sesiuni, mesaje, flux, aprobări, stop
     SSE/                       parserul de cadre
-  python/brain_ios/            pornirea agentului și alegerea modelului
+    Chat/, Approvals/, Models/, Phone/   turele și pașii, Markdown, cereri de aprobare, provideri, date și ore
+  python/brain_ios/            pornirea agentului, alegerea modelului, uneltele de iPhone
   python/core-excludes.txt     ce nu intră în telefon din nucleu
   scripts/                     construirea nucleului, împachetarea în aplicație, testul în simulator
 .github/workflows/ios.yml      teste HermesKit (Linux) + aplicația în simulator și build de iPhone (macOS)
 ```
 
-Se adaugă pe parcurs: `Brain/Tools/` (Calendar, Mementouri, Library), câte un folder pentru fiecare ecran (Sesiuni,
-Chat, Modele, Setări, Conectare), `Brain/Rich/` și `HermesKit/Rich/` (blocurile vizuale), `HermesKit/Pairing/`.
+Se adaugă pe parcurs: ecranul de conectare la Mac, `Brain/Rich/` și `HermesKit/Rich/` (blocurile vizuale), `HermesKit/Pairing/`.
 
 Principii:
 - **Nucleul rămâne unul singur.** iOS folosește aceleași fișiere Python ca Android. Diferențele stau în
@@ -290,7 +295,7 @@ rulează și pe Mac-uri Intel, iar testele de logică rămân pe Linux.
 | Faza | Conținut | Gata când | Nevoie de Mac? |
 |---|---|---|---|
 | **0 — fundația (gata)** | nucleul redus și scriptul care îl construiește; proiectul Xcode; HermesKit cu client API, parser SSE, modele; teste; CI | aplicația goală pornește agentul în simulator și primește un răspuns simulat | nu |
-| **1 — agentul în telefon** | Chat, Sesiuni, Modele, Setări; memorie, skills, pași, aprobări, Stop; fișiere, web, Calendar, Mementouri, Library; fundal și revenire; en/de/ro | porți o conversație reală pe iPhone, cu Mac-ul închis, iar agentul ține minte data viitoare | da, pentru instalare |
+| **1 — agentul în telefon (scrisă)** | Chat, Sesiuni, Modele, Setări; memorie, skills, pași, aprobări, Stop; fișiere, web, Calendar, Mementouri, Library; fundal și revenire; en/de/ro | porți o conversație reală pe iPhone, cu Mac-ul închis, iar agentul ține minte data viitoare | da, pentru instalare |
 | **2 — afișare vizuală** | text formatat, imagini, tabele, ```ui, ```chart, widget/mermaid/svg; cazuri de test comune cu Android | același răspuns arată la fel pe ambele telefoane | pentru reglaje |
 | **3 — conectat la Mac** | asociere QR, sesiuni de pe Mac, schimbările A și B în backend; App Intents, partajare | continui pe iPhone o conversație începută pe Mac | da, pentru rulare |
 | **4 — distribuire și extra** | cont Apple Developer, semnare în CI, TestFlight, notificări push, widget-uri iOS, voce, model pe dispozitiv | actualizări prin TestFlight, fără cablu | o dată, pentru configurare |

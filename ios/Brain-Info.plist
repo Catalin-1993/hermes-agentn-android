@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>So that the agent can read your events and add the ones you accept.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>So that the agent can read your reminders and add the ones you accept.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>To reach a model that runs on your own network, when you choose one.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

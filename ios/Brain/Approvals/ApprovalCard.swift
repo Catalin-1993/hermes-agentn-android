@@ -27,7 +27,7 @@ struct ApprovalCard: View {
                     Text(verbatim: change.text(of: field)).lineLimit(5)
                 }
             }
-            if !change.note.isEmpty { Text(verbatim: change.note).font(.footnote).foregroundStyle(.secondary) }
+            if !change.note.isEmpty { Text(verbatim: change.noteText).font(.footnote).foregroundStyle(.secondary) }
             TimeLeft(end: waiting.expiresAt)
             HStack(spacing: 8) {
                 Button("Reject") { approvals.reject(change.id) }
