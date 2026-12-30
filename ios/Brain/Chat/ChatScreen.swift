@@ -84,7 +84,7 @@ struct ChatScreen: View {
                     withAnimation { position.scrollTo(edge: .bottom) }
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(RoundButtonStyle(fill: Color(.systemBackground), icon: .primary))
+                .buttonStyle(RoundButtonStyle(fill: Color(uiColor: .systemBackground), icon: .primary))
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                 .padding(8)
             }
@@ -147,9 +147,13 @@ struct ChatScreen: View {
 private struct TimeSeparator: View {
     let date: Date
 
+    private var format: Date.FormatStyle {
+        let time = Date.FormatStyle.dateTime.hour().minute()
+        return Calendar.current.isDateInToday(date) ? time : time.day().month()
+    }
+
     var body: some View {
-        Text(date, format: Calendar.current.isDateInToday(date)
-            ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute())
+        Text(date, format: format)
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)

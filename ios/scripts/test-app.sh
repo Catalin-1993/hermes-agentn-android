@@ -11,5 +11,8 @@ runtimes = json.load(sys.stdin)["devices"]
 newest = max((r for r in runtimes if ".iOS-" in r and runtimes[r]), key=lambda r: [int(n) for n in r.split("iOS-")[1].split("-")])
 print(next(d["udid"] for d in runtimes[newest] if d["name"].startswith("iPhone")))')"
 xcrun simctl bootstatus "$DEVICE" -b
-TEST_RUNNER_SCREENS="${SCREENS:-}" xcodebuild test -project "$IOS/Brain.xcodeproj" -scheme Brain -destination "id=$DEVICE" \
-  -parallel-testing-enabled NO -testLanguage ro -derivedDataPath "$IOS/build/derived"
+# Two steps, because only a quiet build shows where an error is.
+app=(-project "$IOS/Brain.xcodeproj" -scheme Brain -destination "id=$DEVICE" -derivedDataPath "$IOS/build/derived")
+xcodebuild build-for-testing -quiet "${app[@]}"
+TEST_RUNNER_SCREENS="${SCREENS:-}" xcodebuild test-without-building "${app[@]}" \
+  -parallel-testing-enabled NO -testLanguage ro
