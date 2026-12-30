@@ -22,6 +22,7 @@ struct ConversationsScreen: View {
                 } label: {
                     ConversationRow(session: session, isWorking: store.isWorking(session))
                 }
+                .tint(.primary)
                 .contextMenu { actions(for: session) }
                 .swipeActions {
                     Button("Delete", systemImage: "trash") { ask(about: session, $isDeleting) }.tint(Color(.danger))
@@ -133,7 +134,6 @@ private struct ConversationRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .foregroundStyle(.primary)
         .frame(minHeight: 44)
     }
 }

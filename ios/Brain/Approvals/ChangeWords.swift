@@ -70,6 +70,7 @@ extension ChangeRequest {
         "true": "Yes",
         "false": "No",
     ]
+    private static let days: Set<String> = ["date", "end_date", "on_date", "repeat_until"]
     private static let notes: [String: LocalizedStringResource] = [
         "This replaces the file that is there now.": "This replaces the file that is there now.",
     ]
@@ -95,6 +96,9 @@ extension ChangeRequest {
 
     func text(of field: Field) -> String {
         if field.name == "reminders" { return reminders(in: field.value) }
+        if Self.days.contains(field.name), let day = try? DayAndTime().day(field.value) {
+            return day.formatted(.dateTime.weekday().day().month().year())
+        }
         let word = Self.values["\(field.name).\(field.value)"]
             // Only a field that cannot be typed in has words of its own; "None" may be a title.
             ?? (editable.contains(field.name) ? nil : Self.commonValues[field.value.lowercased()])

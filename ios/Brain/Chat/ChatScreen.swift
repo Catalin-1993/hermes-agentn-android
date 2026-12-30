@@ -69,7 +69,8 @@ struct ChatScreen: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.bounds.maxY - geometry.contentInsets.bottom >= geometry.contentSize.height - 60
+            let _ = print("GEO", geometry)
+            return geometry.bounds.maxY - geometry.contentInsets.bottom >= geometry.contentSize.height - 60
         } action: { _, isAtEnd in
             self.isAtEnd = isAtEnd
         }
@@ -119,6 +120,7 @@ struct ChatScreen: View {
             Image(.agentLogo)
                 .resizable()
                 .frame(width: 32, height: 32)
+                .clipShape(.rect(cornerRadius: 9))
                 .accessibilityHidden(true)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {

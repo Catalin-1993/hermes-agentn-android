@@ -21,8 +21,8 @@ struct SettingsScreen: View {
                         LabeledContent("App language") {
                             Text(verbatim: Locale.current.localizedString(forIdentifier: Bundle.main.preferredLocalizations[0]) ?? "")
                         }
-                        .foregroundStyle(.primary)
                     }
+                    .tint(.primary)
                 }
                 Section {
                     LabeledContent("Agent") { status }
