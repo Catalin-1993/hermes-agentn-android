@@ -61,13 +61,7 @@ struct ChatScreen: View {
 
     private var turns: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                ForEach(conversation.turns) { turn in
-                    if startsAnotherTime(turn) { TimeSeparator(date: turn.askedAt) }
-                    TurnView(turn: turn, retry: turn.id == conversation.turns.last?.id ? conversation.retry : nil)
-                }
-            }
-            .padding(16)
+            turnList.padding(16)
         }
         .id(ObjectIdentifier(conversation))
         .scrollPosition($position)
@@ -88,6 +82,15 @@ struct ChatScreen: View {
                 .buttonStyle(RoundButtonStyle(fill: Color(uiColor: .systemBackground), icon: .primary))
                 .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
                 .padding(8)
+            }
+        }
+    }
+
+    private var turnList: some View {
+        LazyVStack(alignment: .leading, spacing: 24) {
+            ForEach(conversation.turns) { turn in
+                if startsAnotherTime(turn) { TimeSeparator(date: turn.askedAt) }
+                TurnView(turn: turn, retry: retry(for: turn))
             }
         }
     }
@@ -136,6 +139,12 @@ struct ChatScreen: View {
         conversation.send(conversation.draft)
         conversation.draft = ""
         position.scrollTo(edge: .bottom)
+    }
+
+    /// Only the last question can be asked again.
+    private func retry(for turn: ChatTurn) -> (() -> Void)? {
+        guard turn.id == conversation.turns.last?.id else { return nil }
+        return { conversation.retry() }
     }
 
     /// The first question, and one that comes a while after the answer before it, say when they were asked.
