@@ -1,18 +1,27 @@
 package com.mobilefork.hermesagent.data
 
-/** The living characters an agent can be. Their ids are stored, so they never change. */
-enum class AvatarPreset(val id: String, val displayName: String) {
-    /** A ball of glass with stars inside and a ring around it. */
-    Orbi("orbi", "Orbi"),
+/** The two living characters. */
+enum class AvatarBody(val displayName: String) {
+    /** A plush bear, every hair of it. */
+    Puf("Puf"),
 
-    /** A plush creature in black fur, with a smooth graphite face. */
-    Nox("nox", "Nox"),
+    /** A small robot that hovers, with a face of light. */
+    Volt("Volt"),
+}
 
-    /** A small robot with a face of light. */
-    Volt("volt", "Volt"),
+/** What an agent can wear: each character in a light and a dark finish. Their ids are stored, so they never change. */
+enum class AvatarPreset(val id: String, val body: AvatarBody, val dark: Boolean) {
+    /** Volt in graphite. */
+    Orbi("orbi", AvatarBody.Volt, dark = true),
 
-    /** A plush bear in cream fur, with a peach face. */
-    Puf("puf", "Puf"),
+    /** Puf in charcoal fur. */
+    Nox("nox", AvatarBody.Puf, dark = true),
+
+    /** Volt in white porcelain. */
+    Volt("volt", AvatarBody.Volt, dark = false),
+
+    /** Puf in cream fur. */
+    Puf("puf", AvatarBody.Puf, dark = false),
     ;
 
     val storedValue: String get() = AVATAR_PRESET_PREFIX + id
@@ -26,6 +35,8 @@ enum class AvatarPreset(val id: String, val displayName: String) {
             "sage" to Nox, "kit" to Nox,
         )
 
+        fun of(body: AvatarBody, dark: Boolean): AvatarPreset = entries.first { it.body == body && it.dark == dark }
+
         fun fromId(id: String): AvatarPreset? = entries.firstOrNull { it.id == id } ?: successors[id]
     }
 }
@@ -35,7 +46,7 @@ enum class AvatarPreset(val id: String, val displayName: String) {
  * nothing that deletes pictures may ever treat it as a path.
  */
 sealed interface AvatarChoice {
-    /** A character chosen by the agent's name, or Orbi in the app's colour for the main agent. */
+    /** A character chosen by the agent's name, or graphite Volt with light in the app's colour for the main agent. */
     data object Generated : AvatarChoice
     data class Preset(val preset: AvatarPreset) : AvatarChoice
     data object Initials : AvatarChoice

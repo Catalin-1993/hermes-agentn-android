@@ -68,12 +68,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import com.mobilefork.hermesagent.R
 import com.mobilefork.hermesagent.data.AgentProfile
 import com.mobilefork.hermesagent.data.AppSettingsStore
+import com.mobilefork.hermesagent.data.AvatarBody
 import com.mobilefork.hermesagent.ui.agents.AgentPresence
 import com.mobilefork.hermesagent.ui.agents.AgentTask
 import com.mobilefork.hermesagent.ui.agents.AnimatedAgentAvatar
@@ -160,6 +162,18 @@ private class LiveStageTaste(context: Context) {
     var size: LiveSize
         get() = LiveSize.entries.getOrElse(kept.getInt("size", 0)) { LiveSize.Small }
         set(value) = kept.edit().putInt("size", value.ordinal).apply()
+}
+
+/** From one edge of the picture to the other the character turns half round. */
+private const val HALF_ROUND = Math.PI.toFloat()
+
+/** The time between two movements of the finger. */
+private class TurnClock {
+    private var last = 0L
+    fun since(): Float {
+        val now = System.nanoTime()
+        return ((now - last) / 1_000_000_000f).coerceIn(0.004f, 0.1f).also { last = now }
+    }
 }
 
 @Composable
@@ -250,12 +264,22 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
     val voice = rememberLiveVoice(cast.live.takeIf { on })
     val look = livingLookOf(cast.agent)
     val life = rememberLife(
-        cast.presence, cast.agent.id.hashCode(), task = cast.task, setbacks = cast.setbacks,
+        look?.character?.body ?: AvatarBody.Puf, cast.presence, cast.agent.id.hashCode(), task = cast.task, setbacks = cast.setbacks,
         listening = { if (now.state.phase == CallPhase.Listening) voice.floatValue else 0f },
         saying = { now.saying() },
     )
     // It greets the person it is about to talk with.
-    LaunchedEffect(life) { delay(350); life.puppet.greet() }
+    LaunchedEffect(life) { delay(350); life.motion.greet() }
+
+    // Drawn sideways, it turns with the finger, and comes back round to the person by itself.
+    val turning = remember(life) { TurnClock() }
+    val turn = Modifier.draggable(
+        rememberDraggableState { delta -> life.motion.turn(delta / with(density) { panelWidth.toPx() } * HALF_ROUND, turning.since()) },
+        Orientation.Horizontal,
+        enabled = look != null,
+        onDragStarted = { turning.since() },
+        onDragStopped = { life.motion.letGo() },
+    )
 
     Box(
         Modifier.fillMaxSize().graphicsLayer {
@@ -291,6 +315,7 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                 .hermesFloatingSurface(shape, shadowRadius = lerp(16.dp, 24.dp, first))
                 .clip(shape)
                 .then(drag)
+                .then(turn)
                 .clickable(
                     touch, indication = null,
                     onClickLabel = if (speaking) calls.liveInterrupt else if (size == LiveSize.Small) words.larger else words.wave,
@@ -298,7 +323,7 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                     when {
                         speaking -> cast.live.interrupt()
                         size == LiveSize.Small && !typing -> choose(LiveSize.Half)
-                        else -> life.puppet.greet()
+                        else -> life.motion.touched()
                     }
                 }
                 .semantics {
@@ -318,6 +343,7 @@ private fun Stage(stage: LiveStageState, cast: LiveCast, width: Dp, height: Dp, 
                     headroom = { with(density) { (circleTop + 56.dp).toPx() } },
                     footroom = { with(density) { 132.dp.toPx() } },
                     light = light,
+                    largest = DpSize(width, whole),
                     modifier = Modifier.fillMaxSize().semantics { contentDescription = cast.agent.name; heading() },
                 )
             } else {

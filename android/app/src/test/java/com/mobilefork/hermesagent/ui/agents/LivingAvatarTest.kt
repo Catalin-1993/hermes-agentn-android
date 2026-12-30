@@ -1,32 +1,31 @@
 package com.mobilefork.hermesagent.ui.agents
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import com.mobilefork.hermesagent.data.AgentProfile
+import com.mobilefork.hermesagent.data.AvatarBody
 import com.mobilefork.hermesagent.data.AvatarPreset
 import com.mobilefork.hermesagent.voice.MouthShape
 import com.mobilefork.hermesagent.voice.VoiceMood
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The living characters: how they move, that each of them shows it, and choosing one. */
+/** The living characters: how their faces and bodies move, and choosing one. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "en-w393dp-h852dp-xxhdpi")
@@ -39,19 +38,26 @@ class LivingAvatarTest {
             each(pose)
         }
 
-    private fun draw(character: AvatarPreset, pose: FacePose): ImageBitmap {
-        val image = ImageBitmap(160, 160)
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(160f, 160f)) {
-            drawCharacter(character, character.ownColor, pose, PlushArt.of(org.robolectric.RuntimeEnvironment.getApplication(), character))
-        }
-        return image
+    private fun moving(body: AvatarBody, seed: Int = 4) = AvatarMotion(AvatarMesh.buildOf(RuntimeEnvironment.getApplication(), body), seed)
+
+    private fun AvatarMotion.live(
+        seconds: Float,
+        presence: AgentPresence = AgentPresence.Idle,
+        task: AgentTask = AgentTask.General,
+        still: Boolean = false,
+        mouth: (Int) -> MouthShape? = { null },
+        each: () -> Unit = {},
+    ) = repeat((seconds * 60).toInt()) { i ->
+        step(1f / 60f, presence, mouth(i), VoiceMood.Calm, still = still, task = task)
+        each()
     }
 
-    private fun differs(a: ImageBitmap, b: ImageBitmap): Int {
-        val one = a.toPixelMap()
-        val two = b.toPixelMap()
-        return (0 until 160).sumOf { y -> (0 until 160).count { x -> one[x, y] != two[x, y] } }
-    }
+    /** Where the wrist of the right hand is, or of the left one. */
+    private fun AvatarMotion.hand(left: Boolean = false) = rig.of(if (left) Bone.HAND else Bone.HAND + 3).place(V3.Zero)
+    private fun AvatarMotion.facing(bone: Int) = rig.of(bone).turn(V3(0f, 0f, 1f)).z
+
+    /** Speech as the arms hear it: open and nearly shut, some six times a second. */
+    private val speech = { i: Int -> if (i / 9 % 2 == 0) MouthShape(1f, 0.4f, 0f, 0f) else MouthShape(0.12f, 0.3f, 0f, 0f) }
 
     @Test
     fun theMouthFollowsTheVoiceAndShutsWhenItStops() {
@@ -113,13 +119,13 @@ class LivingAvatarTest {
         var low = 0f
         var wide = 0f
         var jumps = 0
-        var before = face.pose.gazeX
+        var before = face.pose.lookX
         repeat(600) {
             face.step(1f / 60f, AgentPresence.Working, null, VoiceMood.Calm, task = task)
-            low += face.pose.gazeY / 600f
-            wide = maxOf(wide, kotlin.math.abs(face.pose.gazeX))
-            if (kotlin.math.abs(face.pose.gazeX - before) > 0.10f) jumps++
-            before = face.pose.gazeX
+            low += face.pose.lookY / 600f
+            wide = maxOf(wide, kotlin.math.abs(face.pose.lookX))
+            if (kotlin.math.abs(face.pose.lookX - before) > 0.10f) jumps++
+            before = face.pose.lookX
         }
         return Triple(wide, low, jumps)
     }
@@ -152,151 +158,157 @@ class LivingAvatarTest {
     }
 
     @Test
-    fun theArmsAnswerToWhatIsGoingOn() {
-        fun arms(presence: AgentPresence, mouth: MouthShape? = null) = FacePuppet(4).apply { live(2f, presence, mouth) }.pose.let { it.armLeft to it.armRight }
-        val (_, rest) = arms(AgentPresence.Idle)
-        fun elbow(presence: AgentPresence) = FacePuppet(4).apply { live(1.2f, presence) }.pose.elbowRight
-        assertTrue("at rest it hangs: $rest", rest in 5f..25f && kotlin.math.abs(elbow(AgentPresence.Idle)) < 25f)
-        assertTrue("hands together while it listens", elbow(AgentPresence.Listening) in -100f..-60f)
-        assertTrue("chin on the hand", elbow(AgentPresence.Thinking) < -120f)
-        val cheer = FacePuppet(4).apply { live(2f, AgentPresence.Writing); live(0.35f, AgentPresence.Idle) }.pose
-        assertTrue("arms up: ${cheer.armLeft}", cheer.armLeft > 70f && cheer.armRight > 70f)
+    fun theHandsAnswerToWhatIsGoingOn() {
+        AvatarBody.entries.forEach { body ->
+            fun hands(presence: AgentPresence) = moving(body).apply { live(1.6f, presence) }
+            val rest = hands(AgentPresence.Idle)
+            val shoulder = rest.build.shoulder.y
+            assertTrue("$body: at rest they hang", rest.hand().y < shoulder - 0.3f && rest.hand(left = true).y < shoulder - 0.3f)
+            val listening = hands(AgentPresence.Listening)
+            assertTrue("$body: hands together while it listens", (listening.hand() - listening.hand(left = true)).length < (rest.hand() - rest.hand(left = true)).length * 0.7f)
+            assertTrue("$body: chin on the hand", hands(AgentPresence.Thinking).hand().y > rest.hand().y + 0.3f)
+            assertTrue("$body: it waves for an answer", hands(AgentPresence.Waiting).hand().y > shoulder)
+        }
     }
 
-    /** Pictures of the plush characters doing things, for looking at. */
     @Test
-    fun plushSheet() {
-        val dir = System.getenv("HERMES_SHOTS") ?: return
-        val moments = listOf<Pair<String, FacePuppet.() -> Unit>>(
-            "rest" to { live(1f, AgentPresence.Idle) },
-            "a" to { live(1.2f, AgentPresence.Speaking, com.mobilefork.hermesagent.voice.mouthShapeOf('a')) },
-            "o" to { live(1.4f, AgentPresence.Speaking, com.mobilefork.hermesagent.voice.mouthShapeOf('o')) },
-            "e glad" to { live(1.6f, AgentPresence.Speaking, com.mobilefork.hermesagent.voice.mouthShapeOf('e'), VoiceMood(1f, 0f, 0f)) },
-            "think" to { live(2f, AgentPresence.Thinking) },
-            "listen" to { live(2f, AgentPresence.Listening) },
-            "type" to { repeat(120) { step(1f / 60f, AgentPresence.Working, null, VoiceMood.Calm, task = AgentTask.Typing) } },
-            "done" to { live(2f, AgentPresence.Writing); live(0.45f, AgentPresence.Idle) },
-        )
-        val side = 420
-        val image = ImageBitmap(side * 4, side * 4)
-        val canvas = Canvas(image)
-        listOf(AvatarPreset.Nox, AvatarPreset.Puf).forEachIndexed { row, character ->
-            moments.forEachIndexed { i, (_, act) ->
-                val pose = FacePuppet(4).apply(act).pose
-                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(side * 4f, side * 4f)) {
-                    val at = androidx.compose.ui.geometry.Offset(i % 4 * side.toFloat(), (row * 2 + i / 4) * side.toFloat())
-                    drawRect(androidx.compose.ui.graphics.Color(0xFFE3E4EC), at, Size(side.toFloat(), side.toFloat()))
-                    drawContext.transform.translate(at.x, at.y)
-                    drawContext.size = Size(side.toFloat(), side.toFloat())
-                    drawCharacter(character, character.ownColor, pose, PlushArt.of(org.robolectric.RuntimeEnvironment.getApplication(), character))
+    fun theHandsSpeakWithTheVoice() {
+        AvatarBody.entries.forEach { body ->
+            fun way(presence: AgentPresence, mouth: (Int) -> MouthShape?): Float {
+                val one = moving(body)
+                one.live(1f, presence, mouth = mouth)
+                var before = one.hand()
+                var sum = 0f
+                one.live(6f, presence, mouth = mouth) { sum += (one.hand() - before).length; before = one.hand() }
+                return sum
+            }
+            val silent = way(AgentPresence.Listening) { null }
+            val talking = way(AgentPresence.Speaking, speech)
+            assertTrue("$body: $talking against $silent", talking > silent * 2f)
+        }
+    }
+
+    @Test
+    fun noActJumpsOrPutsAHandThroughTheBody() {
+        AvatarBody.entries.forEach { body ->
+            val one = moving(body)
+            one.live(1f)
+            var before = one.hand() to one.hand(left = true)
+            var act = AvatarAct.Wave
+            fun inside(p: V3, bone: Int, low: V3, high: V3, round: Float): Float {
+                val a = one.rig.carried(bone, low)
+                val b = one.rig.carried(bone, high)
+                val along = (((p - a) dot (b - a)) / ((b - a) dot (b - a)).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
+                return round - (p - a.toward(b, along)).length
+            }
+            fun look() {
+                val now = one.hand() to one.hand(left = true)
+                val stride = maxOf((now.first - before.first).length, (now.second - before.second).length)
+                assertTrue("$body, $act: a hand moved $stride in one picture", stride < 0.16f)
+                before = now
+                for (p in listOf(now.first, now.second)) {
+                    val deep = maxOf(
+                        inside(p, Bone.HEAD, one.build.headLow, one.build.headHigh, one.build.headRound),
+                        inside(p, Bone.CHEST, one.build.trunkLow, one.build.trunkHigh, one.build.trunkRound),
+                    )
+                    assertTrue("$body, $act: a hand is $deep inside", deep < 0.08f)
                 }
             }
-        }
-        java.io.File(dir, "plush.png").outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
-    }
-
-    /** Everyone whole, in the postures and gestures of a conversation, for looking at. */
-    @Test
-    fun figureSheet() {
-        val dir = System.getenv("HERMES_SHOTS") ?: return
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
-        val open = com.mobilefork.hermesagent.voice.mouthShapeOf('a')
-        fun FacePuppet.talk(seconds: Float, mood: VoiceMood = VoiceMood.Calm) = repeat((seconds * 60).toInt()) { i ->
-            step(1f / 60f, AgentPresence.Speaking, if (i / 9 % 2 == 0) open else MouthShape(0.12f, 0.3f, 0f, 0f), mood)
-        }
-        val moments = listOf<FacePuppet.() -> Unit>(
-            { live(3f, AgentPresence.Idle) },
-            { live(1f, AgentPresence.Idle); greet(); live(0.8f, AgentPresence.Idle) },
-            { live(2f, AgentPresence.Listening) },
-            { live(2f, AgentPresence.Thinking) },
-            { talk(1.1f) },
-            { talk(3.6f) },
-            { talk(6.3f) },
-            { talk(9.1f) },
-            { talk(1.2f, VoiceMood(1f, 0f, 0f)) },
-            { talk(1.2f, VoiceMood(0f, 0f, 1f)) },
-            { repeat(120) { step(1f / 60f, AgentPresence.Working, null, VoiceMood.Calm, task = AgentTask.Searching) } },
-            { live(2f, AgentPresence.Writing); live(0.5f, AgentPresence.Idle) },
-        )
-        val w = 400
-        val h = 560
-        AvatarPreset.entries.forEach { character ->
-            val image = ImageBitmap(w * 6, h * 2)
-            val canvas = Canvas(image)
-            moments.forEachIndexed { i, act ->
-                val pose = FacePuppet(4 + i).apply(act).pose
-                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(w * 6f, h * 2f)) {
-                    val at = androidx.compose.ui.geometry.Offset(i % 6 * w.toFloat(), i / 6 * h.toFloat())
-                    drawRect(androidx.compose.ui.graphics.Color(if (i % 2 == 0) 0xFFECECEF else 0xFFF6F6F8), at, Size(w.toFloat(), h.toFloat()))
-                    drawContext.transform.translate(at.x, at.y)
-                    val stage = Size(w.toFloat(), h.toFloat())
-                    drawCharacter(character, character.ownColor, pose, PlushArt.of(app, character, large = true), standing(character, stage, 2f, 10f, 20f), whole = 1f)
-                }
-            }
-            java.io.File(dir, "figure-${character.id}.png").outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
-        }
-    }
-
-    /** Some seconds of a conversation, frame by frame, for looking at how it moves. */
-    @Test
-    fun figureFilm() {
-        val dir = System.getenv("HERMES_FILM") ?: return
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
-        val who = AvatarPreset.fromId(System.getenv("HERMES_WHO") ?: "puf")!!
-        val line = com.mobilefork.hermesagent.voice.SpokenLine("Salut! Mă bucur să te aud. Mâine ai două întâlniri, una la zece și alta la patru. Vrei să îți amintesc cu o oră înainte?", 0L)
-        val puppet = FacePuppet(7)
-        val stage = Size(480f, 560f)
-        for (i in 0 until 780) {
-            val t = i / 60f
-            if (i == 30) puppet.greet()
-            val at = ((t - 3f) * 1000).toLong()
-            when {
-                t < 3f -> puppet.step(1f / 60f, AgentPresence.Listening, null, VoiceMood.Calm, listening = if (i % 90 < 50) 0.6f else 0f)
-                t < 11.2f -> puppet.step(1f / 60f, AgentPresence.Speaking, line.shapeAt(at), line.moodAt(at))
-                else -> puppet.step(1f / 60f, AgentPresence.Listening, null, VoiceMood.Calm)
-            }
-            if (i % 3 != 0) continue
-            val image = ImageBitmap(480, 560)
-            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), stage) {
-                drawRect(androidx.compose.ui.graphics.Color(0xFFF4F4F6))
-                drawCharacter(who, who.ownColor, puppet.pose, PlushArt.of(app, who, large = true), standing(who, stage, 2f, 10f, 20f), whole = 1f)
-            }
-            java.io.File(dir, "f%04d.png".format(i / 3)).outputStream().use { image.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
-        }
-    }
-
-    @Test
-    fun everyCharacterShowsItsMouthItsEyesAndItsTurnedHead() {
-        AvatarPreset.entries.forEach { character ->
-            val rest = draw(character, FacePose())
-            assertTrue("$character is drawn", differs(rest, ImageBitmap(160, 160)) > 6_000)
-            val changes = mapOf<String, FacePose.() -> Unit>(
-                "mouth" to { mouth = MouthShape(1f, 0.4f, 0f, 0f) },
-                "eyes" to { eyeLeft = 0f; eyeRight = 0f },
-                "head" to { yaw = 0.35f },
-                "smile" to { smile = -0.4f },
-            )
-            changes.forEach { (what, change) ->
-                val changed = differs(rest, draw(character, FacePose().apply(change)))
-                assertTrue("$character $what: $changed", changed > 40)
+            for (each in AvatarAct.entries) {
+                act = each
+                one.perform(each)
+                // The next one begins while this one is still going on.
+                one.live(each.seconds * 0.7f) { look() }
             }
         }
     }
 
     @Test
-    fun choosingACharacterAppliesIt() {
+    fun aFootOnTheFloorStaysWhereItIsPut() {
+        val puf = moving(AvatarBody.Puf)
+        puf.live(1f, AgentPresence.Speaking, mouth = speech)
+        val floor = puf.build.joints[Bone.FOOT].y
+        val before = arrayOf(puf.rig.of(Bone.FOOT).place(V3.Zero), puf.rig.of(Bone.FOOT + 2).place(V3.Zero))
+        var steps = 0
+        fun look() = before.forEachIndexed { side, was ->
+            val now = puf.rig.of(Bone.FOOT + side * 2).place(V3.Zero)
+            if (now.y < floor + 1e-3f && was.y < floor + 1e-3f) {
+                assertTrue("it slid: $was to $now", kotlin.math.hypot(now.x - was.x, now.z - was.z) < 1e-4f)
+            } else if (was.y < floor + 1e-3f) {
+                steps++
+            }
+            before[side] = now
+        }
+        puf.live(14f, AgentPresence.Speaking, mouth = speech) { look() }
+        puf.live(6f, AgentPresence.Working, AgentTask.Searching) { look() }
+        assertTrue("it takes steps as it turns", steps > 1)
+    }
+
+    @Test
+    fun turnedByAFingerItLooksBackAndComesRoundByItself() {
+        AvatarBody.entries.forEach { body ->
+            val one = moving(body)
+            one.live(1f)
+            repeat(40) {
+                one.turn(1.3f / 40f, 1f / 60f)
+                one.live(1f / 60f)
+            }
+            one.live(0.8f)
+            assertTrue("$body is turned", one.facing(Bone.HIPS) < 0.45f)
+            assertTrue("$body keeps its eyes on the person", one.facing(Bone.HEAD) > one.facing(Bone.HIPS) + 0.3f)
+            one.letGo()
+            one.live(5f)
+            assertTrue("$body is back: ${one.facing(Bone.HIPS)}", one.facing(Bone.HIPS) > 0.93f)
+        }
+    }
+
+    @Test
+    fun leftAloneItNodsOffAndATouchWakesIt() {
+        AvatarBody.entries.forEach { body ->
+            val one = moving(body)
+            one.live(90f)
+            assertTrue("$body: ${one.lidLeft}", one.lidLeft < 0.1f && one.lidRight < 0.1f)
+            one.touched()
+            one.live(0.6f, AgentPresence.Listening)
+            assertTrue("$body: ${one.lidLeft}", maxOf(one.lidLeft, one.lidRight) > 0.8f)
+        }
+    }
+
+    @Test
+    fun withAnimationsOffTheBodyStandsStillAndOnlyTheMouthSpeaks() {
+        AvatarBody.entries.forEach { body ->
+            val one = moving(body)
+            one.live(0.1f, still = true)
+            val bones = one.rig.bones.copyOf()
+            one.live(3f, AgentPresence.Speaking, still = true, mouth = { MouthShape(1f, 0f, 0f, 0f) })
+            assertArrayEquals(bones, one.rig.bones, 1e-4f)
+            assertTrue(one.mouth.open > 0.9f)
+        }
+    }
+
+    @Test
+    fun aCharacterIsTakenWithOneTapAndItsFinishIsTriedOn() {
         compose.mainClock.autoAdvance = false
-        var chosen = ""
+        var chosen by mutableStateOf(AvatarPreset.Nox.storedValue)
+        var closed = 0
         compose.setContent {
-            AvatarPickerSheet(AgentProfile(id = "a", name = "Ana", avatarPath = AvatarPreset.Nox.storedValue), onChoose = { chosen = it }, onPickPhoto = null, onDismiss = {})
+            AvatarPickerSheet(AgentProfile(id = "a", name = "Ana", avatarPath = chosen), onChoose = { chosen = it }, onPickPhoto = null, onDismiss = { closed++ })
         }
-        repeat(8) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle() }
+        fun settle() = repeat(8) { compose.mainClock.advanceTimeBy(200); compose.waitForIdle() }
+        settle()
         System.getenv("HERMES_SHOTS")?.let { dir ->
             val image = compose.onNodeWithTag("AvatarPickerSheet").captureToImage().asAndroidBitmap()
             java.io.File(dir, "picker.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
         }
         compose.onNodeWithTag("AvatarPreset_nox").assertIsSelected()
-        compose.onNodeWithTag("AvatarPreset_puf").performClick()
+        compose.onNodeWithTag("AvatarFinish_nox").assertIsSelected()
+        compose.onNodeWithTag("AvatarFinish_puf").performClick()
+        settle()
         assertEquals(AvatarPreset.Puf.storedValue, chosen)
+        assertEquals("it stays open to look at it", 0, closed)
+        compose.onNodeWithTag("AvatarPreset_puf").assertIsSelected()
+        compose.onNodeWithTag("AvatarPreset_volt").performClick()
+        assertEquals(AvatarPreset.Volt.storedValue, chosen)
+        assertEquals(1, closed)
     }
 }
