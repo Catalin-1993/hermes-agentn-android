@@ -43,12 +43,7 @@ data class LivingLook(val character: AvatarPreset, val color: Color) {
     internal fun describe(frame: AvatarFrame) {
         frame.body = character.body
         val light = color.convert(ColorSpaces.LinearSrgb).let { floatArrayOf(it.red, it.green, it.blue) }
-        frame.finish = when (character) {
-            AvatarPreset.Puf -> AvatarFinish.Cream
-            AvatarPreset.Nox -> AvatarFinish.Charcoal
-            AvatarPreset.Volt -> AvatarFinish.porcelain(light)
-            AvatarPreset.Orbi -> AvatarFinish.graphite(light)
-        }
+        frame.finish = AvatarFinish.of(character, light)
     }
 }
 
@@ -59,6 +54,14 @@ internal val AvatarPreset.ownColor: Color
         AvatarPreset.Nox -> Color(0xFF8E94A6)
         AvatarPreset.Volt -> Color(0xFF35E0F2)
         AvatarPreset.Puf -> Color(0xFFE9A063)
+        AvatarPreset.Miri -> Color(0xFF9FA8B8)
+        AvatarPreset.Smoke -> Color(0xFF7C86A0)
+        AvatarPreset.Kit -> Color(0xFFE58A4A)
+        AvatarPreset.Slate -> Color(0xFF7E9CC0)
+        AvatarPreset.Sage -> Color(0xFFC79A62)
+        AvatarPreset.Dusk -> Color(0xFF7F8FC0)
+        AvatarPreset.Bo -> Color(0xFFD08A50)
+        AvatarPreset.Peat -> Color(0xFF9A7C68)
     }
 
 /** The character an agent is, or null when it wears a photo or initials. */

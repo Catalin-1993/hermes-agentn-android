@@ -126,3 +126,40 @@ def shade(f, p, n, reach=0.5):
         dark += weight * np.maximum(h - f(p + n * h), 0.0) / h
         weight *= 0.85
     return np.clip(1.0 - 0.34 * dark, 0.0, 1.0)
+
+
+def chain(p, path, radii, k=0.0):
+    """Rods one after the other through [path], as thick at each place as [radii] says."""
+    d = None
+    for a, b, ra, rb in zip(path, path[1:], radii, radii[1:]):
+        one = limb(p, a, b, ra, rb)
+        d = one if d is None else (join(d, one, k) if k else np.minimum(d, one))
+    return d
+
+
+def finer(points, faces, where, f):
+    """Splits the triangles in the region [where] says into smaller ones, and puts the new points on the surface of f."""
+    inside = where(points)
+    a, b = faces, np.roll(faces, -1, 1)
+    split = inside[a] & inside[b]
+    low, high = np.minimum(a, b)[split], np.maximum(a, b)[split]
+    pairs, back = np.unique(np.stack([low, high], -1), axis=0, return_inverse=True)
+    middle = np.full(faces.shape, -1)
+    middle[split] = len(points) + back.ravel()
+    extra = (points[pairs[:, 0]] + points[pairs[:, 1]]) / 2
+    for _ in range(3):
+        g = slope(f, extra)
+        extra = extra - g * (f(extra) / np.maximum((g * g).sum(-1), 0.2))[:, None]
+    out = []
+    for (i, j, k), (x, y, z) in zip(faces.tolist(), middle.tolist()):
+        cuts = (x >= 0) + (y >= 0) + (z >= 0)
+        if cuts == 0:
+            out.append((i, j, k))
+        elif cuts == 3:
+            out += [(i, x, z), (x, j, y), (z, y, k), (x, y, z)]
+        else:
+            # Turned so that the first edge is a split one, and the last is not.
+            while not (x >= 0 and z < 0):
+                i, j, k, x, y, z = j, k, i, y, z, x
+            out += [(i, x, k), (x, j, k)] if y < 0 else [(i, x, k), (x, j, y), (x, y, k)]
+    return np.concatenate([points, extra]), np.array(out)

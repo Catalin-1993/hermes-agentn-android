@@ -18,17 +18,18 @@ void main() {
     float angle = atan(b.y - vSide * b.x * uLook.x * 0.35, max(b.z, 0.0001));
     // Shut with joy they meet high and the line arches; otherwise they meet low.
     float shut = mix(-0.40 + 0.45 * b.x * b.x, 0.34 - 1.0 * b.x * b.x, uLids.z);
-    float upper = mix(shut, 1.02 + 0.10 * min(uLids.w, 0.0), min(open, 1.15));
-    float lower = mix(shut - 0.02, -1.02 + 0.46 * uLids.z, clamp(open, 0.0, 1.0));
+    float upper = mix(shut, 1.14 + 0.14 * min(uLids.w, 0.0), min(open, 1.15));
+    float lower = mix(shut - 0.02, -1.14 + 0.56 * uLids.z, clamp(open, 0.0, 1.0));
     if (b.z < -0.15) discard;
     float edge = min(upper - angle, angle - lower);
+    float sun = mix(0.30, 1.0, sunAt(vPlace + n * 0.03 + KEY * 0.05, 0.05));
     if (uLidsPass > 0.5) {
         if (edge > 0.0) discard;
         float key = clamp((dot(n, KEY) + 0.35) / 1.35, 0.0, 1.0);
         // Covered with very short fur, and a dark line of lashes at the edge.
         vec2 nap = texture(uStrands, vRest * uGrain.x * 1.3).rg;
         vec3 c = uColor * mix(vec3(0.62, 0.52, 0.46), vec3(1.02), 1.0 - ease(0.15, 0.75, nap.x)) * (0.86 + 0.2 * nap.y);
-        c *= KEY_LIGHT * key + around(n.y) * 0.55;
+        c *= KEY_LIGHT * key * sun + around(n.y) * 0.55;
         c *= mix(0.14, 1.0, ease(0.0, 0.13, -edge)) * mix(0.55, 1.0, ease(0.05, 0.45, b.z));
         color = vec4(screen(c), 1.0);
         return;
@@ -52,7 +53,7 @@ void main() {
     vec3 col = mix(uIris * 0.20, uIris * 1.55, gather) * fibre * (1.0 - 0.75 * ease(0.86, 1.08, d));
     vec3 c = mix(white, mix(col, vec3(0.006), pupil), iris);
     float key = clamp((dot(n, KEY) + 0.5) / 1.5, 0.0, 1.0);
-    c *= key * 0.85 + 0.42;
+    c *= key * 0.85 * sun + 0.42;
     // Shade of the lids and of the coat around.
     c *= mix(0.30, 1.0, ease(0.0, 0.34, edge)) * mix(0.45, 1.0, ease(0.15, 0.75, b.z));
     vec3 r = reflect(-v, n);

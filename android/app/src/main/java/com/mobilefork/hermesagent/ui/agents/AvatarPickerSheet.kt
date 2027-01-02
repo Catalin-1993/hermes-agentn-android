@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,8 +49,8 @@ import com.mobilefork.hermesagent.ui.shell.ShellSheetHeader
 import com.mobilefork.hermesagent.ui.theme.LocalHermesGlassTokens
 
 /**
- * Choosing how an agent looks: the two living characters, each light or dark, then a photo, initials, or the
- * automatic look. A tap on a character applies it and closes the sheet; its finishes are tried on where it stands.
+ * Choosing how an agent looks: the living characters, each light or dark, then a photo, initials, or the
+ * automatic look. A tap on a character applies it and shows it moving; the sheet stays open to try others.
  */
 @Composable
 internal fun AvatarPickerSheet(
@@ -66,20 +65,7 @@ internal fun AvatarPickerSheet(
     ShellSheet(onDismiss, "AvatarPickerSheet") {
         ShellSheetHeader(shell.extra.avatarTitle)
         ShellGroupCard {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 12.dp)) {
-                AvatarBody.entries.forEach { body ->
-                    CharacterTile(
-                        body = body,
-                        worn = (current as? AvatarChoice.Preset)?.preset?.takeIf { it.body == body },
-                        onTry = { onChoose(it.storedValue) },
-                        onTake = {
-                            onChoose(it.storedValue)
-                            onDismiss()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            CharacterChoice(worn = (current as? AvatarChoice.Preset)?.preset) { onChoose(it.storedValue) }
         }
         ShellGroupCard {
             if (onPickPhoto != null) {
@@ -115,37 +101,30 @@ internal fun AvatarPickerSheet(
     }
 }
 
-/** One character, whole and alive, with its light and dark finish under it. */
+/** One character whole and alive, its light and dark finish, and the faces of all of them in a row: a tap puts one on the stage. */
 @Composable
-private fun CharacterTile(
-    body: AvatarBody,
-    /** What the agent wears now, if it is this character. */
+private fun CharacterChoice(
+    /** What the agent wears now, if it is a character. */
     worn: AvatarPreset?,
-    onTry: (AvatarPreset) -> Unit,
-    onTake: (AvatarPreset) -> Unit,
-    modifier: Modifier = Modifier,
+    onChoose: (AvatarPreset) -> Unit,
 ) {
     val words = LocalShellStrings.current.extra
-    var shown by remember { mutableStateOf(worn ?: AvatarPreset.of(body, dark = false)) }
+    var shown by remember { mutableStateOf(worn ?: AvatarPreset.Nox) }
     var chosen by remember { mutableStateOf(worn) }
     LaunchedEffect(worn) {
         chosen = worn
         if (worn != null) shown = worn
     }
+    val body = shown.body
     val life = rememberLife(body, AgentPresence.Idle, seed = body.ordinal + 3, heedsVoice = false)
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .height(196.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(role = Role.RadioButton) { onTake(shown) }
-                .semantics {
-                    selected = chosen != null
-                    contentDescription = body.displayName
-                }
-                .testTag("AvatarPreset_${shown.id}"),
-        ) {
+    fun take(preset: AvatarPreset) {
+        shown = preset
+        chosen = preset
+        onChoose(preset)
+    }
+    LaunchedEffect(life) { life.motion.greet() }
+    Column(Modifier.padding(top = 8.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(264.dp)) {
             LivingFigure(
                 look = LivingLook(shown, shown.ownColor),
                 life = life,
@@ -154,25 +133,50 @@ private fun CharacterTile(
                 footroom = { 0f },
                 light = MaterialTheme.colorScheme.onSurface.copy(alpha = if (LocalHermesGlassTokens.current.lightCanvas) 0.05f else 0.16f),
                 largest = DpSize(maxWidth, maxHeight),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { life.motion.touched() },
             )
         }
-        Text(
-            body.displayName,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (chosen != null) MaterialTheme.colorScheme.onSurface else LocalHermesGlassTokens.current.mutedText,
-        )
+        Text(body.displayName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Row {
             for (dark in listOf(false, true)) {
                 val preset = AvatarPreset.of(body, dark)
                 Finish(preset, if (dark) words.avatarDark else words.avatarLight, selected = chosen == preset) {
-                    shown = preset
-                    chosen = preset
-                    onTry(preset)
+                    take(preset)
                     life.motion.perform(if (dark) AvatarAct.Spin else AvatarAct.Cheer)
                 }
             }
         }
+        Row(Modifier.padding(horizontal = 6.dp)) {
+            AvatarBody.entries.forEach { each ->
+                // The one on the stage keeps the finish it is seen in.
+                val preset = if (each == body) shown else AvatarPreset.of(each, shown.dark)
+                Face(preset, selected = chosen?.body == each, Modifier.weight(1f)) { take(preset) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Face(preset: AvatarPreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(60.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics {
+                this.selected = selected
+                contentDescription = preset.body.displayName
+            }
+            .testTag("AvatarPreset_${preset.id}"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(50.dp)
+                .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                .padding(4.dp)
+                .clip(CircleShape),
+        ) { StillCharacter(LivingLook(preset, preset.ownColor)) }
     }
 }
 
@@ -208,4 +212,12 @@ private val AvatarPreset.finishColor: Color
         AvatarPreset.Nox -> Color(0xFF3A3B43)
         AvatarPreset.Volt -> Color(0xFFF4F6FA)
         AvatarPreset.Orbi -> Color(0xFF272A33)
+        AvatarPreset.Miri -> Color(0xFFCFD0D6)
+        AvatarPreset.Smoke -> Color(0xFF4A4C58)
+        AvatarPreset.Kit -> Color(0xFFE0762E)
+        AvatarPreset.Slate -> Color(0xFF66707F)
+        AvatarPreset.Sage -> Color(0xFFC29A6B)
+        AvatarPreset.Dusk -> Color(0xFF55607E)
+        AvatarPreset.Bo -> Color(0xFFCB7A3A)
+        AvatarPreset.Peat -> Color(0xFF4B3A33)
     }

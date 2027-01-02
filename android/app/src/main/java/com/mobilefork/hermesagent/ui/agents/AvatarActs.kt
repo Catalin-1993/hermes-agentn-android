@@ -8,15 +8,21 @@ import kotlin.math.sin
 internal enum class AvatarAct(val seconds: Float) {
     // While it speaks.
     Open(2.2f), OneHand(2.0f), Explain(2.6f), Weigh(2.8f), Point(1.9f), Heart(2.3f), Shrug(1.8f), No(1.8f), Together(2.4f),
+    Count(3.0f), Size(2.8f), Chop(2.2f), Little(2.0f), Fine(1.9f), Nod(1.6f),
 
     // To the person.
     Wave(2.6f), ThumbsUp(2.0f), Clap(2.2f), Bow(2.2f), Hug(2.6f), Laugh(2.2f),
+    Salute(1.9f), Kiss(2.3f), HighFive(2.0f), HeartHands(2.5f), Peace(2.1f), Beckon(2.0f), Whisper(2.8f),
 
     // When something went well, or not.
-    Cheer(2.3f), Spin(1.9f), Droop(2.2f), Startle(1.3f),
+    Cheer(2.3f), Spin(1.9f), Droop(2.2f), Startle(1.3f), FistPump(1.9f), Facepalm(2.3f), Sigh(2.6f), Proud(2.6f),
 
     // With time on its hands.
     LookAround(4.2f), Stretch(3.4f), Scratch(2.4f), Hum(5.0f), Pat(2.4f), Peek(3.0f),
+    Folded(3.6f), RubHands(2.0f), Dance(5.2f), Yawn(3.0f), RubEyes(2.2f), Shake(2.2f),
+
+    // For those with feet.
+    Tiptoe(3.0f), Balance(3.6f), Kick(2.4f),
 
     // While it listens.
     Chin(3.4f), Ear(2.6f),
@@ -44,12 +50,27 @@ internal class Ask {
     var headRoll = 0f
     var shrug = 0f
 
+    /** Each foot taken from where it stands, its heel and its toes up; and both heels up at once, 0..1. */
+    var nearFoot = V3.Zero
+    var farFoot = V3.Zero
+    var nearHeel = 0f
+    var nearToes = 0f
+    var farHeel = 0f
+    var farToes = 0f
+    var heels = 0f
+
+    /** Head, chest and hips rolled by this much at once, without the weight that slows everything else. */
+    var shake = V3.Zero
+
     var joy = 0f
     var smile = 0f
     var brow = 0f
     var browTilt = 0f
     var lids = 1f
     var open = 0f
+
+    /** Lips drawn together, 0..1. */
+    var pucker = 0f
 
     /** Eyes taken from the person to somewhere else, by this much. */
     var away = 0f
@@ -73,6 +94,9 @@ internal class Landmarks(private val build: AvatarBuild) {
     val chin = if (build.plush) V3(0.20f, 1.02f, 0.50f) else V3(0.12f, 1.05f, 0.50f)
     val ear = if (build.plush) V3(0.66f, 1.52f, 0.10f) else V3(0.72f, 1.50f, 0.10f)
     val temple = if (build.plush) V3(0.58f, 1.50f, 0.34f) else V3(0.70f, 1.46f, 0.36f)
+    val brow = V3(0.10f, 1.60f, build.eye[2] + 0.28f)
+    val lids = V3(build.eye[0] + 0.02f, build.eye[1], build.eye[2] + 0.24f)
+    val lips = V3(0.07f, build.mouth[1] - 0.03f, build.mouth[2] + 0.14f)
     val elbowUnder = V3(-0.10f, 0.72f, 0.46f)
 }
 
@@ -90,7 +114,7 @@ internal fun keys(t: Float, vararg points: Float): Float {
 }
 
 /** Up quickly, held, and down more slowly. */
-private fun held(t: Float, length: Float, up: Float = 0.30f, down: Float = 0.55f) = glide(t / up) * glide((length - t) / down)
+internal fun held(t: Float, length: Float, up: Float = 0.30f, down: Float = 0.55f) = glide(t / up) * glide((length - t) / down)
 
 /** One leap: down first, off the floor, and a soft landing. [t] from its start; the leap is [air] seconds long and [high]. */
 private fun Ask.leap(t: Float, high: Float, air: Float = 0.42f, crouch: Float = 0.16f) {
@@ -403,6 +427,7 @@ internal fun Ask.perform(act: AvatarAct, t: Float, length: Float, body: Landmark
             hips = V3(0.03f * there, 0f, 0.03f * there)
             brow = 0.5f * there
         }
+        else -> gesture(act, t, length, there, body, beat)
     }
     if (!plush) {
         // It has no feet to stand on: it leans further and leaps higher instead.

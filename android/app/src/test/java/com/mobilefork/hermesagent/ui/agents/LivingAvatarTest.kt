@@ -224,6 +224,41 @@ class LivingAvatarTest {
     }
 
     @Test
+    fun everyActDoesSomethingOfItsOwn() {
+        val marks = Landmarks(moving(AvatarBody.Kit).build)
+        fun told(act: AvatarAct): String {
+            val ask = Ask()
+            ask.perform(act, act.seconds * 0.4f, act.seconds, marks, plush = true, beat = 0.5f, turn = 1)
+            return listOf(ask.nearPart, ask.near?.at, ask.near?.index, ask.near?.outer, ask.hips, ask.headPitch, ask.headYaw, ask.chestPitch, ask.nearFoot, ask.shake, ask.hop).toString()
+        }
+        val still = Ask().run { listOf(nearPart, near?.at, near?.index, near?.outer, hips, headPitch, headYaw, chestPitch, nearFoot, shake, hop).toString() }
+        val all = AvatarAct.entries.map(::told)
+        assertTrue("one of them is empty", still !in all)
+        assertEquals(all.size, all.toSet().size)
+    }
+
+    /** An ear, a tail and a scarf must neither come off nor fly round, however it is thrown about. */
+    @Test
+    fun whatSwingsOnABodyStaysOnIt() {
+        AvatarBody.entries.forEach { body ->
+            val one = moving(body)
+            val parents = mapOf(Bone.EAR_TIP to Bone.EAR, Bone.EAR_TIP + 1 to Bone.EAR + 1, Bone.TAIL_MIDDLE to Bone.TAIL, Bone.TAIL_END to Bone.TAIL_MIDDLE, Bone.HANGING to Bone.CHEST, Bone.HANGING + 1 to Bone.CHEST, Bone.LOCK to Bone.HEAD)
+            for (act in listOf(AvatarAct.Shake, AvatarAct.Spin, AvatarAct.Cheer, AvatarAct.Dance, AvatarAct.Startle)) {
+                one.perform(act)
+                one.live(act.seconds) {
+                    for ((bone, parent) in parents) {
+                        val at = one.build.joints[bone]
+                        assertTrue("$body, $act: bone $bone came off", (one.rig.carried(parent, at) - one.rig.carried(bone, at)).length < 1e-3f)
+                        assertTrue("$body, $act: its tail is in the floor", one.rig.of(Bone.TAIL_END).place(V3.Zero).y > 0.12f)
+                        val turn = one.rig.of(parent).turn(V3(0f, 1f, 0f)) dot one.rig.of(bone).turn(V3(0f, 1f, 0f))
+                        assertTrue("$body, $act: bone $bone is bent back on itself", turn > 0.2f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun aFootOnTheFloorStaysWhereItIsPut() {
         val puf = moving(AvatarBody.Puf)
         puf.live(1f, AgentPresence.Speaking, mouth = speech)
@@ -287,7 +322,7 @@ class LivingAvatarTest {
     }
 
     @Test
-    fun aCharacterIsTakenWithOneTapAndItsFinishIsTriedOn() {
+    fun aTapPutsACharacterOnAndTheSheetStaysToTryOthers() {
         compose.mainClock.autoAdvance = false
         var chosen by mutableStateOf(AvatarPreset.Nox.storedValue)
         var closed = 0
@@ -308,7 +343,13 @@ class LivingAvatarTest {
         assertEquals("it stays open to look at it", 0, closed)
         compose.onNodeWithTag("AvatarPreset_puf").assertIsSelected()
         compose.onNodeWithTag("AvatarPreset_volt").performClick()
+        settle()
         assertEquals(AvatarPreset.Volt.storedValue, chosen)
-        assertEquals(1, closed)
+        compose.onNodeWithTag("AvatarPreset_volt").assertIsSelected()
+        compose.onNodeWithTag("AvatarPreset_kit").performClick()
+        settle()
+        assertEquals(AvatarPreset.Kit.storedValue, chosen)
+        compose.onNodeWithTag("AvatarFinish_kit").assertIsSelected()
+        assertEquals(0, closed)
     }
 }

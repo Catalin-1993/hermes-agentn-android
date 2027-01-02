@@ -1,4 +1,4 @@
-/** What the face paints on the fur of the head around p, seen along v (both in the head's own frame). */
+/** What the face paints on the fur of the head around p, seen along v (both in the head's own frame); [skin] is how bare it is there. */
 struct Face {
     vec3 tint;
     float tinted;
@@ -39,7 +39,7 @@ vec3 mouthInside(vec2 q, vec3 v, float w, float up, float low, float x) {
     return c * (0.55 + 0.45 * ease(0.0, w * 0.35, min(up - q.y, q.y - low)));
 }
 
-Face faceAt(vec3 p, vec3 v) {
+Face faceAt(vec3 p, vec3 v, float skin) {
     Face f = Face(vec3(0.0), 0.0, 0.0, vec3(0.0), 0.0);
     if (p.z < 0.12 || p.y < uMouthAt.y - 0.35) return f;
     float side = sign(p.x);
@@ -59,14 +59,14 @@ Face faceAt(vec3 p, vec3 v) {
     float along = abs(b.x) / (r * 0.78);
     float brow = (1.0 - ease(0.55, 1.05, along)) * (1.0 - ease(r * 0.09, r * 0.25, abs(b.y)));
     if (brow > f.tinted) {
-        f.tint = uSecond * vec3(0.30, 0.20, 0.16);
+        f.tint = uColor.g < 0.15 ? uPale * 1.5 : uColor * vec3(0.27, 0.21, 0.19);
         f.tinted = brow * 0.95;
     }
     // Warm cheeks, warmer with joy.
     vec2 cheek = (p.xy - vec2(uEyeAt.x * 1.62 * side, uEyeAt.y - r * 1.75)) / vec2(r * 1.05, r * 0.72);
-    float blush = exp(-dot(cheek, cheek) * 1.3) * (0.30 + 0.45 * uLids.z) * (0.30 + 0.70 * uColor.g);
+    float blush = exp(-dot(cheek, cheek) * 1.3) * (0.24 + 0.40 * uLids.z) * (0.45 + 0.55 * uColor.g);
     if (blush > f.tinted) {
-        f.tint = vec3(0.93, 0.42, 0.36);
+        f.tint = vec3(0.93, 0.42, 0.36) * (0.18 + 0.82 * sqrt(uColor.r));
         f.tinted = blush;
     }
     float x, upper, lower;
@@ -76,7 +76,7 @@ Face faceAt(vec3 p, vec3 v) {
     f.bare = max(f.bare, 1.0 - ease(0.0, uMouthAt.w * 0.30, d));
     // The lips lie in shade, and a crease runs up from them to the nose.
     float lips = 0.55 * (1.0 - ease(0.0, uMouthAt.w * 0.22, d));
-    float crease = (1.0 - ease(0.004, 0.012, abs(q.x))) * ease(upper, upper + 0.01, q.y) * (1.0 - ease(0.085, 0.10, q.y)) * 0.8;
+    float crease = (1.0 - ease(0.004, 0.012, abs(q.x))) * ease(upper, upper + 0.01, q.y) * (1.0 - ease(0.085, 0.10, q.y)) * 0.8 * (1.0 - skin);
     if (max(lips, crease) > f.tinted) {
         f.tint = uColor * vec3(0.36, 0.25, 0.20);
         f.tinted = max(lips, crease);

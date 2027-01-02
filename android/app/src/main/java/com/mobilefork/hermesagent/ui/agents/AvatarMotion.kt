@@ -62,7 +62,7 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
     private val going = ArrayList<Going>()
     private var nextIn = 4f + random.nextFloat() * 4f
     private var lastSide = 1f
-    private var lastAct: AvatarAct? = null
+    private val lately = ArrayList<AvatarAct>()
     private var before = AgentPresence.Idle
     private var setbacksBefore = 0
     private var drowsy = 0f
@@ -94,6 +94,12 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
     private val soft = Triple(Spring(150f, 0.24f), Spring(170f, 0.24f), Spring(150f, 0.24f))
     private val ears = Array(4) { Spring(190f, 0.30f) }
     private val tail = Array(2) { Spring(if (build.plush) 120f else 210f, 0.20f) }
+    private val earTips = Array(4) { Spring(105f, 0.20f) }
+    private val tailRest = Array(4) { Spring(if (it < 2) 62f else 40f, 0.24f) }
+    private val lock = Array(2) { Spring(95f, 0.18f) }
+    private val hanging = Array(4) { Spring(58f, 0.14f) }
+    private val longTail = build.plush && (build.joints[Bone.TAIL_END] - build.joints[Bone.TAIL]).length > 0.3f
+    private var chestBefore: V3? = null
     private var headBefore: Frame? = null
     private var hipsBefore: V3? = null
     private var flickIn = 2f + random.nextFloat() * 4f
@@ -110,8 +116,13 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
     private var stepYaw = 0f
     private var standing = 0f
 
+    /** Where each foot is put down; an act may lift it from there for a while. */
+    private val planted = arrayOf(build.joints[Bone.FOOT], build.joints[Bone.FOOT + 2])
+
     /** What it does when nobody asks anything of it, in turn. */
-    private val pastimes = listOf(AvatarAct.LookAround, AvatarAct.Stretch, AvatarAct.Scratch, AvatarAct.Hum, AvatarAct.Pat, AvatarAct.Peek)
+    private val pastimes = listOf(AvatarAct.LookAround, AvatarAct.Stretch, AvatarAct.Scratch, AvatarAct.Hum, AvatarAct.Pat, AvatarAct.Peek,
+        AvatarAct.Folded, AvatarAct.RubHands, AvatarAct.Dance, AvatarAct.Yawn, AvatarAct.RubEyes, AvatarAct.Shake, AvatarAct.Proud, AvatarAct.Sigh) +
+        if (build.plush) listOf(AvatarAct.Tiptoe, AvatarAct.Balance, AvatarAct.Kick) else emptyList()
 
     init {
         rest()
@@ -126,8 +137,13 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         if (going.size > 2) going.removeAt(0)
         going += Going(act, act.seconds, side)
         lastSide = side
-        lastAct = act
+        lately.remove(act)
+        lately.add(act)
+        if (lately.size > 5) lately.removeAt(0)
     }
+
+    /** One of [acts], and none it has only just done if there is another. */
+    private fun fresh(acts: List<AvatarAct>): AvatarAct = acts.filter { it !in lately }.ifEmpty { acts }.random(random)
 
     /** Raises a hand to the person: at the start of a conversation. */
     fun greet() {
@@ -137,8 +153,9 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
 
     /** Touched: it reacts, each time a little differently. */
     fun touched() {
-        val ways = listOf(AvatarAct.Startle, AvatarAct.Laugh, AvatarAct.Wave, AvatarAct.Hug, AvatarAct.ThumbsUp, AvatarAct.Spin, AvatarAct.Bow)
-        perform(if (drowsy > 0.5f) AvatarAct.Startle else ways.filter { it != lastAct }.random(random))
+        val ways = listOf(AvatarAct.Startle, AvatarAct.Laugh, AvatarAct.Wave, AvatarAct.Hug, AvatarAct.ThumbsUp, AvatarAct.Spin, AvatarAct.Bow,
+            AvatarAct.HighFive, AvatarAct.HeartHands, AvatarAct.Kiss, AvatarAct.Peace, AvatarAct.Salute, AvatarAct.Shake, AvatarAct.Dance)
+        perform(if (drowsy > 0.5f) AvatarAct.Startle else fresh(ways))
         face.gladden(0.6f)
     }
 
@@ -157,6 +174,8 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
     }
 
     private fun rest() {
+        planted[0] = build.joints[Bone.FOOT]
+        planted[1] = build.joints[Bone.FOOT + 2]
         body.leftFoot.at = build.joints[Bone.FOOT]
         body.rightFoot.at = build.joints[Bone.FOOT + 2]
         body.leftFoot.yaw = -TOES_OUT
@@ -241,6 +260,10 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         body.shrug = shrug.to(ask.shrug + 0.06f * breath + 0.12f * face.glad, step)
 
         arms(act, task, t, step, ask)
+        // A shake is quicker than anything with weight can be asked to go, so it comes on top.
+        body.headRoll += ask.shake.x
+        body.chestRoll += ask.shake.y
+        body.hipRoll += ask.shake.z
         rig.solve(body)
         eyes(ask, step)
         softness(ask, step)
@@ -305,11 +328,11 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         val dip = -0.012f * abs(weight) - 0.016f * face.accent + ask.hips.y - 0.02f * drowsy
         body.hips = V3(hipsX.to(sway, step), hipsY.to(dip, step), hipsZ.to(ask.hips.z, step))
         body.hipRoll = hipRoll.to(-0.048f * weight * lively + ask.hipRoll, step)
-        feet(step, airborne = ask.hop > 0.012f || held || abs(spin) > 0.6f)
+        feet(step, airborne = ask.hop > 0.012f || held || abs(spin) > 0.6f, ask)
     }
 
     /** Each foot stays where it stands until the body has turned too far away from it; then it takes a step. */
-    private fun feet(step: Float, airborne: Boolean) {
+    private fun feet(step: Float, airborne: Boolean, ask: Ask) {
         val turn = Frame.turned(body.heading)
         fun home(side: Int): V3 = turn.place(build.joints[Bone.FOOT + side * 2])
         fun toes(side: Int) = body.heading + if (side == 0) -TOES_OUT else TOES_OUT
@@ -317,20 +340,23 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         if (airborne) {
             stepping = -1
             feet.forEachIndexed { side, foot ->
-                foot.at = home(side) + V3(0f, body.hop, 0f)
+                planted[side] = home(side)
+                foot.at = planted[side] + V3(0f, body.hop, 0f)
+                foot.toes = 0f
                 foot.yaw = toes(side)
                 foot.pitch = (body.hop * 2.4f).coerceIn(0f, 0.5f)
             }
             return
         }
-        if (stepping < 0) {
-            val off = feet.mapIndexed { side, foot -> abs(foot.yaw - toes(side)) + (foot.at - home(side)).length * 2.2f }
+        val lifted = ask.nearFoot.y > 0f || ask.farFoot.y > 0f || ask.heels > 0f
+        if (stepping < 0 && !lifted) {
+            val off = feet.mapIndexed { side, foot -> abs(foot.yaw - toes(side)) + (planted[side] - home(side)).length * 2.2f }
             standing = if (off.max() > 0.12f) standing + step else 0f
             val side = if (off[0] > off[1]) 0 else 1
             if (off[side] > 0.42f || (standing > 0.9f && off[side] > 0.12f)) {
                 stepping = side
                 stepAge = 0f
-                stepFrom = feet[side].at
+                stepFrom = planted[side]
                 stepYaw = feet[side].yaw
                 weight = if (side == 0) 0.9f else -0.9f
                 weightIn = maxOf(weightIn, 0.8f)
@@ -341,17 +367,23 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
                 stepAge += step / STEP_SECONDS
                 val on = glide(stepAge)
                 val arc = sin(stepAge.coerceIn(0f, 1f) * PI.toFloat())
-                foot.at = stepFrom.toward(home(side), on) + V3(0f, 0.075f * arc, 0f)
+                planted[side] = stepFrom.toward(home(side), on)
+                foot.at = planted[side] + V3(0f, 0.075f * arc, 0f)
                 foot.yaw = stepYaw + (toes(side) - stepYaw) * on
                 foot.pitch = 0.42f * arc * (1f - stepAge.coerceIn(0f, 1f))
                 if (stepAge >= 1f) {
                     stepping = -1
-                    foot.at = V3(foot.at.x, build.joints[Bone.FOOT].y, foot.at.z)
+                    foot.at = planted[side]
                     foot.pitch = 0f
                 }
+                foot.toes = 0f
             } else {
-                foot.at = V3(foot.at.x, build.joints[Bone.FOOT].y, foot.at.z)
-                foot.pitch = 0f
+                // The leg that carries less now and then gives its toes a stretch.
+                val out = if (side == 0) ask.farFoot else ask.nearFoot
+                val heel = (if (side == 1) ask.nearHeel else ask.farHeel) + 0.55f * ask.heels
+                foot.at = planted[side] + turn.turn(V3(if (side == 0) -out.x else out.x, out.y, out.z)) + V3(0f, 0.19f * sin(0.55f * ask.heels), 0f)
+                foot.pitch = heel
+                foot.toes = (if (side == 1) ask.nearToes else ask.farToes) + 0.30f * flick * (if (side == flickSide && weight * (side - 0.5f) < 0f) 1f else 0f)
             }
         }
     }
@@ -441,8 +473,14 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         // The gladness of a finished task lifts them, a failed step lets them hang.
         ask.near?.let { right = right.toward(it, ask.nearPart) }
         ask.far?.let { left = left.toward(it, ask.farPart) }
-        body.right = rightArm.to(right, step, ask.quick)
-        body.left = leftArm.to(left, step, ask.quick)
+        body.right = rightArm.to(right.alive(t), step, ask.quick)
+        body.left = leftArm.to(left.alive(t + 2.3f), step, ask.quick)
+    }
+
+    /** Fingers are never quite still: each goes its own slow way by a little, more when the hand is at ease. */
+    private fun ArmPose.alive(t: Float): ArmPose {
+        fun ease(curl: Float, at: Float) = curl + 0.055f * sin(at) * (4f * curl * (1f - curl)).coerceIn(0.15f, 1f)
+        return ArmPose(this.at, onHead, elbow, palm, flex + 0.03f * sin(t * 0.9f), ease(index, t * 1.15f), ease(fingers, t * 1.15f - 0.7f), thumb + 0.04f * sin(t * 0.8f), ease(outer, t * 1.15f - 1.4f))
     }
 
     /** One finger after another on the keys, with short rests between words. */
@@ -483,6 +521,13 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
             sum.headPitch += ask.headPitch
             sum.headRoll += ask.headRoll * s
             sum.shrug += ask.shrug
+            // Near is the right foot here, as it is the right hand.
+            sum.nearFoot += if (nearRight) ask.nearFoot else ask.farFoot
+            sum.farFoot += if (nearRight) ask.farFoot else ask.nearFoot
+            if (nearRight) { sum.nearHeel += ask.nearHeel; sum.nearToes += ask.nearToes } else { sum.farHeel += ask.nearHeel; sum.farToes += ask.nearToes }
+            sum.heels = maxOf(sum.heels, ask.heels)
+            sum.shake += ask.shake
+            sum.pucker = maxOf(sum.pucker, ask.pucker)
             sum.joy = maxOf(sum.joy, ask.joy)
             sum.smile += ask.smile
             sum.brow += ask.brow
@@ -507,10 +552,10 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         val working = act == AgentPresence.Thinking || act == AgentPresence.Working || act == AgentPresence.Writing
         val wasWorking = before == AgentPresence.Thinking || before == AgentPresence.Working || before == AgentPresence.Writing
         if (setbacks > setbacksBefore) {
-            perform(AvatarAct.Droop)
+            perform(fresh(listOf(AvatarAct.Droop, AvatarAct.Facepalm, AvatarAct.Sigh)))
         } else if (wasWorking && act == AgentPresence.Idle) {
             val pick = random.nextFloat()
-            perform(if (setbacks > 0) AvatarAct.ThumbsUp else if (pick < 0.40f) AvatarAct.Cheer else if (pick < 0.65f) AvatarAct.Spin else if (pick < 0.85f) AvatarAct.ThumbsUp else AvatarAct.Clap)
+            perform(if (setbacks > 0) AvatarAct.ThumbsUp else if (pick < 0.25f) AvatarAct.Cheer else fresh(listOf(AvatarAct.Spin, AvatarAct.ThumbsUp, AvatarAct.Clap, AvatarAct.FistPump, AvatarAct.Proud, AvatarAct.HighFive, AvatarAct.Dance, AvatarAct.Fine)))
         } else if (act != before) {
             nextIn = if (act == AgentPresence.Speaking) 0.1f else 1.8f + random.nextFloat() * 3f
             // A pastime ends when there is something to do.
@@ -523,23 +568,24 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         when {
             act == AgentPresence.Speaking -> if (face.accent > 0.3f) {
                 val pick = random.nextFloat()
-                fun some(vararg acts: AvatarAct) = acts.filter { it != lastAct }.random(random)
+                fun some(vararg acts: AvatarAct) = fresh(acts.asList())
                 perform(
                     when {
-                        mood.joy > 0.6f && pick < 0.45f -> some(AvatarAct.Clap, AvatarAct.Open, AvatarAct.ThumbsUp)
-                        mood.concern > 0.4f && pick < 0.75f -> some(AvatarAct.Heart, AvatarAct.Together, AvatarAct.No)
-                        mood.curious > 0.4f && pick < 0.65f -> some(AvatarAct.Shrug, AvatarAct.Weigh, AvatarAct.OneHand)
-                        else -> some(AvatarAct.Open, AvatarAct.OneHand, AvatarAct.Explain, AvatarAct.Weigh, AvatarAct.Point, AvatarAct.Together, AvatarAct.Heart)
+                        mood.joy > 0.6f && pick < 0.45f -> some(AvatarAct.Clap, AvatarAct.Open, AvatarAct.ThumbsUp, AvatarAct.Fine, AvatarAct.HeartHands, AvatarAct.FistPump)
+                        mood.concern > 0.4f && pick < 0.75f -> some(AvatarAct.Heart, AvatarAct.Together, AvatarAct.No, AvatarAct.Nod)
+                        mood.curious > 0.4f && pick < 0.65f -> some(AvatarAct.Shrug, AvatarAct.Weigh, AvatarAct.OneHand, AvatarAct.Little)
+                        else -> some(AvatarAct.Open, AvatarAct.OneHand, AvatarAct.Explain, AvatarAct.Weigh, AvatarAct.Point, AvatarAct.Together, AvatarAct.Heart,
+                            AvatarAct.Count, AvatarAct.Size, AvatarAct.Chop, AvatarAct.Little, AvatarAct.Nod, AvatarAct.Whisper)
                     },
                 )
                 nextIn = 1.2f + random.nextFloat() * 1.3f
             }
             act == AgentPresence.Listening -> {
-                perform(if (face.heard > 0.2f && random.nextFloat() < 0.4f) AvatarAct.Ear else AvatarAct.Chin)
+                perform(if (face.heard > 0.2f && random.nextFloat() < 0.6f) fresh(listOf(AvatarAct.Ear, AvatarAct.Nod, AvatarAct.Nod)) else AvatarAct.Chin)
                 nextIn = 7f + random.nextFloat() * 6f
             }
             act == AgentPresence.Idle && drowsy < 0.2f -> {
-                perform(pastimes.filter { it != lastAct }.random(random))
+                perform(fresh(pastimes))
                 nextIn = 8f + random.nextFloat() * 8f
             }
             working -> nextIn = 3f
@@ -593,13 +639,49 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
                 val twitch = if (side == flickSide) flick * sin(flick * 14f) * 0.35f else 0f
                 val back = ears[side * 2].to((rush.z * 0.16f - rush.y * 0.10f).coerceIn(-0.6f, 0.6f) - perk + twitch, step)
                 val tip = ears[side * 2 + 1].to((rush.x * out * 0.16f + rush.y * 0.12f).coerceIn(-0.6f, 0.6f), step)
-                val ear = V3(back, tip, 0f)
-                if (side == 0) body.leftEar = ear else body.rightEar = ear
+                // The upper half comes after the lower one, and goes further.
+                val further = V3(
+                    earTips[side * 2].to((rush.z * 0.20f - rush.y * 0.10f).coerceIn(-0.7f, 0.7f) + back * 0.55f - 0.10f * perk + 0.6f * twitch, step),
+                    earTips[side * 2 + 1].to((rush.x * out * 0.20f + rush.y * 0.10f).coerceIn(-0.6f, 0.6f) + tip * 0.5f, step),
+                    0f,
+                )
+                if (side == 0) { body.leftEar = V3(back, tip, 0f); body.leftEarTip = further } else { body.rightEar = V3(back, tip, 0f); body.rightEarTip = further }
             }
         }
-        val wag = if (build.plush) (0.45f * maxOf(ask.joy, face.glad)) * sin(time * 15f) else 0f
+        // A long tail is never idle: it thinks aloud, slowly, and beats when its owner is glad.
+        val glad = maxOf(ask.joy, face.glad)
+        fun beat(late: Float) = when {
+            longTail -> 0.30f * glad * sin(time * 9.5f - late) + (0.13f + 0.05f * sin(time * 0.37f)) * (1f - 0.7f * drowsy) * sin(time * 1.25f + phase - late)
+            build.plush -> 0.45f * glad * sin(time * 15f - late)
+            else -> 0f
+        }
+        // It sweeps more than it tips, for tipped far enough it would go through the floor.
+        val tips = if (longTail) 0.45f else 1f
+        val wag = beat(0f) * tips
         val carried = if (build.plush) rig.of(Bone.HIPS).into((rig.of(Bone.HIPS).place(V3.Zero) - (hipsBefore ?: rig.of(Bone.HIPS).place(V3.Zero))) * (1f / step)) else rush
-        body.tail = V3(tail[0].to((carried.z * 0.30f).coerceIn(-0.7f, 0.7f), step), 0f, tail[1].to((carried.x * 0.30f).coerceIn(-0.7f, 0.7f) + wag, step))
+        body.tail = V3(tail[0].to((carried.z * 0.30f).coerceIn(-0.7f, 0.7f), step), if (longTail) beat(0f) else 0f, tail[1].to((carried.x * 0.30f).coerceIn(-0.7f, 0.7f) * tips + wag, step))
+        // Each next part of it does what the one before has just done.
+        body.tailMiddle = V3(tailRest[0].to(body.tail.x * 0.8f, step), 0.35f * beat(0.9f), tailRest[1].to(body.tail.z * 0.5f + 0.9f * tips * beat(0.9f), step))
+        body.tailEnd = V3(tailRest[2].to(body.tailMiddle.x * 0.9f, step), 0.45f * beat(1.8f), tailRest[3].to(body.tailMiddle.z * 0.6f + 1.1f * tips * beat(1.8f), step))
+
+        body.lock = V3(lock[0].to((rush.z * 0.13f - rush.y * 0.12f).coerceIn(-0.45f, 0.45f), step), 0f, 0f) + V3(0f, lock[1].to((rush.x * 0.14f).coerceIn(-0.4f, 0.4f), step), 0f)
+
+        // What it wears hangs straight down whatever the chest does, and swings; it cannot swing into the chest.
+        val chest = rig.of(Bone.CHEST)
+        val front = chest.place(V3(0f, 0f, 0.4f))
+        val drift = chest.into((front - (chestBefore ?: front)) * (1f / step))
+        chestBefore = front
+        val leaning = body.hipPitch + body.chestPitch
+        val tipped = body.hipRoll + body.chestRoll
+        fun hang(side: Int): V3 {
+            val out = if (side == 0) 1f else -1f
+            val own = 1f + 0.18f * out
+            val away = hanging[side * 2].to((leaning - drift.z * 0.30f * own - drift.y * 0.34f).coerceIn(-0.25f, 0.9f), step)
+            val across = hanging[side * 2 + 1].to((-tipped - drift.x * 0.42f * own).coerceIn(-0.7f, 0.7f), step)
+            return V3(away.coerceAtLeast(-0.05f), across * out, 0f)
+        }
+        body.leftHanging = hang(0)
+        body.rightHanging = hang(1)
 
         val hips = rig.of(Bone.HIPS).place(V3.Zero)
         val speed = rig.of(Bone.HIPS).into((hips - (hipsBefore ?: hips)) * (1f / step))
@@ -630,6 +712,10 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
         val shut = ask.lids * (1f - drowsy)
         lidLeft = pose.eyeLeft * shut
         lidRight = pose.eyeRight * shut
+        if (ask.pucker > 0f) {
+            val p = ask.pucker
+            mouth = MouthShape(mouth.open + (0.16f - mouth.open) * p, mouth.wide * (1f - p), mouth.round + (1f - mouth.round) * p, mouth.teeth * (1f - p), 0f)
+        }
         if (ask.open > mouth.open) mouth = MouthShape(ask.open, maxOf(mouth.wide, 0.25f), mouth.round * 0.3f, maxOf(mouth.teeth, 0.35f), 0.35f)
     }
 
@@ -638,7 +724,7 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
     /** An arm with weight in it: the hand goes to its place like something heavy on a spring, and its wrist trails. */
     private class ArmSpring(private val build: AvatarBuild) {
         private val at = Array(3) { Spring(92f, 0.80f) }
-        private val rest = Array(11) { Spring(70f, 0.95f) }
+        private val rest = Array(12) { i -> Spring(if (i < 8) 70f else FINGERS[i - 8], if (i < 8) 0.95f else 0.72f) }
         private val trail = Spring(150f, 0.42f)
         private var before = V3.Zero
 
@@ -648,7 +734,7 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
             before = pose.at
         }
 
-        private fun values(p: ArmPose) = floatArrayOf(p.onHead, p.elbow.x, p.elbow.y, p.elbow.z, p.palm.x, p.palm.y, p.palm.z, p.flex, p.index, p.fingers, p.thumb)
+        private fun values(p: ArmPose) = floatArrayOf(p.onHead, p.elbow.x, p.elbow.y, p.elbow.z, p.palm.x, p.palm.y, p.palm.z, p.flex, p.index, p.fingers, p.thumb, p.outer)
 
         fun to(pose: ArmPose, dt: Float, quick: Boolean): ArmPose {
             val pull = if (quick) 3.2f else 1f
@@ -659,14 +745,16 @@ internal class AvatarMotion(val build: AvatarBuild, seed: Int = 1) {
             val speed = if (dt > 0f) (now - before) * (1f / dt) else V3.Zero
             before = now
             val w = values(pose)
-            val v = FloatArray(w.size) { rest[it].to(w[it], dt, if (it >= 8) 2.5f * pull else pull) }
+            val v = FloatArray(w.size) { rest[it].to(w[it], dt, pull) }
             val palm = V3(v[4], v[5], v[6])
             val drag = trail.to((-(speed dot palm.unit) * 0.13f).coerceIn(-0.55f, 0.55f), dt)
-            return ArmPose(now, v[0], V3(v[1], v[2], v[3]), palm, v[7] + drag, v[8], v[9], v[10])
+            return ArmPose(now, v[0], V3(v[1], v[2], v[3]), palm, v[7] + drag, v[8], v[9], v[10], v[11])
         }
     }
 
     private companion object {
+        /** How quick index, middle, thumb and last finger are: a hand opens and shuts like a fan, not like a flap. */
+        val FINGERS = floatArrayOf(230f, 175f, 210f, 130f)
         const val TOES_OUT = 0.16f
         const val STEP_SECONDS = 0.34f
         const val NODS_OFF_AFTER = 75f

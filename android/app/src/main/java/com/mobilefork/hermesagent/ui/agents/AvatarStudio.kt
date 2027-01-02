@@ -125,7 +125,7 @@ internal object AvatarStudio {
 
     /** Pictures of characters at rest, for lists. Kept, because lists come and go. */
     private data class Portrait(val character: AvatarPreset, val color: Int)
-    private val portraits = LruCache<Portrait, Bitmap>(12)
+    private val portraits = LruCache<Portrait, Bitmap>(24)
 
     fun kept(look: LivingLook): Bitmap? = portraits[Portrait(look.character, look.color.hashCode())]
 

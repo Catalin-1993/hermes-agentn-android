@@ -6,6 +6,7 @@ import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -26,49 +29,6 @@ import com.mobilefork.hermesagent.data.AvatarBody
 import com.mobilefork.hermesagent.data.AvatarPreset
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-
-/** What of a character a picture shows: how many pixels one unit of its body takes, and how far down the picture its floor is. */
-internal data class AvatarShot(val unit: Float, val floor: Float) {
-    fun toward(o: AvatarShot, part: Float) = AvatarShot(unit + (o.unit - unit) * part, floor + (o.floor - floor) * part)
-
-    /** Sets the camera of [frame] for a picture [width] by [height]. */
-    fun onto(frame: AvatarFrame, width: Float, height: Float) {
-        frame.tall = height / unit
-        frame.level = (floor - height / 2f) / unit
-        frame.aspect = width / height
-    }
-}
-
-/** From [top] down to [low], and [wide] to each side, in the measure the bodies are built in; the floor is at 0. */
-private class Cut(val top: Float, val low: Float, val wide: Float)
-
-private fun cuts(body: AvatarBody): List<Cut> = when (body) {
-    // Head and shoulders; down to the belly with room for its hands; all of it, with room to raise its arms and leap.
-    AvatarBody.Puf -> listOf(Cut(2.38f, 0.80f, 0.84f), Cut(2.34f, 0.36f, 1.06f), Cut(2.46f, -0.16f, 1.22f))
-    AvatarBody.Volt -> listOf(Cut(2.30f, 0.92f, 0.80f), Cut(2.56f, 0.40f, 1.10f), Cut(2.70f, -0.12f, 1.30f))
-}
-
-/** Head and shoulders in a picture this large. */
-internal fun headShot(body: AvatarBody, width: Float, height: Float): AvatarShot = shotOf(body, width, height, 0f, 0f, 0f)
-
-/**
- * The camera: it goes from one cut to the next as the stage opens, 0 to 2. [headroom] and [footroom] are what is
- * written over the picture at its top and bottom.
- */
-internal fun shotOf(body: AvatarBody, width: Float, height: Float, open: Float, headroom: Float, footroom: Float): AvatarShot {
-    val cuts = cuts(body)
-    fun of(index: Int): AvatarShot {
-        val cut = cuts[index]
-        val top = if (index == 0) 0f else headroom
-        val room = (height - top - (if (index == 2) footroom else 0f)).coerceAtLeast(1f)
-        val unit = minOf(room / (cut.top - cut.low), width / (2f * cut.wide))
-        // Standing on the lower edge of its room, or cut by it; in the middle of what is left over on a tall screen.
-        val spare = room - unit * (cut.top - cut.low)
-        return AvatarShot(unit, top + spare * (if (index == 2) 0.55f else if (index == 1) 1f else 0.5f) + cut.top * unit)
-    }
-    val from = open.toInt().coerceIn(0, 1)
-    return of(from).toward(of(from + 1), (open - from).coerceIn(0f, 1f))
-}
 
 /** The window a living character is drawn in, clear around it. */
 private class AvatarView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
@@ -84,7 +44,7 @@ private class AvatarView(context: Context) : TextureView(context), TextureView.S
     }
 
     /** Draws the character as it is now, unless the last picture is hardly on the screen yet. */
-    fun show(life: Life, look: LivingLook, shot: AvatarShot) {
+    fun show(life: Life, look: LivingLook, shot: AvatarShot, room: FloatArray) {
         val stage = stage ?: return
         if (width == 0 || height == 0) return
         val now = System.nanoTime()
@@ -100,6 +60,7 @@ private class AvatarView(context: Context) : TextureView(context), TextureView.S
         }
         val drawn = stage.show(wide, high) { frame ->
             look.describe(frame)
+            room.copyInto(frame.room)
             frame.pose(life.motion)
             shot.onto(frame, width.toFloat(), height.toFloat())
         }
@@ -126,18 +87,32 @@ private class AvatarView(context: Context) : TextureView(context), TextureView.S
     }
 }
 
+/** What the page around a character throws back at it, in linear light: nearly white, with a breath of the page's own colour. */
+@Composable
+private fun roomLight(): FloatArray {
+    val page = MaterialTheme.colorScheme.background
+    val accent = MaterialTheme.colorScheme.primary
+    return remember(page, accent) {
+        val seen = lerp(page, accent, 0.30f).convert(ColorSpaces.LinearSrgb)
+        val most = maxOf(seen.red, seen.green, seen.blue, 1e-3f)
+        fun part(c: Float) = 1f + (c / most - 1f) * 0.45f
+        floatArrayOf(part(seen.red), part(seen.green), part(seen.blue))
+    }
+}
+
 /** Draws a living character over all of its place; [shot] is asked for each picture. Until the first one is there, a still one stands in. */
 @Composable
 internal fun AvatarScene(look: LivingLook, life: Life, modifier: Modifier = Modifier, shot: (Size) -> AvatarShot) {
     var alive by remember { mutableStateOf(false) }
     val worn by rememberUpdatedState(look)
     val asked by rememberUpdatedState(shot)
+    val room by rememberUpdatedState(roomLight())
     Box(modifier) {
         if (!alive) StandIn(look, Modifier.fillMaxSize(), shot)
         AndroidView(
             factory = { context -> AvatarView(context).apply { onFirst = { if (!alive) post { alive = true } } } },
             modifier = Modifier.fillMaxSize(),
-        ) { view -> life.viewer = { view.show(life, worn, asked(Size(view.width.toFloat(), view.height.toFloat()))) } }
+        ) { view -> life.viewer = { view.show(life, worn, asked(Size(view.width.toFloat(), view.height.toFloat())), room) } }
         DisposableEffect(life) { onDispose { life.viewer = null } }
     }
 }
@@ -168,4 +143,12 @@ private val AvatarPreset.standIn: Int
         AvatarPreset.Nox -> R.drawable.avatar_nox
         AvatarPreset.Volt -> R.drawable.avatar_volt
         AvatarPreset.Puf -> R.drawable.avatar_puf
+        AvatarPreset.Miri -> R.drawable.avatar_miri
+        AvatarPreset.Smoke -> R.drawable.avatar_smoke
+        AvatarPreset.Kit -> R.drawable.avatar_kit
+        AvatarPreset.Slate -> R.drawable.avatar_slate
+        AvatarPreset.Sage -> R.drawable.avatar_sage
+        AvatarPreset.Dusk -> R.drawable.avatar_dusk
+        AvatarPreset.Bo -> R.drawable.avatar_bo
+        AvatarPreset.Peat -> R.drawable.avatar_peat
     }

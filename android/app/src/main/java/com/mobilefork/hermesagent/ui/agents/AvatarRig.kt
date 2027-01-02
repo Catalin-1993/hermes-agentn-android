@@ -105,11 +105,28 @@ internal object Bone {
     const val EAR = 13
     const val TAIL = 15
     const val INDEX = 16
-    const val COUNT = 22
+
+    /** Between the hips and the chest, and between the chest and the head: a trunk and a neck that curve instead of folding. */
+    const val SPINE = 22
+    const val NECK = 23
+
+    /** The upper half of an ear, the other one after it; the two further parts of a tail. */
+    const val EAR_TIP = 24
+    const val TAIL_MIDDLE = 26
+    const val TAIL_END = 27
+
+    /** The front of a foot, and the outermost finger; the other side after each. */
+    const val TOES = 28
+    const val OUTER = 30
+
+    /** What swings on it: a tuft or a fringe on its head, and the two ends of what it wears. */
+    const val LOCK = 32
+    const val HANGING = 33
+    const val COUNT = 35
 }
 
 /** How a character is built: where its bones begin when it stands with its arms held out, and the measures of its parts. */
-internal class AvatarBuild(val joints: List<V3>, private val facts: FloatArray, val plush: Boolean) {
+internal class AvatarBuild(val joints: List<V3>, private val facts: FloatArray) {
     val shoulder = joints[Bone.UPPER + 3]
     val elbow = joints[Bone.FORE + 3]
     val wrist = joints[Bone.HAND + 3]
@@ -134,6 +151,13 @@ internal class AvatarBuild(val joints: List<V3>, private val facts: FloatArray, 
     val upperRound = facts[19]
     val foreRound = facts[20]
 
+    /** Soft, with feet on the floor; otherwise hard, and it hovers. */
+    val plush = facts[21] > 0f
+
+    /** The coat: its longest hair, how much that hangs, how it gathers in locks, how those curl; and the finest hair it may have. */
+    val coat = facts.copyOfRange(22, 26)
+    val grain = facts[26]
+
     companion object {
         const val PALM = 0.13f
     }
@@ -153,6 +177,8 @@ internal class ArmPose(
     val index: Float = 0.22f,
     val fingers: Float = 0.30f,
     val thumb: Float = 0.10f,
+    /** The outermost finger, when it does not go with the others. */
+    val outer: Float = fingers,
 ) {
     fun toward(o: ArmPose, part: Float): ArmPose {
         if (part <= 0f) return this
@@ -160,15 +186,15 @@ internal class ArmPose(
         fun mix(a: Float, b: Float) = a + (b - a) * part
         return ArmPose(
             at.toward(o.at, part), mix(onHead, o.onHead), elbow.toward(o.elbow, part), palm.toward(o.palm, part),
-            mix(flex, o.flex), mix(index, o.index), mix(fingers, o.fingers), mix(thumb, o.thumb),
+            mix(flex, o.flex), mix(index, o.index), mix(fingers, o.fingers), mix(thumb, o.thumb), mix(outer, o.outer),
         )
     }
 
-    fun moved(by: V3) = ArmPose(at + by, onHead, elbow, palm, flex, index, fingers, thumb)
+    fun moved(by: V3) = ArmPose(at + by, onHead, elbow, palm, flex, index, fingers, thumb, outer)
 }
 
 /** A foot on the floor: where its ankle is, which way it points, and its heel lifted (+). */
-internal class FootPose(var at: V3, var yaw: Float, var pitch: Float = 0f)
+internal class FootPose(var at: V3, var yaw: Float, var pitch: Float = 0f, /** The toes bent up. */ var toes: Float = 0f)
 
 /** A whole body at one moment. Turns are in radians, lengths in the measure the bodies are modelled in. */
 internal class BodyPose(build: AvatarBuild) {
@@ -200,6 +226,17 @@ internal class BodyPose(build: AvatarBuild) {
     var leftEar = V3.Zero
     var rightEar = V3.Zero
     var tail = V3.Zero
+
+    /** How much further each next part of an ear and of the tail bends, as the one before it has. */
+    var leftEarTip = V3.Zero
+    var rightEarTip = V3.Zero
+    var tailMiddle = V3.Zero
+    var tailEnd = V3.Zero
+
+    /** The tuft on its head, and the ends of what it wears: back (+), out (+), and to a side. */
+    var lock = V3.Zero
+    var leftHanging = V3.Zero
+    var rightHanging = V3.Zero
 }
 
 /** Turns a [BodyPose] into the matrices that carry the points of the mesh. */
@@ -207,8 +244,8 @@ internal class AvatarRig(private val build: AvatarBuild) {
     /** Three rows for each bone, from its place at rest to its place now. */
     val bones = FloatArray(Bone.COUNT * 12)
 
-    /** Head, trunk and the two parts of each arm as thick lines, for the shade they throw on one another. */
-    val blocks = FloatArray(48)
+    /** Head, trunk, the two parts of each arm and the legs as thick lines, for the sky they keep from one another. */
+    val blocks = FloatArray(64)
 
     private val world = arrayOfNulls<Frame>(Bone.COUNT)
 
@@ -222,19 +259,34 @@ internal class AvatarRig(private val build: AvatarBuild) {
         val j = build.joints
         val root = Frame.at(V3(pose.x, pose.hop, pose.z)) * Frame.turned(pose.heading)
         val hips = root * Frame.at(j[Bone.HIPS] + pose.hips) * Frame.turned(pose.hipYaw, pose.hipPitch, pose.hipRoll)
-        val chest = hips * Frame.at(j[Bone.CHEST] - j[Bone.HIPS]) * Frame.turned(pose.chestYaw, pose.chestPitch, pose.chestRoll)
-        val head = chest * Frame.at(j[Bone.HEAD] - j[Bone.CHEST]) * Frame.turned(pose.headYaw, pose.headPitch, pose.headRoll)
+        // The back bends along its length and so does the neck, each joint taking its part of the turn.
+        val spine = hips * Frame.at(j[Bone.SPINE] - j[Bone.HIPS]) * Frame.turned(pose.chestYaw * 0.45f, pose.chestPitch * 0.45f, pose.chestRoll * 0.45f)
+        val chest = spine * Frame.at(j[Bone.CHEST] - j[Bone.SPINE]) * Frame.turned(pose.chestYaw * 0.55f, pose.chestPitch * 0.55f, pose.chestRoll * 0.55f)
+        val neck = chest * Frame.at(j[Bone.NECK] - j[Bone.CHEST]) * Frame.turned(pose.headYaw * 0.35f, pose.headPitch * 0.35f, pose.headRoll * 0.40f)
+        val head = neck * Frame.at(j[Bone.HEAD] - j[Bone.NECK]) * Frame.turned(pose.headYaw * 0.65f, pose.headPitch * 0.65f, pose.headRoll * 0.60f)
         world[Bone.HIPS] = hips
+        world[Bone.SPINE] = spine
         world[Bone.CHEST] = chest
+        world[Bone.NECK] = neck
         world[Bone.HEAD] = head
-        for (side in 0..1) {
-            val ear = if (side == 0) pose.leftEar else pose.rightEar
-            val out = if (side == 0) 1f else -1f
-            world[Bone.EAR + side] = head * Frame.at(j[Bone.EAR + side] - j[Bone.HEAD]) * Frame.turned(out * ear.z, -ear.x, out * ear.y)
+        fun hung(from: Frame, parent: Int, bone: Int, bend: V3, out: Float): Frame {
+            val at = from * Frame.at(j[bone] - j[parent]) * Frame.turned(out * bend.z, -bend.x, out * bend.y)
+            world[bone] = at
+            return at
         }
+        for (side in 0..1) {
+            val out = if (side == 0) 1f else -1f
+            val ear = hung(head, Bone.HEAD, Bone.EAR + side, if (side == 0) pose.leftEar else pose.rightEar, out)
+            hung(ear, Bone.EAR + side, Bone.EAR_TIP + side, if (side == 0) pose.leftEarTip else pose.rightEarTip, out)
+            hung(chest, Bone.CHEST, Bone.HANGING + side, if (side == 0) pose.leftHanging else pose.rightHanging, out)
+        }
+        hung(head, Bone.HEAD, Bone.LOCK, pose.lock, 1f)
         val onHead = !build.plush
         world[Bone.TAIL] = (if (onHead) head * Frame.at(j[Bone.TAIL] - j[Bone.HEAD]) else hips * Frame.at(j[Bone.TAIL] - j[Bone.HIPS])) *
             Frame.turned(pose.tail.y, -pose.tail.x, pose.tail.z)
+        val middle = of(Bone.TAIL) * Frame.at(j[Bone.TAIL_MIDDLE] - j[Bone.TAIL]) * Frame.turned(pose.tailMiddle.y, -pose.tailMiddle.x, pose.tailMiddle.z)
+        world[Bone.TAIL_MIDDLE] = middle
+        world[Bone.TAIL_END] = middle * Frame.at(j[Bone.TAIL_END] - j[Bone.TAIL_MIDDLE]) * Frame.turned(pose.tailEnd.y, -pose.tailEnd.x, pose.tailEnd.z)
 
         val chestAtRest = chest * Frame.at(j[Bone.CHEST] * -1f)
         val headAtRest = head * Frame.at(j[Bone.HEAD] * -1f)
@@ -306,6 +358,8 @@ internal class AvatarRig(private val build: AvatarBuild) {
         }
         finger(0, Frame.about(curl, 1.45f * pose.index))
         finger(1, Frame.about(curl, 1.45f * pose.fingers))
+        val outer = frames[2] * Frame.at(build.joints[Bone.OUTER + 1] - build.wrist) * Frame.about(curl, 1.45f * pose.outer)
+        world[Bone.OUTER + first / 3] = if (flip) outer.mirrored() else outer
         finger(2, Frame.about(inside, 0.75f * (-pose.thumb).coerceAtLeast(0f)) * Frame.about(lie, 0.9f * pose.thumb.coerceAtLeast(0f)))
     }
 
@@ -332,6 +386,7 @@ internal class AvatarRig(private val build: AvatarBuild) {
         if (!build.plush) {
             world[Bone.LEG + first] = hips * Frame.at(hipJoint - build.joints[Bone.HIPS])
             world[Bone.FOOT + first] = hips * Frame.at(ankle - build.joints[Bone.HIPS])
+            world[Bone.TOES + first / 2] = hips * Frame.at(build.joints[Bone.TOES + first / 2] - build.joints[Bone.HIPS])
             return
         }
         val from = hips.place(hipJoint - build.joints[Bone.HIPS])
@@ -353,7 +408,10 @@ internal class AvatarRig(private val build: AvatarBuild) {
             ),
         )
         world[Bone.LEG + first] = Frame.at(from) * turn * stretch
-        world[Bone.FOOT + first] = Frame.at(foot.at) * Frame.turned(foot.yaw, foot.pitch)
+        val sole = Frame.at(foot.at) * Frame.turned(foot.yaw, foot.pitch)
+        world[Bone.FOOT + first] = sole
+        // Toes stay on the floor while the heel leaves it.
+        world[Bone.TOES + first / 2] = sole * Frame.at(build.joints[Bone.TOES + first / 2] - ankle) * Frame.turned(0f, -foot.toes - 0.8f * foot.pitch.coerceAtLeast(0f))
     }
 
     private fun cast() {
@@ -369,6 +427,8 @@ internal class AvatarRig(private val build: AvatarBuild) {
             val wrist = j[Bone.HAND + first]
             line(2 + side * 2, carried(Bone.UPPER + first, j[Bone.UPPER + first]), carried(Bone.UPPER + first, elbow), build.upperRound)
             line(3 + side * 2, carried(Bone.FORE + first, elbow), carried(Bone.HAND + first, wrist + (wrist - elbow) * 0.55f), build.foreRound)
+            val leg = Bone.LEG + side * 2
+            line(6 + side, carried(leg, j[leg]), carried(leg + 1, j[leg + 1]), if (build.plush) build.upperRound * 1.1f else 0f)
         }
     }
 }

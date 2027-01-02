@@ -1,12 +1,24 @@
 package com.mobilefork.hermesagent.data
 
-/** The two living characters. */
+/** The living characters. */
 enum class AvatarBody(val displayName: String) {
     /** A plush bear, every hair of it. */
     Puf("Puf"),
 
     /** A small robot that hovers, with a face of light. */
     Volt("Volt"),
+
+    /** A cat with a striped coat and a knitted scarf. */
+    Miri("Miri"),
+
+    /** A fox with a big brush of a tail and a neckerchief. */
+    Kit("Kit"),
+
+    /** An owl with round glasses and a bow tie. */
+    Sage("Sage"),
+
+    /** A shaggy highland calf with a fringe, small horns and a bell. */
+    Bo("Bo"),
 }
 
 /** What an agent can wear: each character in a light and a dark finish. Their ids are stored, so they never change. */
@@ -22,6 +34,22 @@ enum class AvatarPreset(val id: String, val body: AvatarBody, val dark: Boolean)
 
     /** Puf in cream fur. */
     Puf("puf", AvatarBody.Puf, dark = false),
+
+    /** Miri in silver with grey stripes, and in smoke. */
+    Miri("miri", AvatarBody.Miri, dark = false),
+    Smoke("smoke", AvatarBody.Miri, dark = true),
+
+    /** Kit in red, and as an arctic fox in its blue coat. */
+    Kit("kit", AvatarBody.Kit, dark = false),
+    Slate("slate", AvatarBody.Kit, dark = true),
+
+    /** Sage in tawny feathers, and in those of the night. */
+    Sage("sage", AvatarBody.Sage, dark = false),
+    Dusk("dusk", AvatarBody.Sage, dark = true),
+
+    /** Bo in ginger, and in dark peat. */
+    Bo("bo", AvatarBody.Bo, dark = false),
+    Peat("peat", AvatarBody.Bo, dark = true),
     ;
 
     val storedValue: String get() = AVATAR_PRESET_PREFIX + id
@@ -30,9 +58,8 @@ enum class AvatarPreset(val id: String, val body: AvatarBody, val dark: Boolean)
         /** The drawn characters there were before: an agent that wore one wears its closest successor. */
         private val successors = mapOf(
             "lumi" to Orbi, "nova" to Orbi,
-            "miri" to Puf, "pip" to Puf, "teddy" to Puf, "mochi" to Puf,
+            "pip" to Puf, "teddy" to Puf, "mochi" to Puf,
             "bit" to Volt, "bolt" to Volt,
-            "sage" to Nox, "kit" to Nox,
         )
 
         fun of(body: AvatarBody, dark: Boolean): AvatarPreset = entries.first { it.body == body && it.dark == dark }

@@ -11,6 +11,10 @@ void main() {
         vec2 d = (vFloor - uFeet[i].xy - vec2(0.18, -0.12) * up) / (r + up * 0.55);
         light *= 1.0 - exp(-dot(d, d) * 1.6) * (i == 2 ? 0.34 : 0.52) / (1.0 + up * 3.0);
     }
+    // And the shadow it throws, sharp where it stands and softer further off.
+    vec3 spot = vec3(vFloor.x, 0.0, vFloor.y);
+    float far = length(vFloor - uFeet[2].xy);
+    light *= 1.0 - 0.42 * (1.0 - sunAt(spot + KEY * 0.05, 0.05 + 0.07 * far));
     vec2 rim = (vFloor - uFeet[2].xy) / 1.9;
     float shade = (1.0 - light) * (1.0 - ease(0.35, 0.95, length(rim)));
     vec2 g = (vFloor - uFeet[2].xy) / 0.42;

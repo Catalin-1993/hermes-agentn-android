@@ -1,23 +1,26 @@
-/** 2 porcelain, 3 dark, 4 screen, 5 light, 6 metal, 9 nose. */
+/** 2 porcelain, 3 dark, 4 screen, 5 light, 6 metal, 7 wool, 8 smooth cloth, 9 nose, 10 horn, 11 glass, 12 whisker, 13 brass. */
 uniform int uMaterial;
 
 in vec3 vRest;
 in vec3 vPlace;
 in vec3 vNormal;
 in vec3 vShade;
+/** x: the key light that arrives here; y: the sky past the rest of the body; z: past its own folds. */
+vec3 shade;
 in vec3 vView;
 in vec3 vLocal;
+in float vSecond;
 out vec4 color;
 
 vec3 glossy(vec3 n, vec3 v, vec3 base, float rough, float f0, float coat) {
-    float open = vShade.z * vShade.y;
+    float open = shade.z * shade.y;
     float key = clamp(dot(n, KEY), 0.0, 1.0);
     float wrap = clamp((dot(n, KEY) + 0.25) / 1.25, 0.0, 1.0);
-    vec3 c = base * (KEY_LIGHT * mix(key, wrap, 0.6) * mix(0.12, 1.0, vShade.x) * 1.0 + around(n.y) * open * 0.62);
+    vec3 c = base * (KEY_LIGHT * mix(key, wrap, 0.6) * mix(0.12, 1.0, shade.x) * 1.0 + around(n.y) * open * 0.62);
     float nv = clamp(dot(n, v), 0.0, 1.0);
     float fresnel = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0);
     vec3 r = reflect(-v, n);
-    c += studio(r, rough) * fresnel * coat * (0.25 + 0.75 * open) * mix(0.55, 1.0, vShade.x);
+    c += studio(r, rough) * fresnel * coat * (0.25 + 0.75 * open) * mix(0.55, 1.0, shade.x);
     return c;
 }
 
@@ -76,6 +79,7 @@ vec3 shining() {
 
 void main() {
     vec3 n = normalize(vNormal), v = normalize(uEye - vPlace);
+    shade = vec3(sunAt(vPlace + n * 0.022 + KEY * 0.014, 0.026), vShade.yz);
     vec3 c;
     if (uMaterial == 2) {
         c = glossy(n, v, uSecond, 0.20, 0.045, 1.0);
@@ -93,9 +97,31 @@ void main() {
         float nv = clamp(dot(n, v), 0.0, 1.0);
         c = mix(uColor * 0.80, mix(uColor, vec3(1.0), 0.52) * 1.35, pow(nv, 2.2)) * (0.75 + 0.45 * uMouth[1].w);
     } else if (uMaterial == 6) {
-        c = studio(reflect(-v, n), 0.30) * vec3(0.72, 0.74, 0.78) * (0.3 + 0.7 * vShade.z);
+        c = studio(reflect(-v, n), 0.30) * vec3(0.72, 0.74, 0.78) * (0.3 + 0.7 * shade.z);
+    } else if (uMaterial == 7 || uMaterial == 8) {
+        // Cloth has no shine of its own; its fuzz catches the light at the edge, wool more than smooth cloth.
+        vec3 base = mix(uCloth, uTrim, vSecond);
+        float wool = uMaterial == 7 ? 1.0 : 0.4;
+        float open = shade.z * shade.y, wrap = clamp((dot(n, KEY) + 0.35) / 1.35, 0.0, 1.0);
+        c = base * (KEY_LIGHT * wrap * mix(0.12, 1.0, shade.x) * 1.10 + around(n.y) * open * 0.66);
+        float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.2);
+        c += sqrt(base) * edge * (0.14 + 0.22 * wool) * (0.3 + 0.7 * open) * mix(0.4, 1.0, shade.x);
+    } else if (uMaterial == 10) {
+        // Light goes a little way into horn before it comes back.
+        c = glossy(n, v, mix(uTrim, uTrim * vec3(0.34, 0.27, 0.24), vSecond), 0.36, 0.045, 1.0);
+        c += uTrim * uTrim * 0.16 * clamp(1.0 - abs(dot(n, KEY)), 0.0, 1.0);
+    } else if (uMaterial == 11) {
+        float nv = clamp(dot(n, v), 0.0, 1.0), rim = pow(1.0 - nv, 4.0);
+        vec3 shine = studio(reflect(-v, n), 0.02) * (0.012 + 0.60 * rim);
+        float veil = 0.35 * rim;
+        color = vec4(screen(shine), veil + max(shine.r, max(shine.g, shine.b)) * 0.7);
+        return;
+    } else if (uMaterial == 12) {
+        c = mix(vec3(0.85), uPale, 0.5) * (KEY_LIGHT * (0.45 + 0.35 * shade.x) + around(n.y) * 0.3);
+    } else if (uMaterial == 13) {
+        c = studio(reflect(-v, n), 0.24) * vec3(0.92, 0.62, 0.26) * (0.25 + 0.75 * shade.z * shade.y) * mix(0.6, 1.0, shade.x) + vec3(0.10, 0.06, 0.02);
     } else {
-        c = glossy(n, v, vec3(0.040, 0.026, 0.024), 0.30, 0.05, 1.15);
+        c = glossy(n, v, uSkin * 0.10 + vec3(0.030, 0.018, 0.016), 0.30, 0.05, 1.15);
     }
     color = vec4(screen(c), 1.0);
 }
