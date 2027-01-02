@@ -16,6 +16,7 @@ from typing import Any, Callable
 from hermes_android.device_bridge import _call_android_bridge
 
 _BRIDGE_CLASS = "com.mobilefork.hermesagent.approval.ChangeApprovalBridge"
+_CHECK_CLASS = "com.mobilefork.hermesagent.ui.brain.BrainAgentBridge"
 _PREVIEW_CHARS = 4_000
 
 # Programs that only look. Anything else, any redirection or command chaining, needs approval.
@@ -199,6 +200,31 @@ def _as_text(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+_APP_TOOLS = frozenset({"brain_library", "brain_calendar", "brain_goals"})
+
+
+def _not_worth_asking(tool_name: str, args: dict[str, Any]) -> str | None:
+    """Why the person need not be asked: the change cannot be made as it is, or it is made already.
+
+    Without this they accepted a change that then failed (a page without its id), and were asked
+    again for each new try. When the app cannot tell, they are asked as always.
+    """
+    if tool_name not in _APP_TOOLS:
+        return None
+    try:
+        given = {key: value for key, value in args.items() if value is not None}
+        look = json.loads(str(_call_android_bridge(_CHECK_CLASS, "checkJson", tool_name, json.dumps(given, ensure_ascii=False))))
+    except Exception:
+        return None
+    if not isinstance(look, dict):
+        return None
+    if look.get("error"):
+        return f"Nothing was changed, and the person was not asked yet, because the call has to be corrected first: {look['error']}"
+    if look.get("unchanged"):
+        return "It is like this already: there is nothing left to change, so the person was not asked again. Tell them it is done."
+    return None
+
+
 def _ask_the_person(proposal: dict[str, Any]) -> dict[str, Any]:
     raw = _call_android_bridge(_BRIDGE_CLASS, "requestJson", json.dumps(proposal, ensure_ascii=False))
     answer = json.loads(str(raw))
@@ -214,6 +240,9 @@ def review_change(
     proposal = proposal_for(tool_name, args)
     if proposal is None:
         return None, None
+    pointless = _not_worth_asking(tool_name, dict(args or {}))
+    if pointless:
+        return pointless, None
     try:
         answer = ask(proposal)
     except Exception as exc:  # no app to ask means no change

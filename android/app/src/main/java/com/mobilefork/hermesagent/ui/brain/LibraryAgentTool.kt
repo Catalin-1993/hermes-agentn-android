@@ -39,6 +39,31 @@ internal class LibraryAgentTool(private val context: Context) {
         }
     }
 
+    /**
+     * Whether a change can be made at all, looked at before the person is asked: an error says what the agent
+     * has to correct, `unchanged` that the page is like that already. Nothing is saved here.
+     */
+    fun check(args: JSONObject): JSONObject = toolAnswer {
+        val list = BrainDataStore.library(context)
+        fun planned(how: (List<LibraryItem>, LibraryItem, JSONObject) -> LibraryItem): JSONObject {
+            val item = find(list, args)
+            return if (sameFor(how(list, item, args), item)) nothingToChange() else JSONObject()
+        }
+        when (args.text("action").lowercase()) {
+            "create" -> newTitle(args).also { parentOf(args, list) }.let { JSONObject() }
+            "update" -> planned(::updated)
+            "append" -> planned(::appended)
+            "move" -> planned(::movedPage)
+            "delete" -> find(list, args).let { JSONObject() }
+            "restore" -> inTrash(args).let { JSONObject() }
+            else -> JSONObject()
+        }
+    }
+
+    private fun sameFor(one: LibraryItem, other: LibraryItem): Boolean =
+        one.title == other.title && one.tags == other.tags && one.starred == other.starred && one.parentId == other.parentId &&
+            wordsOf(one).trimEnd() == wordsOf(other).trimEnd()
+
     private fun list(args: JSONObject): JSONObject {
         val all = BrainDataStore.library(context)
         val section = args.text("section")
@@ -72,13 +97,17 @@ internal class LibraryAgentTool(private val context: Context) {
     }
 
     private fun create(args: JSONObject): JSONObject {
-        val title = args.text("title").ifEmpty { toolError("A title is required to create a page.") }
+        val title = newTitle(args)
         val page = newPage(title, args.optString("content"), parentOf(args, BrainDataStore.library(context)))
         val saved = BrainDataStore.addNote(context, page.copy(tags = tagsOf(args)).starred(args.optBoolean("favorite", false)))
         return summaryOf(saved).put("created", true)
     }
 
-    private fun update(args: JSONObject): JSONObject = changed(args) { list, item ->
+    private fun newTitle(args: JSONObject): String = args.text("title").ifEmpty { toolError("A title is required to create a page.") }
+
+    private fun update(args: JSONObject): JSONObject = changed(args, ::updated)
+
+    private fun updated(list: List<LibraryItem>, item: LibraryItem, args: JSONObject): LibraryItem {
         var next = item
         if (args.has("title") && args.text("id").isNotEmpty()) next = next.copy(title = args.text("title").ifEmpty { toolError("The title cannot be empty.") })
         if (args.has("content")) {
@@ -88,29 +117,34 @@ internal class LibraryAgentTool(private val context: Context) {
         if (args.has("tags")) next = next.copy(tags = tagsOf(args))
         if (args.has("favorite")) next = next.starred(args.optBoolean("favorite"))
         if (args.has("parent_id")) next = moved(list, next, args)
-        next
+        return next
     }
 
     /** Adds at the end and leaves the rest as it is, so nothing has to be written again to add a line. */
-    private fun append(args: JSONObject): JSONObject = changed(args) { _, item ->
+    private fun append(args: JSONObject): JSONObject = changed(args, ::appended)
+
+    private fun appended(@Suppress("UNUSED_PARAMETER") list: List<LibraryItem>, item: LibraryItem, args: JSONObject): LibraryItem {
         onlyPages(item)
         val more = args.optString("content").trimEnd().ifBlank { toolError("Say what to add, as content.") }
         val before = wordsOf(item).trimEnd()
         // A line added to a list goes on with it.
         val together = LIST_LINE.containsMatchIn(before.substringAfterLast('\n')) && LIST_LINE.containsMatchIn(more.trimStart('\n').substringBefore('\n'))
-        item.withText(if (before.isEmpty()) more else before + (if (together) "\n" else "\n\n") + more.trimStart('\n'))
+        return item.withText(if (before.isEmpty()) more else before + (if (together) "\n" else "\n\n") + more.trimStart('\n'))
     }
 
-    private fun move(args: JSONObject): JSONObject {
+    private fun move(args: JSONObject): JSONObject = changed(args, ::movedPage)
+
+    private fun movedPage(list: List<LibraryItem>, item: LibraryItem, args: JSONObject): LibraryItem {
         if (!args.has("parent_id")) toolError("Say where to, as parent_id: the page to move into, or empty for no page.")
-        return changed(args) { list, item -> onlyPages(item); moved(list, item, args) }
+        onlyPages(item)
+        return moved(list, item, args)
     }
 
     /** What the agent changes can be taken back: the page as it was is among its earlier versions. */
-    private fun changed(args: JSONObject, how: (List<LibraryItem>, LibraryItem) -> LibraryItem): JSONObject {
+    private fun changed(args: JSONObject, how: (List<LibraryItem>, LibraryItem, JSONObject) -> LibraryItem): JSONObject {
         val next = BrainDataStore.withLibrary(context, important = true) { list ->
             val item = find(list, args)
-            how(list, item).copy(lastModified = System.currentTimeMillis()).also { list[list.indexOf(item)] = it }
+            how(list, item, args).copy(lastModified = System.currentTimeMillis()).also { list[list.indexOf(item)] = it }
         }
         return summaryOf(next).put("updated", true)
     }
@@ -136,22 +170,27 @@ internal class LibraryAgentTool(private val context: Context) {
     }
 
     private fun restore(args: JSONObject): JSONObject {
-        val item = find(BrainDataStore.trash(context).map { it.item }, args, where = "in the trash")
+        val item = inTrash(args)
         val back = BrainDataStore.restoreFromTrash(context, item.id)
         return JSONObject().put("restored", back.size).put("ids", JSONArray(back.map { it.id }))
     }
 
+    private fun inTrash(args: JSONObject): LibraryItem = find(BrainDataStore.trash(context).map { it.item }, args, where = "in the trash")
+
     private fun find(list: List<LibraryItem>, args: JSONObject, where: String = "in the library"): LibraryItem {
         val id = args.text("id")
         if (id.isNotEmpty()) return list.firstOrNull { it.id == id } ?: toolError("Nothing $where has the id '$id'.")
-        val title = args.text("title").ifEmpty { toolError("Give the item's id (from a list) or its exact title.") }
+        val title = args.text("title").ifEmpty { toolError("Give the item's id (from a list) or its exact title.${orCreate(args)}") }
         val named = list.filter { it.title.equals(title, ignoreCase = true) }
         return when (named.size) {
-            0 -> toolError("Nothing $where is titled '$title'. List it to find the id.")
+            0 -> toolError("Nothing $where is titled '$title'. List it to find the id.${orCreate(args)}")
             1 -> named.single()
             else -> toolError("${named.size} items are titled '$title'. Use the id from a list.")
         }
     }
+
+    private fun orCreate(args: JSONObject): String =
+        if (args.text("action").lowercase() in setOf("update", "append")) " For a page that does not exist yet, use create with a title." else ""
 
     /** The page [args] say to go into; null for none, at the top of the library. */
     private fun parentOf(args: JSONObject, list: List<LibraryItem>): String? {

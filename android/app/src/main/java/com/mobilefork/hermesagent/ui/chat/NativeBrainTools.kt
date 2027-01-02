@@ -130,6 +130,10 @@ internal object NativeBrainTools {
         }
         if (action == "status") return BrainAgentBridge.statusJson()
         if (action in CHANGES) {
+            // What cannot be done, or is done already, goes back to the model; the person is asked only about the rest.
+            val look = runCatching { JSONObject(BrainAgentBridge.checkJson(name, args.toString())) }.getOrElse { JSONObject() }
+            if (look.has("error")) return look.toString()
+            if (look.optBoolean("unchanged")) return look.put("note", ALREADY_SO).toString()
             val decision = runCatching { JSONObject(ChangeApprovalCenter.request(proposal(name, action, args).toString())) }
                 .getOrElse { JSONObject().put("decision", "reject").put("reason", it.message.orEmpty()) }
             if (decision.optString("decision") != "accept") {
@@ -209,5 +213,6 @@ internal object NativeBrainTools {
     /** What asks the person first. */
     private val CHANGES = setOf("create", "update", "append", "move", "delete", "restore")
     private val CLEARED = setOf("location", "description", "repeat", "repeat_until", "reminders", "page_id")
+    private const val ALREADY_SO = "It is like this already: there is nothing left to change. Tell the person it is done."
     private const val PREVIEW_CHARS = 4_000
 }

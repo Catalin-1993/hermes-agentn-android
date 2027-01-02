@@ -11,6 +11,10 @@ object BrainAgentBridge {
     @JvmStatic
     fun calendarJson(argsJson: String): String = run(argsJson) { tools, args -> tools.calendar(args) }
 
+    /** Whether a change can be made, before the person is asked; see [BrainAgentTools.check]. */
+    @JvmStatic
+    fun checkJson(tool: String, argsJson: String): String = run(argsJson) { tools, args -> tools.check(tool, args) }
+
     /** Proof the tools work: the app answers and says how much it holds. */
     @JvmStatic
     fun statusJson(): String = runCatching {

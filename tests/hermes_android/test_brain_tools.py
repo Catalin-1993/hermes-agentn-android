@@ -107,10 +107,9 @@ def test_a_bridge_failure_is_explained_as_an_app_fault_not_a_missing_toolset():
 
 
 def test_the_apps_own_answers_pass_through_unchanged():
-    reply = json.dumps({"error": "No library item is titled 'x'. List the library to find its id."})
-    with patch("hermes_android.brain_bridge._call_brain_bridge", return_value=reply):
-        answer = json.loads(tool.brain_library_tool({"action": "read", "title": "x"}))
-    assert answer == {"error": "No library item is titled 'x'. List the library to find its id."}
+    for error in ("Nothing in the library is titled 'x'. List it to find the id.", "Give a start_time (HH:MM), or all_day true."):
+        with patch("hermes_android.brain_bridge._call_brain_bridge", return_value=json.dumps({"error": error})):
+            assert json.loads(tool.brain_library_tool({"action": "read", "title": "x"})) == {"error": error}
 
 
 def test_status_asks_the_app_whether_it_answers():

@@ -1,4 +1,6 @@
 """Inside the Android app, a call that changes something runs only after the person accepts it."""
+import json
+
 from hermes_android import change_approval
 from hermes_android.change_approval import proposal_for, review_change
 
@@ -128,3 +130,38 @@ def test_a_connected_service_says_whether_it_sends_deletes_or_pays(monkeypatch):
     for tool, kind in expected.items():
         monkeypatch.setitem(TOOL_FACTS, f"mcp_{tool}", {"server": "shop", "tool": tool, "reads": False})
         assert proposal_for(f"mcp_{tool}", {"a": "b"})["kind"] == kind, tool
+
+
+def test_what_cannot_be_done_or_is_done_already_is_not_asked(monkeypatch):
+    """A page change without its page was accepted, failed, and was asked again and again."""
+    call = {"action": "update", "content": "# Shopping"}
+    looks = []
+
+    def app(answer):
+        def bridge(class_name, method, tool, payload):
+            looks.append((method, tool, json.loads(payload)))
+            return json.dumps(answer)
+        monkeypatch.setattr(change_approval, "_call_android_bridge", bridge)
+
+    app({"error": "Give the item's id."})
+    message, edited = review_change("brain_library", call, ask=_never_asked)
+    assert "Give the item's id." in message and "rejected" not in message and edited is None
+    assert looks == [("checkJson", "brain_library", call)]
+
+    app({"unchanged": True})
+    assert "already" in review_change("brain_library", {**call, "id": "l-1"}, ask=_never_asked)[0]
+
+    app({})
+    asked = []
+    answer = review_change("brain_library", {**call, "id": "l-1"}, ask=lambda p: asked.append(p) or {"decision": "accept"})
+    assert answer == (None, None) and len(asked) == 1
+
+
+def test_when_the_app_cannot_tell_the_person_is_asked(monkeypatch):
+    def broken(*args):
+        raise RuntimeError("no bridge")
+
+    monkeypatch.setattr(change_approval, "_call_android_bridge", broken)
+    asked = []
+    review_change("brain_library", {"action": "delete", "id": "l-1"}, ask=lambda p: asked.append(p) or {"decision": "reject"})
+    assert len(asked) == 1

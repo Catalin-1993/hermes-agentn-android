@@ -18,8 +18,7 @@ internal class GoalAgentTools(private val context: Context) {
             }
             "read" -> describe(find(args))
             "create" -> {
-                val title = args.optString("title").trim()
-                require(title.isNotEmpty()) { "A title is required to create a goal." }
+                val title = titleOf(args)
                 describe(
                     GoalStore.add(
                         context,
@@ -61,6 +60,19 @@ internal class GoalAgentTools(private val context: Context) {
             else -> throw IllegalArgumentException("Unknown action '$action'. Use list, read, create, update or delete.")
         }
     }.getOrElse { JSONObject().put("error", it.message ?: it.javaClass.simpleName) }
+
+    /** Whether a change can be made at all, looked at before the person is asked. */
+    fun check(args: JSONObject): JSONObject = runCatching {
+        when (args.optString("action").trim().lowercase()) {
+            "create" -> { titleOf(args); dateOf(args) }
+            "update" -> { find(args); dateOf(args) }
+            "delete" -> find(args)
+        }
+        JSONObject()
+    }.getOrElse { JSONObject().put("error", it.message ?: it.javaClass.simpleName) }
+
+    private fun titleOf(args: JSONObject): String =
+        args.optString("title").trim().also { require(it.isNotEmpty()) { "A title is required to create a goal." } }
 
     private fun find(args: JSONObject): Goal {
         val id = args.optString("id").trim()

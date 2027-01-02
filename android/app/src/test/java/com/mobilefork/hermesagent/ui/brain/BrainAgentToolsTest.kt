@@ -50,6 +50,46 @@ class BrainAgentToolsTest {
         assertEquals(0, library("action" to "list", "query" to "lansare").getInt("count"))
     }
 
+    private fun check(tool: String, vararg pairs: Pair<String, Any>) = tools.check(tool, JSONObject(mapOf(*pairs)))
+
+    /** The person is asked once, about something that can be done; what cannot goes back to the agent. */
+    @Test
+    fun aChangeIsLookedAtBeforeThePersonIsAsked() {
+        val list = "# Listă\n- [ ] Paste\n- [ ] Pâine"
+        // As it happened: a page was to be changed, and the call did not say which.
+        val lost = check("brain_library", "action" to "update", "content" to list)
+        assertTrue(lost.toString(), lost.getString("error").contains("use create"))
+        assertTrue(check("brain_library", "action" to "append", "title" to "Cumpărături", "content" to "- [ ] Lapte").getString("error").contains("use create"))
+        assertTrue(check("brain_library", "action" to "create", "content" to list).has("error"))
+        assertTrue(check("brain_library", "action" to "delete", "id" to "nu-exista").has("error"))
+
+        val id = library("action" to "create", "title" to "Cumpărături", "content" to "gol").getString("id")
+        val change = arrayOf<Pair<String, Any>>("action" to "update", "id" to id, "content" to list)
+        assertEquals("theirs to decide", 0, check("brain_library", *change).length())
+        assertEquals("looking saves nothing", "gol", library("action" to "read", "id" to id).getString("content"))
+        library(*change)
+        assertTrue("made already, so not asked again", check("brain_library", *change).getBoolean("unchanged"))
+        assertEquals(0, check("brain_library", "action" to "append", "id" to id, "content" to "- [ ] Lapte").length())
+        assertTrue(check("brain_library", "action" to "move", "id" to id, "parent_id" to id).has("error"))
+        assertEquals(0, check("brain_library", "action" to "delete", "id" to id).length())
+    }
+
+    @Test
+    fun eventsAndGoalsAreLookedAtTheSameWay() {
+        assertTrue(check("brain_calendar", "action" to "create", "title" to "Dentist").has("error"))
+        assertTrue(check("brain_calendar", "action" to "update", "title" to "Dentist").has("error"))
+        assertEquals(0, check("brain_calendar", "action" to "create", "title" to "Dentist", "date" to "2027-02-01", "start_time" to "10:00").length())
+        assertEquals("looking saves nothing", 0, BrainDataStore.calendar(context).size)
+        val id = calendar("action" to "create", "title" to "Dentist", "date" to "2027-02-01", "start_time" to "10:00").getString("id")
+        assertEquals(0, check("brain_calendar", "action" to "update", "id" to id, "start_time" to "11:00").length())
+        assertTrue(check("brain_calendar", "action" to "update", "id" to id, "start_time" to "10:00").getBoolean("unchanged"))
+        assertEquals(0, check("brain_calendar", "action" to "delete", "id" to id).length())
+
+        assertTrue(check("brain_goals", "action" to "create").has("error"))
+        assertTrue(check("brain_goals", "action" to "update", "id" to "nu-exista", "title" to "x").has("error"))
+        assertEquals(0, check("brain_goals", "action" to "create", "title" to "Alerg 5 km").length())
+    }
+
     @Test
     fun theLibraryRefusesWhatItCannotDoInsteadOfGuessing() {
         assertTrue(library("action" to "create", "content" to "fără titlu").has("error"))

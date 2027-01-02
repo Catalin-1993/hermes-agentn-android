@@ -35,6 +35,23 @@ internal class CalendarAgentTool(private val context: Context) {
         }
     }
 
+    /** Whether a change can be made at all, looked at before the person is asked; see [LibraryAgentTool.check]. */
+    fun check(args: JSONObject): JSONObject = toolAnswer {
+        val saved = BrainDataStore.calendar(context)
+        when (args.text("action").lowercase()) {
+            "create" -> newEvent(args).let { JSONObject() }
+            "update" -> {
+                val event = find(saved, args)
+                val day = dayOf(event, args)
+                val next = updated(event, day, args)
+                changeOf(event, day, next, reachOf(args))
+                if (next == event.on(day)) nothingToChange() else JSONObject()
+            }
+            "delete" -> find(saved, args).let { removalOf(it, dayOf(it, args), reachOf(args)) }.let { JSONObject() }
+            else -> JSONObject()
+        }
+    }
+
     private fun list(args: JSONObject): JSONObject {
         val date = args.day("date")
         val from = args.day("from") ?: date
@@ -77,14 +94,18 @@ internal class CalendarAgentTool(private val context: Context) {
         return JSONObject().put("count", slots.size).put("minutes", minutes).put("free", JSONArray(slots))
     }
 
-    private fun create(args: JSONObject): JSONObject {
+    private fun newEvent(args: JSONObject): CalendarEvent {
         val title = args.text("title").ifEmpty { toolError("A title is required to create an event.") }
         val day = args.day("date") ?: toolError("A date (YYYY-MM-DD) is required to create an event.")
         val base = CalendarEvent.allDay(title, day)
-        val event = filled(withTimes(base, args), args).let {
+        return filled(withTimes(base, args), args).let {
             // What was not said is as the person's own new events are.
             if (args.has("reminders") || it.allDay) it else it.copy(reminders = EventReminders.usual(context))
         }
+    }
+
+    private fun create(args: JSONObject): JSONObject {
+        val event = newEvent(args)
         BrainDataStore.withCalendar(context) { it.add(event) }
         return json(event).put("created", true).also { addClashes(it, event) }
     }
@@ -93,16 +114,19 @@ internal class CalendarAgentTool(private val context: Context) {
         val changed = BrainDataStore.withCalendar(context) { list ->
             val saved = find(list, args)
             val day = dayOf(saved, args)
-            var next = saved.on(day)
-            if (args.has("title")) next = next.copy(title = args.text("title").ifEmpty { toolError("The title cannot be empty.") })
-            args.day("date")?.let { next = next.on(it) }
-            next = filled(withTimes(next, args), args)
-            val change = changeOf(saved, day, next, reachOf(args))
+            val change = changeOf(saved, day, updated(saved, day, args), reachOf(args))
             change.applyTo(list)
             // The last one put in is the one that was changed; before it stands what remains of the row.
             change.into.last()
         }
         return json(changed).put("updated", true).also { addClashes(it, changed) }
+    }
+
+    private fun updated(saved: CalendarEvent, day: LocalDate, args: JSONObject): CalendarEvent {
+        var next = saved.on(day)
+        if (args.has("title")) next = next.copy(title = args.text("title").ifEmpty { toolError("The title cannot be empty.") })
+        args.day("date")?.let { next = next.on(it) }
+        return filled(withTimes(next, args), args)
     }
 
     private fun delete(args: JSONObject): JSONObject {

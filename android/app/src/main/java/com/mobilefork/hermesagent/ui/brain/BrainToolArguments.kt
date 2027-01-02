@@ -17,6 +17,9 @@ internal fun toolAnswer(block: () -> JSONObject): JSONObject = try {
     JSONObject().put("error", e.message ?: e::class.java.simpleName)
 }
 
+/** What a check answers for a change that would leave everything as it is. */
+internal fun nothingToChange(): JSONObject = JSONObject().put("unchanged", true)
+
 internal fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name).trim()
 
 internal fun JSONObject.day(name: String): LocalDate? = text(name).takeIf { it.isNotEmpty() }?.let { value ->
