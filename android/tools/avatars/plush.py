@@ -340,9 +340,8 @@ def kit():
     return body
 
 
-def neckerchief(body, torso, y):
+def neckerchief(body, torso, y, wide=0.362, deep=0.345, pattern=None):
     """A cloth folded to a triangle and tied at the neck: a roll around it, the point of it on the chest, and a knot with two ends."""
-    wide, deep = 0.362, 0.345
 
     def roll(p):
         t = np.arctan2(p[:, 2] / deep, p[:, 0] / wide)
@@ -356,9 +355,10 @@ def neckerchief(body, torso, y):
     w = np.zeros((1, BONES))
     w[0, NECK], w[0, CHEST] = 0.3, 0.7
     hem = lambda p: near(np.abs(p[:, 1] - (y - 0.345) - np.abs(p[:, 0]) * 1.02 - 0.050), 0.008, 0.026)
+    print_ = hem if pattern is None else lambda p: np.maximum(hem(p), pattern(p))
     for f, a, b, cell, band in (
         (roll, low, high, 0.0150, None),
-        (lambda p: np.maximum(np.maximum(np.abs(torso(mirrored(p)) - 0.120 - 0.012 * np.cos(p[:, 0] * 26 + 0.6) * ease(y - p[:, 1], 0.02, 0.16)) - 0.0115, (y - 0.345) + np.abs(p[:, 0]) * 1.02 - p[:, 1]), np.maximum(p[:, 1] - y - 0.02, 0.05 - p[:, 2])), v(-0.42, y - 0.42, 0.0), v(0.42, y + 0.06, 0.62), 0.0125, hem),
+        (lambda p: np.maximum(np.maximum(np.abs(torso(mirrored(p)) - 0.120 - 0.012 * np.cos(p[:, 0] * 26 + 0.6) * ease(y - p[:, 1], 0.02, 0.16)) - 0.0115, (y - 0.345) + np.abs(p[:, 0]) * 1.02 - p[:, 1]), np.maximum(p[:, 1] - y - 0.02, 0.05 - p[:, 2])), v(-0.42, y - 0.42, 0.0), v(0.42, y + 0.06, 0.62), 0.0125, print_),
         (lambda p: egg(p, v(0.0, y - 0.030, deep + 0.055), v(0.050, 0.044, 0.040)) - 0.003 * np.cos(p[:, 0] * 190), v(-0.09, y - 0.11, deep - 0.02), v(0.09, y + 0.05, deep + 0.13), 0.0110, None),
     ):
         points, faces = surface(f, a, b, cell)
@@ -368,6 +368,29 @@ def neckerchief(body, torso, y):
     for side, bone in ((1, HANGING_R), (-1, HANGING_L)):
         top = v(side * 0.030, y - 0.035, deep + 0.070)
         body.tube(CLOTH, bone, (top, top + v(side * 0.065, -0.025, 0.050), top + v(side * 0.115, -0.080, 0.085), top + v(side * 0.140, -0.140, 0.095)), (0.018, 0.034, 0.036, 0.006), around=14, flat=0.5, open_=0.9)
+
+
+def scales(x, y, size):
+    """Rows of feathers that lie over one another like tiles, each with a darker edge."""
+    row = np.floor(y / size)
+    u = (x / size + 0.5 * (row % 2)) % 1.0 - 0.5
+    t = y / size - row
+    return near(np.abs(length(np.stack([u * 1.15, t - 0.92], -1)) - 0.62), 0.05, 0.16) * near(t, 0.55, 0.8)
+
+
+def claws(body):
+    """Two feet of three toes each."""
+    for side, foot, toes in ((1, FOOT_R, TOES_R), (-1, FOOT_L, TOES_L)):
+        for turn in (-0.55, 0.0, 0.55):
+            way = v(np.sin(turn + 0.12 * side), 0, np.cos(turn + 0.12 * side))
+            a = v(side * 0.185, 0.055, 0.02)
+            t = body.tube(HORN, toes, (a, a + way * 0.10 + v(0, 0.012, 0), a + way * 0.20, a + way * 0.255 + v(0, -0.036, 0)), (0.046, 0.046, 0.040, 0.008), around=16)
+            part = body.parts[-1]
+            w = part[4].copy()
+            share = ease(part[1][:, 2], 0.06, 0.14)
+            w[:, toes], w[:, foot] = share, 1 - share
+            body.parts[-1] = (*part[:4], w, part[5], part[6], 0.9 * ease((part[1] - a) @ way, 0.17, 0.24), *part[8:])
+        body.tube(HORN, foot, (v(side * 0.180, 0.18, 0.0), v(side * 0.184, 0.11, 0.01), v(side * 0.186, 0.052, 0.01), v(side * 0.187, 0.045, -0.08)), (0.046, 0.044, 0.048, 0.010), around=16)
 
 
 def sage():
@@ -381,13 +404,6 @@ def sage():
 
     def leg(q):
         return limb(q, v(0.175, 0.34, 0.0), v(0.180, 0.17, 0.0), 0.165, 0.110)
-
-    def scales(x, y, size):
-        # Rows of feathers that lie over one another like tiles, each with a darker edge.
-        row = np.floor(y / size)
-        u = (x / size + 0.5 * (row % 2)) % 1.0 - 0.5
-        t = y / size - row
-        return near(np.abs(length(np.stack([u * 1.15, t - 0.92], -1)) - 0.62), 0.05, 0.16) * near(t, 0.55, 0.8)
 
     belly = lambda s: near(egg(s.p, v(0, 0.62, 0.36), v(0.30, 0.42, 0.24)), -0.05, 0.07)
     face_ = lambda s: near(s.muzzle, 0.005, 0.045)
@@ -415,17 +431,7 @@ def sage():
     lower = lambda p: egg(p, v(0, 1.312, top + 0.022), v(0.040, 0.028, 0.056))
     body.solid(HORN, HEAD, lower, v(-0.06, 1.26, top - 0.08), v(0.06, 1.35, top + 0.09), 0.0085, jaw=1.0, second=0.35)
     spectacles(body, f, 0.205, 1.500, 0.172)
-    for side, foot, toes in ((1, FOOT_R, TOES_R), (-1, FOOT_L, TOES_L)):
-        for turn in (-0.55, 0.0, 0.55):
-            way = v(np.sin(turn + 0.12 * side), 0, np.cos(turn + 0.12 * side))
-            a = v(side * 0.185, 0.055, 0.02)
-            t = body.tube(HORN, toes, (a, a + way * 0.10 + v(0, 0.012, 0), a + way * 0.20, a + way * 0.255 + v(0, -0.036, 0)), (0.046, 0.046, 0.040, 0.008), around=16)
-            part = body.parts[-1]
-            w = part[4].copy()
-            share = ease(part[1][:, 2], 0.06, 0.14)
-            w[:, toes], w[:, foot] = share, 1 - share
-            body.parts[-1] = (*part[:4], w, part[5], part[6], 0.9 * ease((part[1] - a) @ way, 0.17, 0.24), *part[8:])
-        body.tube(HORN, foot, (v(side * 0.180, 0.18, 0.0), v(side * 0.184, 0.11, 0.01), v(side * 0.186, 0.052, 0.01), v(side * 0.187, 0.045, -0.08)), (0.046, 0.044, 0.048, 0.010), around=16)
+    claws(body)
     bow(body, torso, 0.985)
     return body
 

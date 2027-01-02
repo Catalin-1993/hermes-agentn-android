@@ -146,15 +146,19 @@ private fun CharacterChoice(
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 6.dp)) {
-            AvatarBody.entries.forEach { each ->
-                // The one on the stage keeps the finish it is seen in.
-                val preset = if (each == body) shown else AvatarPreset.of(each, shown.dark)
-                Face(preset, selected = chosen?.body == each, Modifier.weight(1f)) { take(preset) }
+        AvatarBody.entries.chunked(FACES_IN_A_ROW).forEach { row ->
+            Row(Modifier.padding(horizontal = 6.dp)) {
+                row.forEach { each ->
+                    // The one on the stage keeps the finish it is seen in; the others show theirs, and Luno is of the night.
+                    val preset = if (each == body) shown else AvatarPreset.of(each, shown.dark || each == AvatarBody.Luno)
+                    Face(preset, selected = chosen?.body == each, Modifier.weight(1f)) { take(preset) }
+                }
             }
         }
     }
 }
+
+private const val FACES_IN_A_ROW = 5
 
 @Composable
 private fun Face(preset: AvatarPreset, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -220,4 +224,12 @@ private val AvatarPreset.finishColor: Color
         AvatarPreset.Dusk -> Color(0xFF55607E)
         AvatarPreset.Bo -> Color(0xFFCB7A3A)
         AvatarPreset.Peat -> Color(0xFF4B3A33)
+        AvatarPreset.Pico -> Color(0xFF9BA1AE)
+        AvatarPreset.Onyx -> Color(0xFF454A58)
+        AvatarPreset.Tex -> Color(0xFFEBDAC0)
+        AvatarPreset.Dusty -> Color(0xFF7A543C)
+        AvatarPreset.Fulg -> Color(0xFFA9C8D6)
+        AvatarPreset.Storm -> Color(0xFF4C6484)
+        AvatarPreset.Dawn -> Color(0xFFF0EAE0)
+        AvatarPreset.Luno -> Color(0xFF26272C)
     }

@@ -34,6 +34,10 @@ internal class AvatarMesh private constructor(val build: AvatarBuild, val parts:
                     AvatarBody.Kit -> R.raw.avatar_kit
                     AvatarBody.Sage -> R.raw.avatar_sage
                     AvatarBody.Bo -> R.raw.avatar_bo
+                    AvatarBody.Pico -> R.raw.avatar_pico
+                    AvatarBody.Tex -> R.raw.avatar_tex
+                    AvatarBody.Fulg -> R.raw.avatar_fulg
+                    AvatarBody.Luno -> R.raw.avatar_luno
                 },
             )
 

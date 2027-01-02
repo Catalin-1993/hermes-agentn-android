@@ -49,7 +49,7 @@ Face faceAt(vec3 p, vec3 v, float skin) {
     float socket = 1.0 - ease(r * 0.9, r * 1.75, length(p - eye));
     f.bare = 0.75 * (1.0 - ease(r * 0.95, r * 1.6, length(p - eye)));
     f.tint = uColor * vec3(0.52, 0.42, 0.36);
-    f.tinted = socket * 0.75;
+    f.tinted = socket * mix(0.75, 0.35, skin);
     // The brow, a darker tuft that travels with what it feels.
     float tilt = uLook.x * (uLook.x < 0.0 ? 0.5 : 1.0), up = uLids.w;
     vec2 b = p.xy - eye.xy - vec2(-0.012 * side, r * (1.62 + 0.42 * up));
@@ -57,17 +57,24 @@ Face faceAt(vec3 p, vec3 v, float skin) {
     b = vec2(b.x * cos(a) + b.y * sin(a), -b.x * sin(a) + b.y * cos(a));
     b.y += b.x * b.x * 3.4;
     float along = abs(b.x) / (r * 0.78);
-    float brow = (1.0 - ease(0.55, 1.05, along)) * (1.0 - ease(r * 0.09, r * 0.25, abs(b.y)));
+    float brow = (1.0 - ease(0.55, 1.05, along)) * (1.0 - ease(r * 0.09, r * 0.25, abs(b.y))) * (1.0 - skin);
     if (brow > f.tinted) {
-        f.tint = uColor.g < 0.15 ? uPale * 1.5 : uColor * vec3(0.27, 0.21, 0.19);
+        f.tint = uColor.g < 0.15 ? mix(uPale, vec3(dot(uPale, vec3(0.3, 0.6, 0.1))), 0.8) * 1.5 : uColor * vec3(0.27, 0.21, 0.19);
         f.tinted = brow * 0.95;
     }
     // Warm cheeks, warmer with joy.
     vec2 cheek = (p.xy - vec2(uEyeAt.x * 1.62 * side, uEyeAt.y - r * 1.75)) / vec2(r * 1.05, r * 0.72);
-    float blush = exp(-dot(cheek, cheek) * 1.3) * (0.24 + 0.40 * uLids.z) * (0.45 + 0.55 * uColor.g);
+    // On bare skin it is painted: smaller, nearer the eye, with an edge.
+    vec2 spot = (p.xy - vec2(uEyeAt.x * 1.33 * side, uEyeAt.y - r * 1.30)) / vec2(r * 0.46, r * 0.27);
+    float dab = (1.0 - ease(0.75, 1.1, length(spot))) * (0.75 + 0.20 * uLids.z);
+    float blush = exp(-dot(cheek, cheek) * 1.3) * (0.24 + 0.40 * uLids.z) * (0.45 + 0.55 * uColor.g) * (1.0 - skin);
     if (blush > f.tinted) {
         f.tint = vec3(0.93, 0.42, 0.36) * (0.18 + 0.82 * sqrt(uColor.r));
         f.tinted = blush;
+    }
+    if (skin * dab > f.tinted) {
+        f.tint = vec3(0.78, 0.17, 0.16);
+        f.tinted = skin * dab;
     }
     float x, upper, lower;
     vec2 q = p.xy - uMouthAt.xy;

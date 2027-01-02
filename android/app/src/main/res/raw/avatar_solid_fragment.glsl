@@ -1,4 +1,4 @@
-/** 2 porcelain, 3 dark, 4 screen, 5 light, 6 metal, 7 wool, 8 smooth cloth, 9 nose, 10 horn, 11 glass, 12 whisker, 13 brass. */
+/** 2 porcelain, 3 dark, 4 screen, 5 light, 6 metal, 7 wool, 8 smooth cloth, 9 nose, 10 horn, 11 glass, 12 whisker, 13 brass, 14 leather. */
 uniform int uMaterial;
 
 in vec3 vRest;
@@ -120,6 +120,10 @@ void main() {
         c = mix(vec3(0.85), uPale, 0.5) * (KEY_LIGHT * (0.45 + 0.35 * shade.x) + around(n.y) * 0.3);
     } else if (uMaterial == 13) {
         c = studio(reflect(-v, n), 0.24) * vec3(0.92, 0.62, 0.26) * (0.25 + 0.75 * shade.z * shade.y) * mix(0.6, 1.0, shade.x) + vec3(0.10, 0.06, 0.02);
+    } else if (uMaterial == 14) {
+        // Worn leather: uneven in colour and shine, in the coat's second colour or that of the skin.
+        float worn = 0.5 + 0.5 * sin(vRest.x * 31.0 + 2.1 * sin(vRest.y * 23.0 + vRest.z * 9.0)) * sin(vRest.z * 27.0 + 1.7 * sin(vRest.x * 19.0));
+        c = glossy(n, v, mix(uSecond, uSkin, vSecond) * mix(0.82, 1.18, worn), mix(0.62, 0.48, worn), 0.040, 0.40);
     } else {
         c = glossy(n, v, uSkin * 0.10 + vec3(0.030, 0.018, 0.016), 0.30, 0.05, 1.15);
     }

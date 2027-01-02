@@ -151,4 +151,12 @@ private val AvatarPreset.standIn: Int
         AvatarPreset.Dusk -> R.drawable.avatar_dusk
         AvatarPreset.Bo -> R.drawable.avatar_bo
         AvatarPreset.Peat -> R.drawable.avatar_peat
+        AvatarPreset.Pico -> R.drawable.avatar_pico
+        AvatarPreset.Onyx -> R.drawable.avatar_onyx
+        AvatarPreset.Tex -> R.drawable.avatar_tex
+        AvatarPreset.Dusty -> R.drawable.avatar_dusty
+        AvatarPreset.Fulg -> R.drawable.avatar_fulg
+        AvatarPreset.Storm -> R.drawable.avatar_storm
+        AvatarPreset.Dawn -> R.drawable.avatar_dawn
+        AvatarPreset.Luno -> R.drawable.avatar_luno
     }

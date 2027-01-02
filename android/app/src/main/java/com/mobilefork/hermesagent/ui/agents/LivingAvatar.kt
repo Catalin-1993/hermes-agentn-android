@@ -62,6 +62,14 @@ internal val AvatarPreset.ownColor: Color
         AvatarPreset.Dusk -> Color(0xFF7F8FC0)
         AvatarPreset.Bo -> Color(0xFFD08A50)
         AvatarPreset.Peat -> Color(0xFF9A7C68)
+        AvatarPreset.Pico -> Color(0xFF8F9BB0)
+        AvatarPreset.Onyx -> Color(0xFF7A86A0)
+        AvatarPreset.Tex -> Color(0xFFD9A066)
+        AvatarPreset.Dusty -> Color(0xFFB07C58)
+        AvatarPreset.Fulg -> Color(0xFF8FBCD0)
+        AvatarPreset.Storm -> Color(0xFF6F8FC0)
+        AvatarPreset.Dawn -> Color(0xFFD8B89A)
+        AvatarPreset.Luno -> Color(0xFF8C8FA8)
     }
 
 /** The character an agent is, or null when it wears a photo or initials. */

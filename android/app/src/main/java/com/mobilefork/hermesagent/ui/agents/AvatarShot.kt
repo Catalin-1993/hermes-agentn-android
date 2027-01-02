@@ -19,7 +19,7 @@ private class Cut(val top: Float, val low: Float, val wide: Float)
 
 private fun cuts(body: AvatarBody): List<Cut> = when (body) {
     // Head and shoulders; down to the belly with room for its hands; all of it, with room to raise its arms and leap.
-    AvatarBody.Puf, AvatarBody.Kit, AvatarBody.Sage, AvatarBody.Bo, AvatarBody.Miri -> listOf(Cut(2.38f, 0.80f, 0.84f), Cut(2.34f, 0.36f, 1.06f), Cut(2.46f, -0.16f, 1.22f))
+    AvatarBody.Puf, AvatarBody.Kit, AvatarBody.Sage, AvatarBody.Bo, AvatarBody.Miri, AvatarBody.Pico, AvatarBody.Tex, AvatarBody.Fulg, AvatarBody.Luno -> listOf(Cut(2.38f, 0.80f, 0.84f), Cut(2.34f, 0.36f, 1.06f), Cut(2.46f, -0.16f, 1.22f))
     AvatarBody.Volt -> listOf(Cut(2.30f, 0.92f, 0.80f), Cut(2.56f, 0.40f, 1.10f), Cut(2.70f, -0.12f, 1.30f))
 }
 

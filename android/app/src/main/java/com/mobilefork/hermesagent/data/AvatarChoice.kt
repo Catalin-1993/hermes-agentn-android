@@ -19,6 +19,18 @@ enum class AvatarBody(val displayName: String) {
 
     /** A shaggy highland calf with a fringe, small horns and a bell. */
     Bo("Bo"),
+
+    /** A pigeon with a neck that shimmers and a bag with the post. */
+    Pico("Pico"),
+
+    /** A cowboy of short plush, from hat to boots. */
+    Tex("Tex"),
+
+    /** A long-haired yeti in ear muffs. */
+    Fulg("Fulg"),
+
+    /** A plush hood around a smooth face, with a moon on the chest. */
+    Luno("Luno"),
 }
 
 /** What an agent can wear: each character in a light and a dark finish. Their ids are stored, so they never change. */
@@ -50,6 +62,22 @@ enum class AvatarPreset(val id: String, val body: AvatarBody, val dark: Boolean)
     /** Bo in ginger, and in dark peat. */
     Bo("bo", AvatarBody.Bo, dark = false),
     Peat("peat", AvatarBody.Bo, dark = true),
+
+    /** Pico in the grey of every town, and in slate. */
+    Pico("pico", AvatarBody.Pico, dark = false),
+    Onyx("onyx", AvatarBody.Pico, dark = true),
+
+    /** Tex in cream with a brown hat, and in brown with a black one. */
+    Tex("tex", AvatarBody.Tex, dark = false),
+    Dusty("dusty", AvatarBody.Tex, dark = true),
+
+    /** Fulg in ice blue, and in the blue of a storm. */
+    Fulg("fulg", AvatarBody.Fulg, dark = false),
+    Storm("storm", AvatarBody.Fulg, dark = true),
+
+    /** Luno by day, and as the night he is named after. */
+    Dawn("dawn", AvatarBody.Luno, dark = false),
+    Luno("luno", AvatarBody.Luno, dark = true),
     ;
 
     val storedValue: String get() = AVATAR_PRESET_PREFIX + id

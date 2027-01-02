@@ -32,7 +32,7 @@ internal class AvatarFinish(
             AvatarPreset.Puf -> Cream
             AvatarPreset.Nox -> Charcoal
             AvatarPreset.Volt -> AvatarFinish(light, rgb(0.80f, 0.815f, 0.84f), white, white)
-            AvatarPreset.Orbi -> AvatarFinish(light, rgb(0.030f, 0.033f, 0.044f), white, white)
+            AvatarPreset.Orbi -> AvatarFinish(light, rgb(0.03f, 0.033f, 0.044f), white, white)
             AvatarPreset.Miri -> Silver
             AvatarPreset.Smoke -> Smoke
             AvatarPreset.Kit -> Red
@@ -41,6 +41,14 @@ internal class AvatarFinish(
             AvatarPreset.Dusk -> Dusk
             AvatarPreset.Bo -> Ginger
             AvatarPreset.Peat -> Peat
+            AvatarPreset.Pico -> Street
+            AvatarPreset.Onyx -> Onyx
+            AvatarPreset.Tex -> Ranch
+            AvatarPreset.Dusty -> Dusty
+            AvatarPreset.Fulg -> Ice
+            AvatarPreset.Storm -> Storm
+            AvatarPreset.Dawn -> Dawn
+            AvatarPreset.Luno -> Night
         }
 
         val Cream = AvatarFinish(rgb(0.98f, 0.86f, 0.70f), rgb(0.88f, 0.52f, 0.40f), rgb(0.26f, 0.11f, 0.045f), rgb(0.80f, 0.62f, 0.48f))
@@ -80,6 +88,38 @@ internal class AvatarFinish(
         private val Peat = AvatarFinish(
             paint(0x4B3A33), paint(0x211915), paint(0x7A4A20), rgb(0.78f, 0.66f, 0.60f), pale = paint(0x8E7566), skin = paint(0x9C7568),
             cloth = paint(0x3E6E8E), trim = paint(0xD8C6A6),
+        )
+        private val Street = AvatarFinish(
+            paint(0xCDD1DA), paint(0x5A5F70), paint(0xD98A2A), rgb(0.74f, 0.72f, 0.78f), pale = paint(0x4F9A8A), skin = paint(0x84588C),
+            cloth = paint(0x9A6236), trim = paint(0xF08A32),
+        )
+        private val Onyx = AvatarFinish(
+            paint(0x454A58), paint(0x1F222C), paint(0xE0983A), rgb(0.74f, 0.74f, 0.82f), pale = paint(0x3C8F8A), skin = paint(0x7A5496),
+            cloth = paint(0xB98A4E), trim = paint(0xEE8E3A),
+        )
+        private val Ranch = AvatarFinish(
+            paint(0xFFEBC8), paint(0x6E3C20), paint(0x3A2416), rgb(0.90f, 0.75f, 0.62f), pale = paint(0xFFF0D2), skin = paint(0x3F5A78),
+            cloth = paint(0xB4282C), trim = paint(0xF5E6CC),
+        )
+        private val Dusty = AvatarFinish(
+            paint(0xA87650), paint(0x26211F), paint(0x2E1C12), rgb(0.80f, 0.62f, 0.50f), pale = paint(0xDDB48C), skin = paint(0x7E3A2A),
+            cloth = paint(0x2F7480), trim = paint(0xF0DFC0),
+        )
+        private val Ice = AvatarFinish(
+            paint(0xCBE2EA), paint(0x7AA3B8), paint(0x2B3440), rgb(0.76f, 0.84f, 0.88f), pale = paint(0xF7FCFD), skin = paint(0xCFE2E8),
+            cloth = paint(0xE58CA4), trim = paint(0xF6E6EA),
+        )
+        private val Storm = AvatarFinish(
+            paint(0x4C6484), paint(0x2E4060), paint(0x1E2836), rgb(0.70f, 0.78f, 0.86f), pale = paint(0x9DB4CC), skin = paint(0x7F95B0),
+            cloth = paint(0xE0A245), trim = paint(0xF4E8D0),
+        )
+        private val Dawn = AvatarFinish(
+            paint(0xFFFBF4), paint(0xCFC4B4), paint(0x3A2A20), rgb(0.88f, 0.76f, 0.64f), pale = paint(0x8FA6D8), skin = paint(0xF8E6DA),
+            cloth = paint(0xC0C0C0), trim = paint(0xF0F0F0),
+        )
+        private val Night = AvatarFinish(
+            paint(0x34363E), paint(0x111216), paint(0x14151A), rgb(0.76f, 0.74f, 0.78f), pale = paint(0xE8DCA8), skin = paint(0x41444C),
+            cloth = paint(0xC0C0C0), trim = paint(0xF0F0F0),
         )
 
         /** A colour as it is written for a screen, in linear light. */
